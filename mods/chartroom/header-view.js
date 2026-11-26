@@ -1,4 +1,4 @@
-import { div, svg } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 import { h_flex, Popup } from "gpui-base";
 import { home, layout, spaces } from "herdr";
 import { searchBox } from "./search-box.js";
@@ -7,6 +7,8 @@ import { drawMenu, firstDrawing } from "./drawing.js";
 import { ICONS, find, panel, isTab, baseName, location } from "./shared.js";
 
 const BUTTON = "chartroom-button";
+// An image through the link install.sh makes draws; an SVG through it does not.
+const ICON = "mods/chartroom/icons/chart.png";
 
 export class HeaderView {
   body(t, view) {
@@ -26,7 +28,7 @@ export class HeaderView {
         .tooltip(isOn ? "Back to the tab before (⌥⌘F)" : `Chartroom, full size (⌥⌘F)${panel() ? " · beside the terminals: ⌥⇧⌘F" : ""}`)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => this.toggleFullSize())
-        .child(svg(`${ICONS}/layers.svg`).size(14)).child("Chartroom"));
+        .child(image(ICON).w(16).h(16).flex_none()).child("Chartroom"));
   }
 
   iconButton(t, id, icon, tip, action) {
