@@ -20,6 +20,9 @@ const PYTHON_STDLIB = new Set(["abc", "argparse", "asyncio", "base64", "collecti
 // The libraries Ruby comes with, by the first part of what is required (net/http is net).
 const RUBY_STDLIB = new Set(["json", "set", "net", "uri", "yaml", "psych", "csv", "time", "date", "fileutils", "securerandom", "digest", "logger", "open3", "optparse", "pathname", "tempfile", "tmpdir", "erb", "bigdecimal", "benchmark", "English", "socket", "stringio", "timeout", "openssl", "base64", "pp", "forwardable", "singleton", "ostruct", "shellwords", "monitor", "observer", "zlib", "open-uri", "etc", "io", "ripper", "coverage", "objspace", "weakref", "delegate", "abbrev", "find", "prettyprint", "rbconfig", "resolv", "strscan", "syslog", "thread", "matrix", "prime", "rubygems", "bundler"]);
 
+// The modules Elixir and Erlang/OTP's Elixir side come with, which name no outside package.
+const ELIXIR_OWN = new Set(["Kernel", "Enum", "Stream", "List", "Map", "MapSet", "Keyword", "String", "Integer", "Float", "Tuple", "Range", "Atom", "Function", "IO", "File", "Path", "System", "Process", "Port", "Node", "Code", "Module", "Macro", "Access", "Agent", "Task", "GenServer", "Supervisor", "DynamicSupervisor", "Registry", "Application", "Logger", "Date", "DateTime", "NaiveDateTime", "Time", "Calendar", "URI", "Base", "Regex", "Exception", "Inspect", "Protocol", "Record", "Bitwise", "Version", "Config", "ExUnit", "Mix", "IEx", "EEx"]);
+
 export const dirOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 export const joinPath = (...parts) => normalize(parts.filter(Boolean).join("/"));
 
@@ -62,6 +65,10 @@ export function packageOf(spec, lang) {
     const name = spec.split("/")[0];
     return RUBY_STDLIB.has(name) ? null : name;
   }
+  if (lang === "elixir") {
+    const name = spec.split(".")[0];
+    return ELIXIR_OWN.has(name) ? null : name;
+  }
   if (lang === "csharp") return spec === "System" || spec.startsWith("System.") ? null : spec.split(".").slice(0, 2).join(".");
   return null;
 }
@@ -97,6 +104,7 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
   };
   const ruby = rubyIndex(files);
   const index = namesIndex(files, (file) => ruby.loadedAs(file));
+  const elixirRoots = new Set(files.filter((file) => file.lang === "elixir").flatMap((file) => (file.declares ?? []).map((name) => name.split(".")[0])));
   const csharp = csharpScopes(files, csprojs);
   const resolve = (file, spec, names = []) => {
     if (file.lang === "js") return resolveJs(file, spec, jsFile, around(aliases, file.path));
@@ -108,11 +116,13 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
     if (file.lang === "dart") return resolveDart(file, spec, paths, dartPackages);
     if (file.lang === "csharp") return resolveCsharp(file, spec, index, csharp);
     if (file.lang === "ruby") return resolveRuby(file, spec, paths, ruby);
+    if (file.lang === "elixir") return resolveElixir(file, spec, index, elixirRoots);
     return { files: [], pkg: null };
   };
   resolve.inScope = (file, name) => {
     if (file.lang === "csharp") return csharpName(file, name, index, csharp);
     if (file.lang === "ruby") return ruby.appOf(file) === null ? [] : lookUp(index, file, name, [...(file.opens ?? []), ""], "::");
+    if (file.lang === "elixir") return elixirName(file, name, index);
     return [];
   };
   return resolve;
@@ -138,10 +148,11 @@ function namesIndex(files, moreOf = () => []) {
 // The files a name leads to: the name, or else its longest leading part that is defined
 // (Order.Create is the type Order), under the first of `scopes` that defines it, other than the
 // file itself. A name the file defines itself leads nowhere.
-function lookUp({ index, words }, file, name, scopes, separator) {
+// With `isExact`, only the whole name is looked up, for a language whose names name no members.
+function lookUp({ index, words }, file, name, scopes, separator, isExact = false) {
   const parts = name.split(/\.|::/);
   if (!words.has(parts[0])) return [];
-  for (let end = parts.length; end > 0; end -= 1) {
+  for (let end = parts.length; end > (isExact ? parts.length - 1 : 0); end -= 1) {
     const head = parts.slice(0, end).join(separator);
     for (const scope of scopes) {
       const found = index.get(`${file.lang}|${scope ? `${scope}${separator}${head}` : head}`);
@@ -196,6 +207,25 @@ function resolveCsharp(file, spec, index, { own }) {
   const files = using?.isStatic ? lookUp(index, file, spec, [""], ".") : [];
   const isOwn = own.some((name) => name === spec || name.startsWith(`${spec}.`) || spec.startsWith(`${name}.`));
   return { files, pkg: isOwn ? null : packageOf(spec, "csharp") };
+}
+
+// Elixir: a name is written in full (Shop.Orders, %Shop.Orders.Order{}), or short after an alias,
+// whose full name it then is; a controller a Phoenix router names is also looked up under each
+// module its scopes put before it. Only whole module names count: a function's name is lowercase.
+function elixirName(file, name, index) {
+  const [first, ...rest] = name.split(".");
+  const alias = (file.aliases ?? []).findLast((one) => one.short === first);
+  if (alias) return lookUp(index, file, [alias.full, ...rest].join("."), [""], ".", true);
+  return lookUp(index, file, name, ["", ...(file.prefixes ?? [])], ".", true);
+}
+
+// An alias, import, use or require leads to the file that defines the module. One of a module the
+// project does not define names a package by its first part (Ecto, Phoenix, Oban), or none for
+// Elixir's own; a module under one of the project's own first parts (Shop.Generated) names none.
+function resolveElixir(file, spec, index, roots) {
+  const files = lookUp(index, file, spec, [""], ".", true);
+  if (files.length || index.index.has(`elixir|${spec}`)) return { files, pkg: null };
+  return { files: [], pkg: roots.has(spec.split(".")[0]) ? null : packageOf(spec, "elixir") };
 }
 
 // Ruby: the files a require can reach, by their path below a lib/ (or, as RSpec and Minitest load
