@@ -241,7 +241,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 
 - **The share folder is the whole repo**: `mods/chartroom/`, `draw/`, `keys.json`, `install.sh`,
   `layout.jq`, `package.json` (dependency `elkjs` 0.9.3) and `bun.lock`.
-- `mods/chartroom/mod.json`: `{ "place": "none", "title": "Chartroom", "focusable": true }`.
+- `mods/chartroom/mod.json`: `{ "place": "none", "title": "Chartroom", "focusable": true, "version": "1.0.0" }`;
+  the version is also `package.json`'s and the newest in `CHANGELOG.md`, and a test keeps the three equal.
 - `main.js`: the view (header, trail, strips, body, status bar, picker, ask, explain, zoom, pan, keys), in
   three `props` roles. `{button: true}` is the tab bar button: it draws only the button, takes no keys (on
   `"focus"` from `nextCommand()` it runs `pane.go {direction: "down"}`), and is the only copy that acts on
