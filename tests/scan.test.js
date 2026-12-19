@@ -439,6 +439,29 @@ describe("extract", () => {
     for (const name of ["PaymentGateway", "Refund", "Foundation", "ShopKit"]) expect(found.refs).not.toContain(name);
   });
 
+  test("reads the names Java and Kotlin code writes, names written in full too, none from comments, package or import lines", () => {
+    const java = extract("src/main/java/com/shop/orders/OrderService.java", [
+      "package com.shop.orders;",
+      "",
+      "import com.shop.billing.Invoice;",
+      "",
+      "/**",
+      " * Uses RefundPolicy one day.",
+      " */",
+      "@Service",
+      "public class OrderService {",
+      "    // Talks to AuditLog",
+      "    private final OrderRepository repository; // not Cache",
+      "    com.shop.billing.TaxRate rate() { return Order.Status.OPEN.rate(); }",
+      "    Invoice bill() { return repository.byId(1).invoice(); }",
+      "}",
+    ].join("\n"));
+    expect(java.refs).toEqual(expect.arrayContaining(["Service", "OrderService", "OrderRepository", "com.shop.billing.TaxRate", "Order.Status.OPEN", "Invoice"]));
+    for (const name of ["RefundPolicy", "AuditLog", "Cache", "com.shop.billing.Invoice", "com.shop.orders"]) expect(java.refs).not.toContain(name);
+    const kotlin = extract("app/src/main/kotlin/com/shop/orders/OrderScreen.kt", "package com.shop.orders\n\n@Composable\nfun OrderScreen(viewModel: OrderViewModel) = Text(PAGE_SIZE)\n");
+    expect(kotlin.refs).toEqual(["Composable", "OrderScreen", "OrderViewModel", "Text", "PAGE_SIZE"]);
+  });
+
   test("leaves Scala and Groovy unread", () => {
     expect(extract("src/Main.scala", "package shop\nimport shop.orders._\nclass Main\n").imports).toEqual([]);
   });
