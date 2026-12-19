@@ -648,6 +648,36 @@ describe("resolve", () => {
     expect(resolverFor(gem).inScope(gem[0], "Order")).toEqual([]);
   });
 
+  test("looks an Elixir name up in full, through its aliases, and under a router's scopes", () => {
+    const ex = (path, fields) => ({ path, repo: "", lang: "elixir", imports: [], declares: [], aliases: [], prefixes: [], refs: [], ...fields });
+    const files = [
+      ex("lib/shop/orders.ex", { declares: ["Shop.Orders", "Shop.Orders.Line"], aliases: [{ short: "Repo", full: "Shop.Repo" }, { short: "Pay", full: "Shop.Payments.Gateway" }, { short: "Line", full: "Shop.Orders.Line" }] }),
+      ex("lib/shop/orders/order.ex", { declares: ["Shop.Orders.Order"] }),
+      ex("lib/shop/repo.ex", { declares: ["Shop.Repo"] }),
+      ex("lib/shop/payments/gateway.ex", { declares: ["Shop.Payments.Gateway"] }),
+      ex("lib/shop.ex", { declares: ["Shop"] }),
+      ex("lib/shop_web/router.ex", { declares: ["ShopWeb.Router"], prefixes: ["ShopWeb"] }),
+      ex("lib/shop_web/controllers/page_controller.ex", { declares: ["ShopWeb.PageController"] }),
+    ];
+    const resolve = resolverFor(files);
+    const orders = files[0];
+    expect(resolve.inScope(orders, "Shop.Orders.Order")).toEqual(["lib/shop/orders/order.ex"]);
+    expect(resolve.inScope(orders, "Repo")).toEqual(["lib/shop/repo.ex"]);
+    expect(resolve.inScope(orders, "Pay")).toEqual(["lib/shop/payments/gateway.ex"]);
+    expect(resolve.inScope(orders, "Line")).toEqual([]);
+    expect(resolve.inScope(orders, "Shop.Missing")).toEqual([]);
+    expect(resolve.inScope(orders, "Enum")).toEqual([]);
+    expect(resolve.inScope(files[5], "PageController")).toEqual(["lib/shop_web/controllers/page_controller.ex"]);
+    expect(resolve.inScope(orders, "PageController")).toEqual([]);
+    expect(resolve(orders, "Shop.Repo")).toEqual({ files: ["lib/shop/repo.ex"], pkg: null });
+    expect(resolve(orders, "Shop.Generated.Thing")).toEqual({ files: [], pkg: null });
+    expect(resolve(orders, "Shop.Orders")).toEqual({ files: [], pkg: null });
+    expect(resolve(orders, "Ecto.Query")).toEqual({ files: [], pkg: "Ecto" });
+    expect(resolve(orders, "Phoenix.LiveView")).toEqual({ files: [], pkg: "Phoenix" });
+    expect(resolve(orders, "GenServer")).toEqual({ files: [], pkg: null });
+    expect(resolve(orders, "Logger")).toEqual({ files: [], pkg: null });
+  });
+
   test("names a crate as its code uses it, and none for a workspace's own Cargo.toml", () => {
     expect(cargoCrateOf('[package]\nname = "grep-searcher"\nversion = "0.1.0"\n\n[dependencies]\nname = "not-this"\n', "crates/searcher")).toEqual({ dir: "crates/searcher", name: "grep_searcher" });
     expect(cargoCrateOf('[package]\nname = "ripgrep"\n\n[lib]\nname = "rg"\n\n[[bin]]\nname = "rg-cli"\n', "")).toEqual({ dir: "", name: "rg" });
@@ -835,6 +865,38 @@ describe("connect, in a Rails app", () => {
     expect(byPath["config/boot.rb"].packages).toEqual([]);
     expect(byPath["spec/models/order_spec.rb"].tests).toEqual(["Order", "has a slug"]);
     expect(byPath["app/services/orders/checkout_service.rb"].defs).toEqual(["Orders", "Orders::CheckoutService"]);
+  });
+});
+
+describe("connect, in a Phoenix app", () => {
+  test("links a Phoenix app's files through full names, aliases, uses and the router's scopes", () => {
+    const sources = {
+      "lib/shop_web.ex": "defmodule ShopWeb do\n  def controller, do: quote(do: use Phoenix.Controller)\nend\n",
+      "lib/shop_web/router.ex": 'defmodule ShopWeb.Router do\n  use ShopWeb, :router\n\n  scope "/", ShopWeb do\n    get "/orders/:id", OrderController, :show\n  end\nend\n',
+      "lib/shop_web/controllers/order_controller.ex": "defmodule ShopWeb.OrderController do\n  use ShopWeb, :controller\n  alias Shop.Orders\n\n  # Shop.Refunds lives elsewhere\n  def show(conn, %{\"id\" => id}), do: render(conn, order: Orders.get!(id))\nend\n",
+      "lib/shop/orders.ex": "defmodule Shop.Orders do\n  @moduledoc \"\"\"\n  Orders. See Shop.Refunds.\n  \"\"\"\n  import Ecto.Query\n  def get!(id), do: Shop.Repo.get!(%Shop.Orders.Order{}, id)\nend\n",
+      "lib/shop/orders/order.ex": "defmodule Shop.Orders.Order do\n  use Ecto.Schema\nend\n",
+      "lib/shop/refunds.ex": "defmodule Shop.Refunds do\nend\n",
+      "lib/shop/repo.ex": "defmodule Shop.Repo do\n  use Ecto.Repo, otp_app: :shop\nend\n",
+      "test/shop/orders_test.exs": 'defmodule Shop.OrdersTest do\n  use ExUnit.Case\n  test "gets an order" do\n    assert Shop.Orders.get!(1)\n  end\nend\n',
+    };
+    const files = Object.entries(sources).map(([path, text]) => ({ path, repo: "", ...extract(path, text) }));
+    const project = connect(files, resolverFor(files));
+    expect(project.links.map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`.trim())).toEqual([
+      "lib/shop_web/router.ex > lib/shop_web.ex ShopWeb",
+      "lib/shop_web/router.ex > lib/shop_web/controllers/order_controller.ex OrderController",
+      "lib/shop_web/controllers/order_controller.ex > lib/shop_web.ex",
+      "lib/shop_web/controllers/order_controller.ex > lib/shop/orders.ex Orders",
+      "lib/shop/orders.ex > lib/shop/repo.ex Shop.Repo",
+      "lib/shop/orders.ex > lib/shop/orders/order.ex Shop.Orders.Order",
+      "test/shop/orders_test.exs > lib/shop/orders.ex Shop.Orders",
+    ]);
+    const byPath = Object.fromEntries(project.files.map((file) => [file.path, file]));
+    expect(byPath["lib/shop/orders.ex"].packages).toEqual(["Ecto"]);
+    expect(byPath["lib/shop_web.ex"].packages).toEqual([]);
+    expect(byPath["test/shop/orders_test.exs"].packages).toEqual([]);
+    expect(byPath["test/shop/orders_test.exs"].tests).toEqual(["gets an order"]);
+    expect(byPath["lib/shop/orders/order.ex"].defs).toEqual(["Shop.Orders.Order"]);
   });
 });
 
