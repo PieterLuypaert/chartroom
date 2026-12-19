@@ -39,7 +39,7 @@ const all = (pattern, text) => [...text.matchAll(pattern)];
 
 export function extract(path, text) {
   const lang = langOf(path);
-  const by = { js: extractJs, python: extractPython, go: extractGo, php: extractPhp, jvm: extractJvm, rust: extractRust }[lang];
+  const by = { js: extractJs, python: extractPython, go: extractGo, php: extractPhp, jvm: extractJvm, rust: extractRust, dart: extractDart }[lang];
   const found = by ? by(path, text) : { imports: [], defs: [], routes: [], requests: [] };
   return { lang, doc: docOf(text), prefix: "", mounts: [], ...found, tests: testsOf(lang, text), programs: programsOf(lang, text) };
 }
@@ -102,14 +102,18 @@ function isInComment(text, index) {
 // The titles of the tests a file holds, in order and at most MAX_TESTS, so a test file is described
 // by all it checks rather than by its first lines: JS/TS describe, it and test with their first
 // string (not a call such as /x/.test(…)); Python test_ functions and Test classes; Go Test
-// functions; Java and Kotlin methods under @Test; Rust functions under #[test].
+// functions; Java and Kotlin methods under @Test; Rust functions under #[test]; Dart test, group
+// and testWidgets with their first string.
 const MAX_TESTS = 60;
+// The languages whose titles are a string, in the pattern's second group after its quote.
+const TITLED_BY_STRING = new Set(["js", "dart"]);
 const TESTS = {
   js: /(?<![.\w$])(?:describe|it|test)(?:\.(?:only|skip|todo|concurrent))?\s*\(\s*(['"`])(.*?)\1/g,
   python: /^[ \t]*(?:async\s+)?def\s+(test_\w+)|^[ \t]*class\s+(Test\w*)/gm,
   go: /^func\s+(Test\w+)\s*\(/gm,
   jvm: /@Test\b[^\n]*\n(?:[ \t]*@[^\n]*\n)*[ \t]*(?:(?:public|private|protected|internal|open|override|suspend|final)\s+)*(?:fun|void)\s+(`[^`\n]+`|\w+)/g,
   rust: /#\[(?:tokio::)?test\][^\n]*\n(?:[ \t]*#\[[^\]\n]*\][ \t]*\n)*[ \t]*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/g,
+  dart: /(?<![.\w$])(?:test|group|testWidgets)\s*\(\s*(['"])(.*?)\1/g,
 };
 
 function testsOf(lang, text) {
@@ -117,7 +121,7 @@ function testsOf(lang, text) {
   if (!pattern) return [];
   const titles = [];
   for (const m of text.matchAll(pattern)) {
-    const title = (lang === "js" ? m[2] : m[1] ?? m[2]).replace(/^`|`$/g, "").trim();
+    const title = (TITLED_BY_STRING.has(lang) ? m[2] : m[1] ?? m[2]).replace(/^`|`$/g, "").trim();
     if (title && !titles.includes(title)) titles.push(title);
     if (titles.length === MAX_TESTS) break;
   }
@@ -331,6 +335,41 @@ function usePaths(tree) {
   }
   parts.push(plain.slice(start, plain.lastIndexOf("}")));
   return parts.flatMap(usePaths).map((path) => (path === "self" ? prefix.replace(/::$/, "") : `${prefix}${path}`)).filter(Boolean);
+}
+
+// Dart: the URIs a file imports, exports or holds as a part (`part of` names the library, not a
+// file), with the names a `show` gives, and what it defines at its top level, private names (_x)
+// left out. Only lines at the file's top level count, as Dart allows no statements there: a line
+// that starts unindented with a name and its parameters is a function.
+const DART_TYPE = /^(?:@[\w.]+(?:\([^)\n]*\))?\s+)*(?:(?:abstract|sealed|base|final|interface|mixin)\s+)*(?:class|mixin|enum|typedef|extension(?:\s+type)?)\s+(?!on\b)([A-Za-z]\w*)/gm;
+// What a top-level line holds before its first parenthesis, read in one pass: the function's name
+// is its last word, after a return type (and before type parameters) if it has them.
+const DART_FUNCTION = /^(?!(?:import|export|part|library|class|mixin|enum|typedef|extension|abstract|sealed|base|final|interface|const|var|late|return|if|for|while|switch)\b)(?=[A-Za-z_])([^\n(=;{}"'/]*)\(/gm;
+
+function extractDart(_path, text) {
+  const imports = all(/^[ \t]*(?:import|export|part)\s+(['"])([^'"]+)\1([^;]*);/gm, text).map((m) => ({ spec: m[2], names: /\bshow\s+([\w\s,]+)/.exec(m[3])?.[1].split(",").map((name) => name.trim()).filter(Boolean) ?? [] }));
+  const types = all(DART_TYPE, text).map((m) => ({ index: m.index, name: m[1] }));
+  const functions = all(DART_FUNCTION, text).map((m) => ({ index: m.index, name: dartFunctionName(m[1]) })).filter((one) => one.name);
+  const defs = [...types, ...functions].sort((a, b) => a.index - b.index).map((one) => one.name);
+  return { imports, defs: [...new Set(defs)], routes: [], requests: [] };
+}
+
+// The name of a function from what comes before its parameters (`Future<List<Order>> load`, `T
+// first<T>`), or null when that is not a return type and a public name.
+function dartFunctionName(head) {
+  let rest = head.trimEnd();
+  if (rest.endsWith(">")) {
+    let depth = 0;
+    let at = rest.length - 1;
+    for (; at >= 0; at -= 1) {
+      depth += rest[at] === ">" ? 1 : rest[at] === "<" ? -1 : 0;
+      if (depth === 0) break;
+    }
+    rest = rest.slice(0, Math.max(at, 0)).trimEnd();
+  }
+  const cut = Math.max(rest.lastIndexOf(" "), rest.lastIndexOf("\t"));
+  const name = rest.slice(cut + 1);
+  return /^[A-Za-z]\w*$/.test(name) && /^[\w<>?,.[\] \t]*$/.test(rest.slice(0, cut + 1)) ? name : null;
 }
 
 function extractGo(_path, text) {
