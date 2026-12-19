@@ -307,7 +307,10 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   under `app/` (and its `concerns/`) and `lib/` is a root, a file defines its path below it camelized
   (`app/services/orders/checkout_service.rb` is `Orders::CheckoutService`), and a name is looked up
   in each class or module the file opens, innermost first, then at the top; the names a file only
-  opens again (`module Admin`) count as no use; for Elixir, each `alias`, `import`, `use` and
+  opens again (`module Admin`) count as no use, and each association (`has_many`, `has_one`,
+  `belongs_to`, `has_and_belongs_to_many`) names a class too: its `class_name:`, else its symbol
+  camelized, made singular first for the plural kinds (`:line_items` is `LineItem`), `polymorphic:`
+  ones none; for Elixir, each `alias`, `import`, `use` and
   `require` leads to the file that defines the module, and each module name a file writes is looked up
   whole, a short one through its alias (`alias A.B.{C, D}`, `as:`, a nested module's own), a Phoenix
   controller under its router's `scope` module too, with names in `#` comments, `@moduledoc` and `@doc`
