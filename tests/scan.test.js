@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { extract, langOf, namesWritten, urlOf } from "../draw/extract.js";
-import { aliasesOf, cargoCrateOf, dartPackageOf, endpointFor, packageOf, psr4Of, resolverFor, withoutComments } from "../draw/resolve.js";
+import { aliasesOf, cargoCrateOf, csprojOf, dartPackageOf, endpointFor, packageOf, psr4Of, resolverFor, withoutComments } from "../draw/resolve.js";
 import { connect, scan } from "../draw/scan.js";
 
 describe("extract", () => {
@@ -470,6 +470,44 @@ describe("resolve", () => {
     expect(dartPackageOf("description: no name here\n", "")).toBeNull();
   });
 
+  test("looks a C# name up under the file's namespaces, its usings, its project's global usings and its aliases", () => {
+    const cs = (path, fields) => ({ path, repo: "", lang: "csharp", namespaces: [], usings: [], declares: [], refs: [], ...fields });
+    const files = [
+      cs("src/Api/Orders/OrdersController.cs", { namespaces: ["Shop.Api.Orders"], usings: [{ name: "Shop.Billing" }, { name: "Inv", alias: "Inv" }, { name: "Shop.Tax.Rates", isStatic: true }], declares: ["Shop.Api.Orders.OrdersController"] }),
+      cs("src/Api/Orders/Checkout.cs", { namespaces: ["Shop.Api.Orders"], declares: ["Shop.Api.Orders.Checkout"] }),
+      cs("src/Api/Mapper.cs", { namespaces: ["Shop.Api"], declares: ["Shop.Api.Mapper"] }),
+      cs("src/Api/GlobalUsings.cs", { usings: [{ name: "Shop.Shared", isGlobal: true }] }),
+      cs("src/Billing/Invoice.cs", { namespaces: ["Shop.Billing"], declares: ["Shop.Billing.Invoice"] }),
+      cs("src/Billing/Invoice.Lines.cs", { namespaces: ["Shop.Billing"], declares: ["Shop.Billing.Invoice"] }),
+      cs("src/Shared/Clock.cs", { namespaces: ["Shop.Shared"], declares: ["Shop.Shared.Clock"] }),
+      cs("src/Tax/Rates.cs", { namespaces: ["Shop.Tax"], declares: ["Shop.Tax.Rates"] }),
+      cs("tools/Clock.cs", { namespaces: ["Tools"], declares: ["Tools.Clock"] }),
+      cs("tools/Report.cs", { namespaces: ["Tools"], usings: [], declares: ["Tools.Report"] }),
+    ];
+    files[0].usings[1] = { name: "Shop.Billing.Invoice", alias: "Inv" };
+    const resolve = resolverFor(files, { csprojs: [csprojOf('<Project><ItemGroup><Using Include="Shop.Tax" /><Using Include="X.Y" Alias="Z" /></ItemGroup></Project>', "src/Api"), csprojOf("<Project />", "tools")] });
+    const at = (path) => files.find((file) => file.path === path);
+    const controller = at("src/Api/Orders/OrdersController.cs");
+    expect(resolve.inScope(controller, "Checkout")).toEqual(["src/Api/Orders/Checkout.cs"]);
+    expect(resolve.inScope(controller, "Mapper.Map")).toEqual(["src/Api/Mapper.cs"]);
+    expect(resolve.inScope(controller, "Invoice")).toEqual(["src/Billing/Invoice.cs", "src/Billing/Invoice.Lines.cs"]);
+    expect(resolve.inScope(controller, "Inv.Total")).toEqual(["src/Billing/Invoice.cs", "src/Billing/Invoice.Lines.cs"]);
+    expect(resolve.inScope(controller, "Clock")).toEqual(["src/Shared/Clock.cs"]);
+    expect(resolve.inScope(controller, "Rates")).toEqual(["src/Tax/Rates.cs"]);
+    expect(resolve.inScope(controller, "Shop.Billing.Invoice")).toEqual(["src/Billing/Invoice.cs", "src/Billing/Invoice.Lines.cs"]);
+    expect(resolve.inScope(controller, "OrdersController")).toEqual([]);
+    expect(resolve.inScope(controller, "Console.WriteLine")).toEqual([]);
+    expect(resolve.inScope(at("src/Billing/Invoice.cs"), "Invoice")).toEqual(["src/Billing/Invoice.Lines.cs"]);
+    expect(resolve.inScope(at("tools/Report.cs"), "Clock")).toEqual(["tools/Clock.cs"]);
+    expect(resolve(controller, "Shop.Tax.Rates")).toEqual({ files: ["src/Tax/Rates.cs"], pkg: null });
+    expect(resolve(controller, "Shop.Billing")).toEqual({ files: [], pkg: null });
+    expect(resolve(controller, "Shop")).toEqual({ files: [], pkg: null });
+    expect(resolve(controller, "Stripe.Checkout")).toEqual({ files: [], pkg: "Stripe.Checkout" });
+    expect(resolve(controller, "Newtonsoft.Json.Linq")).toEqual({ files: [], pkg: "Newtonsoft.Json" });
+    expect(resolve(controller, "System.Text.Json")).toEqual({ files: [], pkg: null });
+    expect(csprojOf('<Using Include="Shop.Tax" />\n<Using Include="Shop.Math" Static="true" />', "src")).toEqual({ dir: "src", usings: ["Shop.Tax"] });
+  });
+
   test("names a crate as its code uses it, and none for a workspace's own Cargo.toml", () => {
     expect(cargoCrateOf('[package]\nname = "grep-searcher"\nversion = "0.1.0"\n\n[dependencies]\nname = "not-this"\n', "crates/searcher")).toEqual({ dir: "crates/searcher", name: "grep_searcher" });
     expect(cargoCrateOf('[package]\nname = "ripgrep"\n\n[lib]\nname = "rg"\n\n[[bin]]\nname = "rg-cli"\n', "")).toEqual({ dir: "", name: "rg" });
@@ -585,6 +623,40 @@ describe("connect, in a Flutter app", () => {
     expect(byPath["lib/screens/orders.dart"].packages).toEqual(["http"]);
     expect(byPath["lib/screens/orders.dart"].defs).toEqual(["OrdersScreen"]);
     expect(byPath["test/order_test.dart"].tests).toEqual(["totals an order"]);
+  });
+});
+
+describe("connect, in a .NET API", () => {
+  test("links a .NET API's files through the names they write, none through a comment or a file's own name", () => {
+    const sources = {
+      "Shop.Api/Shop.Api.csproj": null,
+      "Shop.Api/GlobalUsings.cs": "global using Shop.Api.Models;\n",
+      "Shop.Api/Controllers/OrdersController.cs": "using Microsoft.AspNetCore.Mvc;\nusing Stripe;\n\nnamespace Shop.Api.Controllers;\n\n// Hands the work to Invoicing.\npublic class OrdersController : ControllerBase\n{\n    public Order Get(OrderService service) => service.Find();\n    private OrdersController Self => this;\n}\n",
+      "Shop.Api/Models/Order.cs": "namespace Shop.Api.Models;\n\npublic partial record Order(int Id);\n",
+      "Shop.Api/Models/Order.Totals.cs": "namespace Shop.Api.Models;\n\npublic partial record Order { public decimal Total => 0; }\n",
+      "Shop.Api/Services/OrderService.cs": "namespace Shop.Api.Services\n{\n    public class OrderService { public Order Find() => new Order(1); }\n}\n",
+      "Shop.Api/Services/Invoicing.cs": "namespace Shop.Api.Services;\npublic class Invoicing { }\n",
+      "Shop.Tests/OrderServiceTests.cs": "using Shop.Api.Services;\nusing Xunit;\n\nnamespace Shop.Tests;\n\npublic class OrderServiceTests\n{\n    [Fact]\n    public void FindsAnOrder() => new OrderService().Find();\n}\n",
+    };
+    const files = Object.entries(sources).filter(([, text]) => text !== null).map(([path, text]) => ({ path, repo: "", ...extract(path, text) }));
+    files.find((file) => file.path.endsWith("OrdersController.cs")).usings.push({ name: "Shop.Api.Services" });
+    const project = connect(files, resolverFor(files, { csprojs: [csprojOf("<Project />", "Shop.Api"), csprojOf("<Project />", "Shop.Tests")] }));
+    expect(project.links.map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`)).toEqual([
+      "Shop.Api/Controllers/OrdersController.cs > Shop.Api/Models/Order.cs Order",
+      "Shop.Api/Controllers/OrdersController.cs > Shop.Api/Models/Order.Totals.cs Order",
+      "Shop.Api/Controllers/OrdersController.cs > Shop.Api/Services/OrderService.cs OrderService",
+      "Shop.Api/Models/Order.cs > Shop.Api/Models/Order.Totals.cs Order",
+      "Shop.Api/Models/Order.Totals.cs > Shop.Api/Models/Order.cs Order",
+      "Shop.Api/Services/OrderService.cs > Shop.Api/Models/Order.cs Order",
+      "Shop.Api/Services/OrderService.cs > Shop.Api/Models/Order.Totals.cs Order",
+      "Shop.Tests/OrderServiceTests.cs > Shop.Api/Services/OrderService.cs OrderService",
+    ]);
+    const byPath = Object.fromEntries(project.files.map((file) => [file.path, file]));
+    expect(byPath["Shop.Api/Controllers/OrdersController.cs"].packages).toEqual(["Microsoft.AspNetCore", "Stripe"]);
+    expect(byPath["Shop.Tests/OrderServiceTests.cs"].packages).toEqual(["Xunit"]);
+    expect(byPath["Shop.Tests/OrderServiceTests.cs"].tests).toEqual(["FindsAnOrder"]);
+    expect(byPath["Shop.Api/Models/Order.cs"].defs).toEqual(["Order"]);
+    expect(Object.keys(byPath["Shop.Api/Models/Order.cs"])).not.toContain("refs");
   });
 });
 
