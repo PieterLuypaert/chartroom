@@ -307,7 +307,12 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   under `app/` (and its `concerns/`) and `lib/` is a root, a file defines its path below it camelized
   (`app/services/orders/checkout_service.rb` is `Orders::CheckoutService`), and a name is looked up
   in each class or module the file opens, innermost first, then at the top; the names a file only
-  opens again (`module Admin`) count as no use; web requests matched to the endpoints that answer them; left out: `node_modules`,
+  opens again (`module Admin`) count as no use; for Elixir, each `alias`, `import`, `use` and
+  `require` leads to the file that defines the module, and each module name a file writes is looked up
+  whole, a short one through its alias (`alias A.B.{C, D}`, `as:`, a nested module's own), a Phoenix
+  controller under its router's `scope` module too, with names in `#` comments, `@moduledoc` and `@doc`
+  left out; a module the project does not define is a package by its first part, Elixir's own and
+  those under the project's own first parts none; web requests matched to the endpoints that answer them; left out: `node_modules`,
   `vendor`, `dist` and the like, `build`, `out` and the like where git does not know the folder,
   `.min.js`, `.map` and lockfiles, and what is not text. A project's own `.d.ts` files are read: an
   import leads to one only where no code file answers it, so `../types` reaches `types/index.d.ts`, while
