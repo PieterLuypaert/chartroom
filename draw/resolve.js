@@ -54,14 +54,16 @@ export function packageOf(spec, lang) {
     const name = spec.replace(/^::/, "").split("::")[0];
     return RUST_OWN.has(name) ? null : name;
   }
+  if (lang === "dart") return /^package:(\w+)/.exec(spec)?.[1] ?? null;
   return null;
 }
 
 // The resolver for a project: given a file and one of its imports, the files it leads to, or the
 // package it names. `aliases` are the TypeScript paths of each folder with a tsconfig, `goModules`
 // the module of each folder with a go.mod, `crates` the Rust crate of each folder with a Cargo.toml;
-// a file uses those of the folders it is in, nearest first.
-export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], crates = [] } = {}) {
+// a file uses those of the folders it is in, nearest first. `dartPackages` are the Dart package of
+// each folder with a pubspec.yaml, which any file of the project may import by name.
+export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], crates = [], dartPackages = [] } = {}) {
   const paths = new Set(files.map((file) => file.path));
   const pythonModules = pythonIndex(files);
   const jvm = jvmIndex(files);
@@ -88,6 +90,7 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
     if (file.lang === "php") return resolvePhp(spec, paths, around(psr4, file.path));
     if (file.lang === "jvm") return resolveJvm(spec, jvm);
     if (file.lang === "rust") return resolveRust(file, spec, rust);
+    if (file.lang === "dart") return resolveDart(file, spec, paths, dartPackages);
     return { files: [], pkg: null };
   };
 }
@@ -281,6 +284,25 @@ function resolveRust(file, spec, { paths, crates, rootDirs }) {
   const inside = moduleFile(here.base, [...here.path, ...segments], here.path.length + 1);
   if (inside) return { files: [inside], pkg: null };
   return { files: [], pkg: packageOf(spec, "rust") };
+}
+
+// A pubspec.yaml's package: the name it is imported by, for the files in `dir`.
+export function dartPackageOf(pubspecText, dir) {
+  const name = /^name:\s*['"]?(\w+)/m.exec(pubspecText)?.[1];
+  return name ? { dir, name } : null;
+}
+
+// A relative URI leads from the file's folder; package:<name>/<path> to <path> under the lib/ of the
+// project's package <name>, the one in the file's own repo first. dart: is Dart's own, and any other
+// package:<name> is the outside package <name>.
+function resolveDart(file, spec, paths, packages) {
+  const found = (path) => ({ files: paths.has(path) ? [path] : [], pkg: null });
+  if (!/^\w+:/.test(spec)) return found(joinPath(dirOf(file.path), spec));
+  const named = /^package:(\w+)\/(.+)$/.exec(spec);
+  const isHome = (one) => Number(!file.repo || one.dir === file.repo || one.dir.startsWith(`${file.repo}/`));
+  const own = named && packages.filter((one) => one.name === named[1]).sort((a, b) => isHome(b) - isHome(a))[0];
+  if (own) return found(joinPath(own.dir, "lib", named[2]));
+  return { files: [], pkg: packageOf(spec, "dart") };
 }
 
 function resolveGo(spec, goDirs, found) {

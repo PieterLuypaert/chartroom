@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { extract, langOf, urlOf } from "../draw/extract.js";
-import { aliasesOf, cargoCrateOf, endpointFor, packageOf, psr4Of, resolverFor, withoutComments } from "../draw/resolve.js";
+import { aliasesOf, cargoCrateOf, dartPackageOf, endpointFor, packageOf, psr4Of, resolverFor, withoutComments } from "../draw/resolve.js";
 import { connect, scan } from "../draw/scan.js";
 
 describe("extract", () => {
@@ -400,6 +400,21 @@ describe("resolve", () => {
     expect(resolveRust(at("src/orders.rs"), "std::io::Write")).toEqual({ files: [], pkg: null });
   });
 
+  test("follows Dart's relative and package: imports through each pubspec's package", () => {
+    const dart = ["app/lib/main.dart", "app/lib/screens/orders.dart", "app/lib/models/order.dart", "packages/billing/lib/invoice.dart", "packages/billing/lib/src/tax.dart"]
+      .map((path) => ({ path, repo: "", lang: "dart" }));
+    const at = (path) => dart.find((file) => file.path === path);
+    const resolveDart = resolverFor(dart, { dartPackages: [dartPackageOf("name: shop\nversion: 1.0.0\n", "app"), dartPackageOf("name: 'billing'\n", "packages/billing")] });
+    expect(resolveDart(at("app/lib/screens/orders.dart"), "../models/order.dart")).toEqual({ files: ["app/lib/models/order.dart"], pkg: null });
+    expect(resolveDart(at("app/lib/main.dart"), "package:shop/screens/orders.dart").files).toEqual(["app/lib/screens/orders.dart"]);
+    expect(resolveDart(at("app/lib/main.dart"), "package:billing/invoice.dart").files).toEqual(["packages/billing/lib/invoice.dart"]);
+    expect(resolveDart(at("packages/billing/lib/invoice.dart"), "src/tax.dart").files).toEqual(["packages/billing/lib/src/tax.dart"]);
+    expect(resolveDart(at("app/lib/main.dart"), "package:shop/gone.dart")).toEqual({ files: [], pkg: null });
+    expect(resolveDart(at("app/lib/main.dart"), "package:flutter_bloc/flutter_bloc.dart")).toEqual({ files: [], pkg: "flutter_bloc" });
+    expect(resolveDart(at("app/lib/main.dart"), "dart:async")).toEqual({ files: [], pkg: null });
+    expect(dartPackageOf("description: no name here\n", "")).toBeNull();
+  });
+
   test("names a crate as its code uses it, and none for a workspace's own Cargo.toml", () => {
     expect(cargoCrateOf('[package]\nname = "grep-searcher"\nversion = "0.1.0"\n\n[dependencies]\nname = "not-this"\n', "crates/searcher")).toEqual({ dir: "crates/searcher", name: "grep_searcher" });
     expect(cargoCrateOf('[package]\nname = "ripgrep"\n\n[lib]\nname = "rg"\n\n[[bin]]\nname = "rg-cli"\n', "")).toEqual({ dir: "", name: "rg" });
@@ -490,6 +505,31 @@ describe("connect", () => {
       "src/orders.rs > crates/core/src/lib.rs Money",
     ]);
     expect(project.files.find((file) => file.path === "src/orders.rs").packages).toEqual(["tokio"]);
+  });
+});
+
+describe("connect, in a Flutter app", () => {
+  test("links a Flutter app's files through their imports, exports and parts", () => {
+    const sources = {
+      "lib/main.dart": "import 'package:flutter/material.dart';\nimport 'package:shop/screens/orders.dart';\n\nvoid main() => runApp(const OrdersScreen());\n",
+      "lib/screens/orders.dart": "import '../models/order.dart' show Order;\nimport 'package:http/http.dart' as http;\npart 'orders.g.dart';\n\nclass OrdersScreen {}\n",
+      "lib/screens/orders.g.dart": "part of 'orders.dart';\n",
+      "lib/models/order.dart": "class Order {}\n",
+      "test/order_test.dart": "import 'package:shop/models/order.dart';\nimport 'package:test/test.dart';\n\nvoid main() {\n  test('totals an order', () {});\n}\n",
+    };
+    const files = Object.entries(sources).map(([path, text]) => ({ path, repo: "", ...extract(path, text) }));
+    const project = connect(files, resolverFor(files, { dartPackages: [dartPackageOf("name: shop\n", "")] }));
+    expect(project.links.map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`.trim())).toEqual([
+      "lib/main.dart > lib/screens/orders.dart",
+      "lib/screens/orders.dart > lib/models/order.dart Order",
+      "lib/screens/orders.dart > lib/screens/orders.g.dart",
+      "test/order_test.dart > lib/models/order.dart",
+    ]);
+    const byPath = Object.fromEntries(project.files.map((file) => [file.path, file]));
+    expect(byPath["lib/main.dart"].packages).toEqual(["flutter"]);
+    expect(byPath["lib/screens/orders.dart"].packages).toEqual(["http"]);
+    expect(byPath["lib/screens/orders.dart"].defs).toEqual(["OrdersScreen"]);
+    expect(byPath["test/order_test.dart"].tests).toEqual(["totals an order"]);
   });
 });
 
