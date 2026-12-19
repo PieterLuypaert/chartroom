@@ -21,6 +21,10 @@ describe("extract", () => {
     expect(extract("test/tides_test.dart", dart).tests).toEqual(["tides", "reads a port", "shows the chart"]);
     const csharp = "public class TidesTests\n{\n    [Fact]\n    public void ReadsAPort() {}\n\n    [Theory]\n    [InlineData(1)]\n    public async Task WaitsForTheTide(int hours) {}\n\n    [TestCase(\"a\")]\n    [TestCase(\"b\")]\n    public void Sails(string name) {}\n\n    [TestMethod]\n    void Anchors() {}\n\n    public void Helper() {}\n}\n";
     expect(extract("Tests/TidesTests.cs", csharp).tests).toEqual(["ReadsAPort", "WaitsForTheTide", "Sails", "Anchors"]);
+    const rspec = 'RSpec.describe Orders::Checkout do\n  context "with a coupon" do\n    it("takes it off") { }\n    it { is_expected.to be_valid }\n  end\n  describe ".total" do\n  end\nend\n';
+    expect(extract("spec/orders/checkout_spec.rb", rspec).tests).toEqual(["Orders::Checkout", "with a coupon", "takes it off", ".total"]);
+    const minitest = 'class CheckoutTest < ActiveSupport::TestCase\n  test "places an order" do\n  end\n\n  def test_refunds\n  end\nend\n';
+    expect(extract("test/checkout_test.rb", minitest).tests).toEqual(["places an order", "test_refunds"]);
     const many = Array.from({ length: 70 }, (_, index) => `it("case ${index}", () => {});`).join("\n");
     expect(extract("many.test.js", many).tests).toHaveLength(60);
     expect(extract("plain.ts", "export const x = 1;\n").tests).toEqual([]);
@@ -303,6 +307,51 @@ describe("extract", () => {
     expect(namesWritten("x = Orders::Checkout.new(order)\n# Gone\n  // Refund\nShop.Orders.Order.Create(a.Total)\n")).toEqual(["Orders::Checkout", "Shop.Orders.Order.Create"]);
   });
 
+  test("reads Ruby's requires, and its classes and modules by their full names with their nesting", () => {
+    const found = extract("app/services/orders/checkout_service.rb", [
+      "# Places an order. Talks to Billing::Gateway.",
+      'require "stripe"',
+      "require_relative 'support/money'",
+      'require_relative "../payments"',
+      "",
+      "module Orders",
+      "  class CheckoutService < ApplicationService",
+      "    class Error < StandardError; end",
+      "",
+      "    class << self",
+      "    end",
+      "",
+      "    def call",
+      "      Payment.create!(order: Order.find(id))",
+      "    end",
+      "  end",
+      "",
+      "  module Steps",
+      "  end",
+      "end",
+      "",
+      "class ::TopLevel; end",
+      "class Admin::Report",
+      "end",
+    ].join("\n"));
+    expect(found.lang).toBe("ruby");
+    expect(found.doc).toBe("Places an order. Talks to Billing::Gateway.");
+    expect(found.imports.map((one) => one.spec)).toEqual(["stripe", "./support/money", "../payments"]);
+    expect(found.defs).toEqual(["Orders", "Orders::CheckoutService", "Orders::CheckoutService::Error", "Orders::Steps", "TopLevel", "Admin::Report"]);
+    expect(found.opens.slice(0, 1)).toEqual(["Orders::CheckoutService::Error"]);
+    expect(found.opens.at(-1)).toMatch(/^(Orders|TopLevel)$/);
+    expect(found.refs).toEqual(expect.arrayContaining(["ApplicationService", "Payment", "Order", "StandardError"]));
+    expect(found.refs).not.toContain("Billing::Gateway");
+    expect(found.refs).not.toContain("Orders");
+    expect(found.refs).not.toContain("Admin::Report");
+  });
+
+  test("reads a Ruby file with a long run of spaces after describe or require as fast as any other", () => {
+    const started = performance.now();
+    expect(extract("spec/big_spec.rb", `describe${" ".repeat(200000)}x\nrequire${" ".repeat(200000)}x\nit "sails" do\nend\n`).tests).toEqual(["sails"]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   test("leaves Scala and Groovy unread", () => {
     expect(extract("src/Main.scala", "package shop\nimport shop.orders._\nclass Main\n").imports).toEqual([]);
   });
@@ -508,6 +557,45 @@ describe("resolve", () => {
     expect(csprojOf('<Using Include="Shop.Tax" />\n<Using Include="Shop.Math" Static="true" />', "src")).toEqual({ dir: "src", usings: ["Shop.Tax"] });
   });
 
+  test("follows Ruby's requires, and in a Rails app the names its files are loaded by", () => {
+    const rb = (path, fields) => ({ path, repo: "", lang: "ruby", imports: [], declares: [], opens: [], refs: [], ...fields });
+    const files = [
+      rb("config/application.rb", { declares: ["Shop", "Shop::Application"] }),
+      rb("app/controllers/orders_controller.rb", { declares: ["OrdersController"], opens: ["OrdersController"] }),
+      rb("app/controllers/application_controller.rb"),
+      rb("app/controllers/admin/reports_controller.rb", { declares: ["Admin", "Admin::ReportsController"], opens: ["Admin::ReportsController", "Admin"] }),
+      rb("app/controllers/admin/order.rb"),
+      rb("app/models/order.rb"),
+      rb("app/models/concerns/sluggable.rb"),
+      rb("app/services/orders/checkout_service.rb"),
+      rb("lib/shop/money.rb"),
+      rb("lib/tasks/helper.rb"),
+      rb("spec/rails_helper.rb"),
+      rb("spec/support/factories.rb"),
+    ];
+    const resolve = resolverFor(files);
+    const at = (path) => files.find((file) => file.path === path);
+    const controller = at("app/controllers/orders_controller.rb");
+    expect(resolve.inScope(controller, "Order")).toEqual(["app/models/order.rb"]);
+    expect(resolve.inScope(controller, "ApplicationController")).toEqual(["app/controllers/application_controller.rb"]);
+    expect(resolve.inScope(controller, "Sluggable")).toEqual(["app/models/concerns/sluggable.rb"]);
+    expect(resolve.inScope(controller, "Orders::CheckoutService")).toEqual(["app/services/orders/checkout_service.rb"]);
+    expect(resolve.inScope(controller, "Shop::Money")).toEqual(["lib/shop/money.rb"]);
+    expect(resolve.inScope(controller, "OrdersController")).toEqual([]);
+    expect(resolve.inScope(controller, "Rails")).toEqual([]);
+    expect(resolve.inScope(at("app/controllers/admin/reports_controller.rb"), "Order")).toEqual(["app/controllers/admin/order.rb"]);
+    expect(resolve(at("spec/support/factories.rb"), "rails_helper")).toEqual({ files: ["spec/rails_helper.rb"], pkg: null });
+    expect(resolve(controller, "shop/money")).toEqual({ files: ["lib/shop/money.rb"], pkg: null });
+    expect(resolve(at("lib/shop/money.rb"), "../tasks/helper")).toEqual({ files: ["lib/tasks/helper.rb"], pkg: null });
+    expect(resolve(at("spec/rails_helper.rb"), "./support/factories")).toEqual({ files: ["spec/support/factories.rb"], pkg: null });
+    expect(resolve(controller, "aws-sdk-s3")).toEqual({ files: [], pkg: "aws-sdk-s3" });
+    expect(resolve(controller, "stripe/checkout")).toEqual({ files: [], pkg: "stripe" });
+    expect(resolve(controller, "net/http")).toEqual({ files: [], pkg: null });
+    expect(resolve(controller, "json")).toEqual({ files: [], pkg: null });
+    const gem = [rb("lib/gem/orders.rb", { opens: ["Gem"] }), rb("lib/gem/order.rb", { declares: ["Order"] })];
+    expect(resolverFor(gem).inScope(gem[0], "Order")).toEqual([]);
+  });
+
   test("names a crate as its code uses it, and none for a workspace's own Cargo.toml", () => {
     expect(cargoCrateOf('[package]\nname = "grep-searcher"\nversion = "0.1.0"\n\n[dependencies]\nname = "not-this"\n', "crates/searcher")).toEqual({ dir: "crates/searcher", name: "grep_searcher" });
     expect(cargoCrateOf('[package]\nname = "ripgrep"\n\n[lib]\nname = "rg"\n\n[[bin]]\nname = "rg-cli"\n', "")).toEqual({ dir: "", name: "rg" });
@@ -657,6 +745,44 @@ describe("connect, in a .NET API", () => {
     expect(byPath["Shop.Tests/OrderServiceTests.cs"].tests).toEqual(["FindsAnOrder"]);
     expect(byPath["Shop.Api/Models/Order.cs"].defs).toEqual(["Order"]);
     expect(Object.keys(byPath["Shop.Api/Models/Order.cs"])).not.toContain("refs");
+  });
+});
+
+describe("connect, in a Rails app", () => {
+  test("links a Rails app's files through the names Rails loads them by, and its requires", () => {
+    const sources = {
+      "config/application.rb": 'require_relative "boot"\nrequire "rails/all"\n\nmodule Shop\n  class Application < Rails::Application\n  end\nend\n',
+      "config/boot.rb": 'require "bundler/setup"\n',
+      "app/controllers/application_controller.rb": "class ApplicationController < ActionController::Base\nend\n",
+      "app/controllers/orders_controller.rb": "# Shows orders. Not the Refund flow.\nclass OrdersController < ApplicationController\n  def show\n    @order = Order.find(params[:id])\n    Orders::CheckoutService.new(@order).call\n  end\n\n  def self_link = OrdersController\nend\n",
+      "app/models/order.rb": "class Order < ApplicationRecord\n  include Sluggable\nend\n",
+      "app/models/application_record.rb": "class ApplicationRecord < ActiveRecord::Base\nend\n",
+      "app/models/concerns/sluggable.rb": "module Sluggable\nend\n",
+      "lib/shop/money.rb": "module Shop\n  class Money\n  end\nend\n",
+      "app/models/refund.rb": "class Refund < ApplicationRecord\nend\n",
+      "app/services/orders/checkout_service.rb": 'require "stripe"\n\nmodule Orders\n  class CheckoutService\n    def call = Stripe::Charge.create\n  end\nend\n',
+      "spec/models/order_spec.rb": 'require "rails_helper"\n\nRSpec.describe Order do\n  it "has a slug" do\n  end\nend\n',
+      "spec/rails_helper.rb": 'require "rspec/rails"\n',
+    };
+    const files = Object.entries(sources).map(([path, text]) => ({ path, repo: "", ...extract(path, text) }));
+    const project = connect(files, resolverFor(files));
+    expect(project.links.map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`.trim())).toEqual([
+      "config/application.rb > config/boot.rb",
+      "app/controllers/orders_controller.rb > app/controllers/application_controller.rb ApplicationController",
+      "app/controllers/orders_controller.rb > app/models/order.rb Order",
+      "app/controllers/orders_controller.rb > app/services/orders/checkout_service.rb Orders::CheckoutService",
+      "app/models/order.rb > app/models/application_record.rb ApplicationRecord",
+      "app/models/order.rb > app/models/concerns/sluggable.rb Sluggable",
+      "app/models/refund.rb > app/models/application_record.rb ApplicationRecord",
+      "spec/models/order_spec.rb > spec/rails_helper.rb",
+      "spec/models/order_spec.rb > app/models/order.rb Order",
+    ]);
+    const byPath = Object.fromEntries(project.files.map((file) => [file.path, file]));
+    expect(byPath["app/services/orders/checkout_service.rb"].packages).toEqual(["stripe"]);
+    expect(byPath["config/application.rb"].packages).toEqual(["rails"]);
+    expect(byPath["config/boot.rb"].packages).toEqual([]);
+    expect(byPath["spec/models/order_spec.rb"].tests).toEqual(["Order", "has a slug"]);
+    expect(byPath["app/services/orders/checkout_service.rb"].defs).toEqual(["Orders", "Orders::CheckoutService"]);
   });
 });
 
