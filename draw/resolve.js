@@ -23,6 +23,9 @@ const RUBY_STDLIB = new Set(["json", "set", "net", "uri", "yaml", "psych", "csv"
 // The modules Elixir and Erlang/OTP's Elixir side come with, which name no outside package.
 const ELIXIR_OWN = new Set(["Kernel", "Enum", "Stream", "List", "Map", "MapSet", "Keyword", "String", "Integer", "Float", "Tuple", "Range", "Atom", "Function", "IO", "File", "Path", "System", "Process", "Port", "Node", "Code", "Module", "Macro", "Access", "Agent", "Task", "GenServer", "Supervisor", "DynamicSupervisor", "Registry", "Application", "Logger", "Date", "DateTime", "NaiveDateTime", "Time", "Calendar", "URI", "Base", "Regex", "Exception", "Inspect", "Protocol", "Record", "Bitwise", "Version", "Config", "ExUnit", "Mix", "IEx", "EEx"]);
 
+// The modules Apple's platforms and Swift itself come with, which name no outside package.
+const SWIFT_OWN = new Set(["Swift", "Foundation", "FoundationNetworking", "Dispatch", "Darwin", "Glibc", "os", "OSLog", "Observation", "SwiftUI", "SwiftUICore", "UIKit", "AppKit", "WatchKit", "Combine", "SwiftData", "CoreData", "CoreGraphics", "CoreImage", "CoreLocation", "CoreML", "CoreMotion", "CoreBluetooth", "CoreText", "CoreAnimation", "QuartzCore", "MapKit", "AVFoundation", "AVKit", "Photos", "PhotosUI", "WebKit", "Charts", "WidgetKit", "StoreKit", "CloudKit", "Security", "CryptoKit", "Network", "UserNotifications", "Vision", "NaturalLanguage", "Speech", "ARKit", "RealityKit", "SceneKit", "SpriteKit", "GameKit", "HealthKit", "Contacts", "EventKit", "LocalAuthentication", "AuthenticationServices", "Metal", "MetalKit", "Accelerate", "simd", "XCTest", "Testing", "PackageDescription"]);
+
 export const dirOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 export const joinPath = (...parts) => normalize(parts.filter(Boolean).join("/"));
 
@@ -65,6 +68,7 @@ export function packageOf(spec, lang) {
     const name = spec.split("/")[0];
     return RUBY_STDLIB.has(name) ? null : name;
   }
+  if (lang === "swift") return SWIFT_OWN.has(spec) ? null : spec;
   if (lang === "elixir") {
     const name = spec.split(".")[0];
     return ELIXIR_OWN.has(name) ? null : name;
@@ -103,7 +107,8 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
     return stripped !== base ? jsFile(stripped) : null;
   };
   const ruby = rubyIndex(files);
-  const index = namesIndex(files, (file) => ruby.loadedAs(file));
+  const swift = swiftModules(files);
+  const index = namesIndex(files, (file) => [...ruby.loadedAs(file), ...swift.typesOf(file)]);
   const elixirRoots = new Set(files.filter((file) => file.lang === "elixir").flatMap((file) => (file.declares ?? []).map((name) => name.split(".")[0])));
   const csharp = csharpScopes(files, csprojs);
   const resolve = (file, spec, names = []) => {
@@ -117,12 +122,14 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
     if (file.lang === "csharp") return resolveCsharp(file, spec, index, csharp);
     if (file.lang === "ruby") return resolveRuby(file, spec, paths, ruby);
     if (file.lang === "elixir") return resolveElixir(file, spec, index, elixirRoots);
+    if (file.lang === "swift") return resolveSwift(spec, swift);
     return { files: [], pkg: null };
   };
   resolve.inScope = (file, name) => {
     if (file.lang === "csharp") return csharpName(file, name, index, csharp);
     if (file.lang === "ruby") return ruby.appOf(file) === null ? [] : lookUp(index, file, name, [...(file.opens ?? []), ""], "::");
     if (file.lang === "elixir") return elixirName(file, name, index);
+    if (file.lang === "swift") return swiftName(file, name, index, swift);
     return [];
   };
   return resolve;
@@ -226,6 +233,35 @@ function resolveElixir(file, spec, index, roots) {
   const files = lookUp(index, file, spec, [""], ".", true);
   if (files.length || index.index.has(`elixir|${spec}`)) return { files, pkg: null };
   return { files: [], pkg: roots.has(spec.split(".")[0]) ? null : packageOf(spec, "elixir") };
+}
+
+// Swift: where a Package.swift is, each folder right under its Sources/ and Tests/ is a module,
+// named after the folder; elsewhere a repo is one module, as an Xcode app is. A file's types are
+// kept under its module (ShopCore.Order). Its names are looked up in its own module, then in each
+// module of the project it imports, then as written (ShopCore.Order in full).
+function swiftModules(files) {
+  const packages = files.filter((file) => file.lang === "swift" && /(^|\/)Package\.swift$/.test(file.path)).map((file) => dirOf(file.path)).sort((a, b) => b.length - a.length);
+  const names = new Set();
+  const moduleOf = new Map();
+  for (const file of files) {
+    if (file.lang !== "swift") continue;
+    const dir = packages.find((one) => !one || file.path.startsWith(`${one}/`));
+    const below = dir === undefined ? null : /^(?:Sources|Tests)\/([^/]+)\//.exec(dir ? file.path.slice(dir.length + 1) : file.path)?.[1];
+    if (below) names.add(below);
+    moduleOf.set(file.path, below ?? `repo:${file.repo}`);
+  }
+  const typesOf = (file) => (file.lang === "swift" ? (file.types ?? []).map((name) => `${moduleOf.get(file.path)}.${name}`) : []);
+  return { names, moduleOf, typesOf };
+}
+
+function swiftName(file, name, index, { names, moduleOf }) {
+  const imported = (file.imports ?? []).map((one) => one.spec).filter((spec) => names.has(spec));
+  return lookUp(index, file, name, [moduleOf.get(file.path), ...imported, ""], ".");
+}
+
+// An import of no module of the project and none of Apple's names the package of that module.
+function resolveSwift(spec, { names }) {
+  return { files: [], pkg: names.has(spec) ? null : packageOf(spec, "swift") };
 }
 
 // Ruby: the files a require can reach, by their path below a lib/ (or, as RSpec and Minitest load

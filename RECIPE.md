@@ -312,7 +312,11 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   whole, a short one through its alias (`alias A.B.{C, D}`, `as:`, a nested module's own), a Phoenix
   controller under its router's `scope` module too, with names in `#` comments, `@moduledoc` and `@doc`
   left out; a module the project does not define is a package by its first part, Elixir's own and
-  those under the project's own first parts none; web requests matched to the endpoints that answer them; left out: `node_modules`,
+  those under the project's own first parts none; for Swift, each folder under a `Package.swift`'s
+  `Sources/` and `Tests/` is a module (else the repo is one, as an Xcode app is), each top-level type
+  is kept under its module (`private` and `fileprivate` ones left out), and a name is looked up in the
+  file's own module, the project's modules it imports, then in full, so `extension Order` uses
+  `Order`; an import of no project module and none of Apple's is a package; web requests matched to the endpoints that answer them; left out: `node_modules`,
   `vendor`, `dist` and the like, `build`, `out` and the like where git does not know the folder,
   `.min.js`, `.map` and lockfiles, and what is not text. A project's own `.d.ts` files are read: an
   import leads to one only where no code file answers it, so `../types` reaches `types/index.d.ts`, while
