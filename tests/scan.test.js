@@ -17,6 +17,8 @@ describe("extract", () => {
     expect(extract("TidesTest.java", java).tests).toEqual(["readsPort", "ignoresStorm"]);
     expect(extract("TidesTest.kt", "class TidesTest {\n    @Test\n    fun `reads a port`() {}\n}\n").tests).toEqual(["reads a port"]);
     expect(extract("tides.rs", "#[test]\nfn reads_port() {}\n\n#[tokio::test]\nasync fn waits() {}\n\nfn helper() {}\n").tests).toEqual(["reads_port", "waits"]);
+    const dart = "void main() {\n  group('tides', () {\n    test(\"reads a port\", () {});\n    testWidgets('shows the chart', (tester) async {});\n    expect(x.test('no'), isTrue);\n  });\n}\n";
+    expect(extract("test/tides_test.dart", dart).tests).toEqual(["tides", "reads a port", "shows the chart"]);
     const many = Array.from({ length: 70 }, (_, index) => `it("case ${index}", () => {});`).join("\n");
     expect(extract("many.test.js", many).tests).toHaveLength(60);
     expect(extract("plain.ts", "export const x = 1;\n").tests).toEqual([]);
@@ -194,6 +196,56 @@ describe("extract", () => {
     ]);
     expect(found.imports[4].names).toEqual(["Invoice"]);
     expect(found.defs).toEqual(["refunds", "Order", "place"]);
+  });
+
+  test("reads Dart's imports, exports and parts, and its public top-level definitions", () => {
+    const found = extract("lib/orders/order_screen.dart", [
+      "/// The screen that lists the orders.",
+      "library orders;",
+      "",
+      "import 'package:flutter/material.dart';",
+      'import "../models/order.dart" show Order, OrderLine;',
+      "import 'package:shop/billing/invoice.dart' as billing;",
+      "export 'order_tile.dart' hide OrderTileState;",
+      "part 'order_screen.g.dart';",
+      "part of 'orders.dart';",
+      "// import 'gone.dart';",
+      "",
+      "@immutable",
+      "abstract interface class Repository {}",
+      "sealed class OrderState {}",
+      "mixin Refreshable on State {}",
+      "enum Filter { open, paid }",
+      "extension OrderList on List<Order> {}",
+      "extension on String {}",
+      "extension type OrderId(int value) {}",
+      "typedef OnPick = void Function(Order order);",
+      "class _Hidden {}",
+      "Future<List<Order>> loadOrders(String userId) async => [];",
+      "T firstOf<T>(List<T> items) => items.first;",
+      "Map<String, int> countBy<K extends Comparable<K>>(List<K> keys) => {};",
+      "void _helper() {}",
+      "final pageSize = compute(20);",
+      "class OrderScreen extends StatelessWidget {",
+      "  Widget build(BuildContext context) => Text('x');",
+      "}",
+    ].join("\n"));
+    expect(found.lang).toBe("dart");
+    expect(found.doc).toBe("The screen that lists the orders.");
+    expect(found.imports).toEqual([
+      { spec: "package:flutter/material.dart", names: [] },
+      { spec: "../models/order.dart", names: ["Order", "OrderLine"] },
+      { spec: "package:shop/billing/invoice.dart", names: [] },
+      { spec: "order_tile.dart", names: [] },
+      { spec: "order_screen.g.dart", names: [] },
+    ]);
+    expect(found.defs).toEqual(["Repository", "OrderState", "Refreshable", "Filter", "OrderList", "OrderId", "OnPick", "loadOrders", "firstOf", "countBy", "OrderScreen"]);
+  });
+
+  test("reads a Dart file with a long run of spaces on one line as fast as any other", () => {
+    const started = performance.now();
+    expect(extract("lib/generated.dart", `a${" ".repeat(200000)}b\nvoid main() {}\n`).defs).toEqual(["main"]);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   test("leaves Scala and Groovy unread", () => {
