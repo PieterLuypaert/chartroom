@@ -415,7 +415,7 @@ function extractCsharp(_path, text) {
 // and modules it opens, by their full names with their nesting (`module Orders` around `class
 // Checkout` is Orders::Checkout), read from how far each line is indented. `opens` holds them
 // innermost first, the scopes its names are looked up in; `refs` the names its code writes, other
-// than those it opens.
+// than those it opens, and the classes its Rails associations name (has_many :orders is Order).
 function extractRuby(_path, text) {
   const imports = [];
   for (const m of all(/^[ \t]*require(_relative)?\s*(?:\(\s*)?['"]([^'"]+)['"]/gm, text)) imports.push({ spec: m[1] && !m[2].startsWith(".") ? `./${m[2]}` : m[2], names: [] });
@@ -438,8 +438,52 @@ function extractRuby(_path, text) {
     opens: [...names].sort((a, b) => b.split("::").length - a.split("::").length),
     // Opening a class or module again is no use of it: a file under `module Admin` writes Admin
     // without needing any other file that opens it. Its superclass after < still counts.
-    refs: namesWritten(text.replace(/^([ \t]*(?:class|module)\s+)(?:::)?[A-Z][\w:]*/gm, "$1")),
+    refs: [...new Set([...namesWritten(text.replace(/^([ \t]*(?:class|module)\s+)(?:::)?[A-Z][\w:]*/gm, "$1")), ...associationsOf(text)])],
   };
+}
+
+// A Rails model's associations, as the class each names: `class_name:` when given, else the symbol
+// camelized, singularized first for has_many and has_and_belongs_to_many (:line_items is LineItem).
+// A polymorphic one names no class. Only lines of code count, as each call starts its line.
+const ASSOCIATION = /^[ \t]*(has_many|has_one|belongs_to|has_and_belongs_to_many)\s*(?:\(\s*)?:(\w+)([^\n]*)/gm;
+
+function associationsOf(text) {
+  const classes = [];
+  for (const m of all(ASSOCIATION, text)) {
+    if (/\bpolymorphic:\s*true\b|:polymorphic\s*=>\s*true\b/.test(m[3])) continue;
+    const named = /(?:\bclass_name:|:class_name\s*=>)\s*['"](?:::)?([A-Z][\w:]*)['"]/.exec(m[3])?.[1];
+    const isPlural = m[1] === "has_many" || m[1] === "has_and_belongs_to_many";
+    classes.push(named ?? camelize(isPlural ? singularOf(m[2]) : m[2]));
+  }
+  return classes;
+}
+
+const camelize = (word) => word.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("");
+
+// A plural English word made singular, as Rails' own inflections do for the usual model names: a
+// few irregular and uncountable words, then the common endings. Only the last word of line_items
+// changes.
+const IRREGULAR = { people: "person", men: "man", women: "woman", children: "child", mice: "mouse", geese: "goose", oxen: "ox", teeth: "tooth", feet: "foot", criteria: "criterion", data: "datum", media: "medium", indices: "index", matrices: "matrix", vertices: "vertex", analyses: "analysis", crises: "crisis", theses: "thesis", shoes: "shoe", movies: "movie" };
+const UNCOUNTABLE = new Set(["equipment", "information", "rice", "money", "species", "series", "fish", "sheep", "news", "jeans", "police", "metadata", "feedback", "staff"]);
+const SINGULAR_ENDINGS = [
+  [/(quiz)zes$/, "$1"],
+  [/([^aeiouy]|qu)ies$/, "$1y"],
+  [/(alias|status|bus|campus|virus|bonus|census)es$/, "$1"],
+  [/(x|ch|ss|sh|zz)es$/, "$1"],
+  [/(hive)s$/, "$1"],
+  [/([lr])ves$/, "$1f"],
+  [/([^f])ves$/, "$1fe"],
+  [/(o)es$/, "$1"],
+  [/(ss|us|is)$/, "$1"],
+  [/s$/, ""],
+];
+
+export function singularOf(plural) {
+  const at = plural.lastIndexOf("_") + 1;
+  const last = plural.slice(at);
+  if (UNCOUNTABLE.has(last)) return plural;
+  const ending = SINGULAR_ENDINGS.find(([pattern]) => pattern.test(last));
+  return plural.slice(0, at) + (IRREGULAR[last] ?? (ending ? last.replace(...ending) : last));
 }
 
 // Elixir: the modules a file defines, nested ones by their full name (read from indentation), and
