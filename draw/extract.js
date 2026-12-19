@@ -39,7 +39,7 @@ const all = (pattern, text) => [...text.matchAll(pattern)];
 
 export function extract(path, text) {
   const lang = langOf(path);
-  const by = { js: extractJs, python: extractPython, go: extractGo, php: extractPhp, jvm: extractJvm, rust: extractRust, dart: extractDart, csharp: extractCsharp }[lang];
+  const by = { js: extractJs, python: extractPython, go: extractGo, php: extractPhp, jvm: extractJvm, rust: extractRust, dart: extractDart, csharp: extractCsharp, ruby: extractRuby }[lang];
   const found = by ? by(path, text) : { imports: [], defs: [], routes: [], requests: [] };
   return { lang, doc: docOf(text), prefix: "", mounts: [], ...found, tests: testsOf(lang, text), programs: programsOf(lang, text) };
 }
@@ -104,10 +104,15 @@ function isInComment(text, index) {
 // string (not a call such as /x/.test(…)); Python test_ functions and Test classes; Go Test
 // functions; Java and Kotlin methods under @Test; Rust functions under #[test]; Dart test, group
 // and testWidgets with their first string; C# methods under [Fact], [Theory], [Test], [TestCase] or
-// [TestMethod].
+// [TestMethod]; RSpec's describe, context and it with their first string (or the class a describe
+// names), and Minitest's test "…" and def test_….
 const MAX_TESTS = 60;
-// The languages whose titles are a string, in the pattern's second group after its quote.
-const TITLED_BY_STRING = new Set(["js", "dart"]);
+// Where a match's title is, for the patterns whose title is not in their first group or second.
+const TITLE_OF = {
+  js: (m) => m[2],
+  dart: (m) => m[2],
+  ruby: (m) => m[1] ?? m[3] ?? m[4],
+};
 const TESTS = {
   js: /(?<![.\w$])(?:describe|it|test)(?:\.(?:only|skip|todo|concurrent))?\s*\(\s*(['"`])(.*?)\1/g,
   python: /^[ \t]*(?:async\s+)?def\s+(test_\w+)|^[ \t]*class\s+(Test\w*)/gm,
@@ -115,6 +120,7 @@ const TESTS = {
   jvm: /@Test\b[^\n]*\n(?:[ \t]*@[^\n]*\n)*[ \t]*(?:(?:public|private|protected|internal|open|override|suspend|final)\s+)*(?:fun|void)\s+(`[^`\n]+`|\w+)/g,
   rust: /#\[(?:tokio::)?test\][^\n]*\n(?:[ \t]*#\[[^\]\n]*\][ \t]*\n)*[ \t]*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/g,
   dart: /(?<![.\w$])(?:test|group|testWidgets)\s*\(\s*(['"])(.*?)\1/g,
+  ruby: /^[ \t]*def\s+(test_\w+)|(?<![\w.])(?:RSpec\.)?(?:describe|context|it|test)\s*(?:\(\s*)?(?:(['"])(.*?)\2|([A-Z][\w:]*))/gm,
   csharp: /\[(?:Fact|Theory|Test|TestCase|TestMethod)\b[^\]\n]*\][^\n]*\n(?:[ \t]*\[[^\n]*\n)*[ \t]*(?:(?:public|private|protected|internal|static|async|override|virtual)\s+)*[\w<>?,.[\]]+\s+(\w+)\s*\(/g,
 };
 
@@ -123,7 +129,7 @@ function testsOf(lang, text) {
   if (!pattern) return [];
   const titles = [];
   for (const m of text.matchAll(pattern)) {
-    const title = (TITLED_BY_STRING.has(lang) ? m[2] : m[1] ?? m[2]).replace(/^`|`$/g, "").trim();
+    const title = (TITLE_OF[lang]?.(m) ?? m[1] ?? m[2]).replace(/^`|`$/g, "").trim();
     if (title && !titles.includes(title)) titles.push(title);
     if (titles.length === MAX_TESTS) break;
   }
@@ -394,6 +400,37 @@ function extractCsharp(_path, text) {
     usings,
     declares: [...new Set(types.map((one) => (one.namespace ? `${one.namespace}.${one.name}` : one.name)))],
     refs: namesWritten(text),
+  };
+}
+
+// Ruby: what a file requires (a require_relative as a path from its folder, "./x"), and the classes
+// and modules it opens, by their full names with their nesting (`module Orders` around `class
+// Checkout` is Orders::Checkout), read from how far each line is indented. `opens` holds them
+// innermost first, the scopes its names are looked up in; `refs` the names its code writes, other
+// than those it opens.
+function extractRuby(_path, text) {
+  const imports = [];
+  for (const m of all(/^[ \t]*require(_relative)?\s*(?:\(\s*)?['"]([^'"]+)['"]/gm, text)) imports.push({ spec: m[1] && !m[2].startsWith(".") ? `./${m[2]}` : m[2], names: [] });
+  const open = [];
+  const opened = [];
+  for (const m of all(/^([ \t]*)(?:class|module)\s+(::)?([A-Z][\w]*(?:::[A-Z]\w*)*)/gm, text)) {
+    const indent = m[1].replace(/\t/g, "  ").length;
+    while (open.length && open.at(-1).indent >= indent) open.pop();
+    const name = m[2] || !open.length ? m[3] : `${open.at(-1).name}::${m[3]}`;
+    open.push({ indent, name });
+    opened.push(name);
+  }
+  const names = [...new Set(opened)];
+  return {
+    imports,
+    defs: names,
+    routes: [],
+    requests: [],
+    declares: names,
+    opens: [...names].sort((a, b) => b.split("::").length - a.split("::").length),
+    // Opening a class or module again is no use of it: a file under `module Admin` writes Admin
+    // without needing any other file that opens it. Its superclass after < still counts.
+    refs: namesWritten(text.replace(/^([ \t]*(?:class|module)\s+)(?:::)?[A-Z][\w:]*/gm, "$1")),
   };
 }
 

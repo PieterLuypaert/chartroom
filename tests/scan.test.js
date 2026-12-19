@@ -21,6 +21,10 @@ describe("extract", () => {
     expect(extract("test/tides_test.dart", dart).tests).toEqual(["tides", "reads a port", "shows the chart"]);
     const csharp = "public class TidesTests\n{\n    [Fact]\n    public void ReadsAPort() {}\n\n    [Theory]\n    [InlineData(1)]\n    public async Task WaitsForTheTide(int hours) {}\n\n    [TestCase(\"a\")]\n    [TestCase(\"b\")]\n    public void Sails(string name) {}\n\n    [TestMethod]\n    void Anchors() {}\n\n    public void Helper() {}\n}\n";
     expect(extract("Tests/TidesTests.cs", csharp).tests).toEqual(["ReadsAPort", "WaitsForTheTide", "Sails", "Anchors"]);
+    const rspec = 'RSpec.describe Orders::Checkout do\n  context "with a coupon" do\n    it("takes it off") { }\n    it { is_expected.to be_valid }\n  end\n  describe ".total" do\n  end\nend\n';
+    expect(extract("spec/orders/checkout_spec.rb", rspec).tests).toEqual(["Orders::Checkout", "with a coupon", "takes it off", ".total"]);
+    const minitest = 'class CheckoutTest < ActiveSupport::TestCase\n  test "places an order" do\n  end\n\n  def test_refunds\n  end\nend\n';
+    expect(extract("test/checkout_test.rb", minitest).tests).toEqual(["places an order", "test_refunds"]);
     const many = Array.from({ length: 70 }, (_, index) => `it("case ${index}", () => {});`).join("\n");
     expect(extract("many.test.js", many).tests).toHaveLength(60);
     expect(extract("plain.ts", "export const x = 1;\n").tests).toEqual([]);
@@ -301,6 +305,51 @@ describe("extract", () => {
 
   test("reads the names code writes, dotted and :: names whole, none from comment lines", () => {
     expect(namesWritten("x = Orders::Checkout.new(order)\n# Gone\n  // Refund\nShop.Orders.Order.Create(a.Total)\n")).toEqual(["Orders::Checkout", "Shop.Orders.Order.Create"]);
+  });
+
+  test("reads Ruby's requires, and its classes and modules by their full names with their nesting", () => {
+    const found = extract("app/services/orders/checkout_service.rb", [
+      "# Places an order. Talks to Billing::Gateway.",
+      'require "stripe"',
+      "require_relative 'support/money'",
+      'require_relative "../payments"',
+      "",
+      "module Orders",
+      "  class CheckoutService < ApplicationService",
+      "    class Error < StandardError; end",
+      "",
+      "    class << self",
+      "    end",
+      "",
+      "    def call",
+      "      Payment.create!(order: Order.find(id))",
+      "    end",
+      "  end",
+      "",
+      "  module Steps",
+      "  end",
+      "end",
+      "",
+      "class ::TopLevel; end",
+      "class Admin::Report",
+      "end",
+    ].join("\n"));
+    expect(found.lang).toBe("ruby");
+    expect(found.doc).toBe("Places an order. Talks to Billing::Gateway.");
+    expect(found.imports.map((one) => one.spec)).toEqual(["stripe", "./support/money", "../payments"]);
+    expect(found.defs).toEqual(["Orders", "Orders::CheckoutService", "Orders::CheckoutService::Error", "Orders::Steps", "TopLevel", "Admin::Report"]);
+    expect(found.opens.slice(0, 1)).toEqual(["Orders::CheckoutService::Error"]);
+    expect(found.opens.at(-1)).toMatch(/^(Orders|TopLevel)$/);
+    expect(found.refs).toEqual(expect.arrayContaining(["ApplicationService", "Payment", "Order", "StandardError"]));
+    expect(found.refs).not.toContain("Billing::Gateway");
+    expect(found.refs).not.toContain("Orders");
+    expect(found.refs).not.toContain("Admin::Report");
+  });
+
+  test("reads a Ruby file with a long run of spaces after describe or require as fast as any other", () => {
+    const started = performance.now();
+    expect(extract("spec/big_spec.rb", `describe${" ".repeat(200000)}x\nrequire${" ".repeat(200000)}x\nit "sails" do\nend\n`).tests).toEqual(["sails"]);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   test("leaves Scala and Groovy unread", () => {
