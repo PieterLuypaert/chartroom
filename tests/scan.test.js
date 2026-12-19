@@ -767,6 +767,35 @@ describe("resolve", () => {
     expect(resolverFor(app).inScope(app[0], "Order")).toEqual(["MyApp/Models/Order.swift"]);
   });
 
+  test("looks a Java or Kotlin name up in its own package, then in full, leaving imported names to their imports", () => {
+    const jvm = (path, namespace, defs, imports = []) => ({ path, repo: "", lang: "jvm", namespace, defs, imports, refs: [] });
+    const files = [
+      jvm("orders/OrderService.java", "com.shop.orders", ["OrderService"], [{ spec: "com.shop.billing.Invoice" }, { spec: "com.shop.orders.data.*" }]),
+      jvm("orders/Order.java", "com.shop.orders", ["Order"]),
+      jvm("orders/Prices.kt", "com.shop.orders", ["PAGE_SIZE", "formatPrice", "Price"]),
+      jvm("billing/Invoice.java", "com.shop.billing", ["Invoice"]),
+      jvm("billing/TaxRate.java", "com.shop.billing", ["TaxRate"]),
+      jvm("other/Order.java", "com.shop.other", ["Order"]),
+      jvm("orders/data/OrderRepository.java", "com.shop.orders.data", ["OrderRepository"]),
+      jvm("Main.java", "", ["Main"]),
+      jvm("Helper.java", "", ["Helper"]),
+    ];
+    const resolve = resolverFor(files);
+    const service = files[0];
+    expect(resolve.inScope(service, "Order")).toEqual(["orders/Order.java"]);
+    expect(resolve.inScope(service, "Order.Status")).toEqual(["orders/Order.java"]);
+    expect(resolve.inScope(service, "PAGE_SIZE")).toEqual(["orders/Prices.kt"]);
+    expect(resolve.inScope(service, "Price")).toEqual(["orders/Prices.kt"]);
+    expect(resolve.inScope(service, "com.shop.billing.TaxRate")).toEqual(["billing/TaxRate.java"]);
+    expect(resolve.inScope(service, "com.shop.other.Order")).toEqual(["other/Order.java"]);
+    expect(resolve.inScope(service, "Invoice")).toEqual([]);
+    expect(resolve.inScope(service, "TaxRate")).toEqual([]);
+    expect(resolve.inScope(service, "OrderRepository")).toEqual([]);
+    expect(resolve.inScope(service, "OrderService")).toEqual([]);
+    expect(resolve.inScope(service, "String")).toEqual([]);
+    expect(resolve.inScope(files[7], "Helper")).toEqual(["Helper.java"]);
+  });
+
   test("names a crate as its code uses it, and none for a workspace's own Cargo.toml", () => {
     expect(cargoCrateOf('[package]\nname = "grep-searcher"\nversion = "0.1.0"\n\n[dependencies]\nname = "not-this"\n', "crates/searcher")).toEqual({ dir: "crates/searcher", name: "grep_searcher" });
     expect(cargoCrateOf('[package]\nname = "ripgrep"\n\n[lib]\nname = "rg"\n\n[[bin]]\nname = "rg-cli"\n', "")).toEqual({ dir: "", name: "rg" });
@@ -1014,6 +1043,65 @@ describe("connect, in a Swift package", () => {
     expect(byPath["Tests/ShopCoreTests/OrderTests.swift"].packages).toEqual([]);
     expect(byPath["Tests/ShopCoreTests/OrderTests.swift"].tests).toEqual(["testTotal"]);
     expect(byPath["Sources/ShopCore/Order+Totals.swift"].defs).toEqual([]);
+  });
+});
+
+describe("connect, names in a Java or Kotlin package", () => {
+  const lines = (sources) => {
+    const files = Object.entries(sources).map(([path, text]) => ({ path, repo: "", ...extract(path, text) }));
+    return connect(files, resolverFor(files)).links.map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`.trim());
+  };
+
+  test("links the types of one package that its files use with no import", () => {
+    expect(lines({
+      "src/main/java/com/shop/orders/OrderService.java": "package com.shop.orders;\n\nimport com.shop.billing.Invoice;\n\npublic class OrderService {\n    private final OrderRepository repository;\n    public Order find(long id) { return repository.byId(id); }\n    Invoice bill() { return null; }\n}\n",
+      "src/main/java/com/shop/orders/OrderRepository.java": "package com.shop.orders;\n\npublic interface OrderRepository { Order byId(long id); }\n",
+      "src/main/java/com/shop/orders/Order.java": "package com.shop.orders;\n\npublic record Order(long id) {}\n",
+      "src/main/java/com/shop/billing/Invoice.java": "package com.shop.billing;\n\npublic class Invoice {}\n",
+      "src/main/kotlin/com/shop/orders/OrderScreen.kt": "package com.shop.orders\n\nfun orderScreen(service: OrderService) = service.find(1)\n",
+    })).toEqual([
+      "src/main/java/com/shop/orders/OrderService.java > src/main/java/com/shop/billing/Invoice.java Invoice",
+      "src/main/java/com/shop/orders/OrderService.java > src/main/java/com/shop/orders/OrderRepository.java OrderRepository",
+      "src/main/java/com/shop/orders/OrderService.java > src/main/java/com/shop/orders/Order.java Order",
+      "src/main/java/com/shop/orders/OrderRepository.java > src/main/java/com/shop/orders/Order.java Order",
+      "src/main/kotlin/com/shop/orders/OrderScreen.kt > src/main/java/com/shop/orders/OrderService.java OrderService",
+    ]);
+  });
+
+  test("links a small Spring app's controller, service, repository, entity and test, none through a comment", () => {
+    const base = "src/main/java/org/shop/owner";
+    expect(lines({
+      [`${base}/OwnerController.java`]: "package org.shop.owner;\n\nimport org.springframework.web.bind.annotation.RestController;\n\n/** Lists owners; see VisitController for visits. */\n@RestController\nclass OwnerController {\n    private final OwnerService owners;\n    OwnerController(OwnerService owners) { this.owners = owners; }\n}\n",
+      [`${base}/OwnerService.java`]: "package org.shop.owner;\n\nimport org.springframework.stereotype.Service;\n\n@Service\nclass OwnerService {\n    private final OwnerRepository repository;\n    Owner find(int id) { return repository.findById(id).orElseThrow(); }\n}\n",
+      [`${base}/OwnerRepository.java`]: "package org.shop.owner;\n\nimport org.springframework.data.jpa.repository.JpaRepository;\n\ninterface OwnerRepository extends JpaRepository<Owner, Integer> {}\n",
+      [`${base}/Owner.java`]: "package org.shop.owner;\n\nimport jakarta.persistence.Entity;\n\n@Entity\npublic class Owner {}\n",
+      "src/main/java/org/shop/visit/VisitController.java": "package org.shop.visit;\n\nclass VisitController {}\n",
+      "src/test/java/org/shop/owner/OwnerServiceTests.java": "package org.shop.owner;\n\nimport org.junit.jupiter.api.Test;\n\nclass OwnerServiceTests {\n    @Test\n    void findsAnOwner() { new OwnerService(null).find(1); }\n}\n",
+    })).toEqual([
+      `${base}/OwnerController.java > ${base}/OwnerService.java OwnerService`,
+      `${base}/OwnerService.java > ${base}/OwnerRepository.java OwnerRepository`,
+      `${base}/OwnerService.java > ${base}/Owner.java Owner`,
+      `${base}/OwnerRepository.java > ${base}/Owner.java Owner`,
+      `src/test/java/org/shop/owner/OwnerServiceTests.java > ${base}/OwnerService.java OwnerService`,
+    ]);
+  });
+
+  test("links a small Android module's screen, view model, state and constants, and keeps a wildcard import as it was", () => {
+    const base = "app/src/main/kotlin/com/shop/orders";
+    expect(lines({
+      [`${base}/OrderScreen.kt`]: "package com.shop.orders\n\nimport androidx.compose.runtime.Composable\nimport com.shop.orders.data.*\n\n@Composable\nfun OrderScreen(viewModel: OrderViewModel) {\n    when (val state = viewModel.state) { is OrderUiState.Loaded -> Text(\"${PAGE_SIZE}\") }\n}\n",
+      [`${base}/OrderViewModel.kt`]: "package com.shop.orders\n\nimport androidx.lifecycle.ViewModel\nimport com.shop.orders.data.OrderRepository\n\nclass OrderViewModel(private val repository: OrderRepository) : ViewModel() {\n    val state: OrderUiState = OrderUiState.Loading\n}\n",
+      [`${base}/OrderUiState.kt`]: "package com.shop.orders\n\nsealed interface OrderUiState {\n    data object Loading : OrderUiState\n    data class Loaded(val count: Int) : OrderUiState\n}\n",
+      [`${base}/Constants.kt`]: "package com.shop.orders\n\nconst val PAGE_SIZE = 20\n",
+      [`${base}/data/OrderRepository.kt`]: "package com.shop.orders.data\n\nclass OrderRepository\n",
+    })).toEqual([
+      `${base}/OrderScreen.kt > ${base}/data/OrderRepository.kt`,
+      `${base}/OrderScreen.kt > ${base}/OrderViewModel.kt OrderViewModel`,
+      `${base}/OrderScreen.kt > ${base}/OrderUiState.kt OrderUiState.Loaded`,
+      `${base}/OrderScreen.kt > ${base}/Constants.kt PAGE_SIZE`,
+      `${base}/OrderViewModel.kt > ${base}/data/OrderRepository.kt OrderRepository`,
+      `${base}/OrderViewModel.kt > ${base}/OrderUiState.kt OrderUiState, OrderUiState.Loading`,
+    ]);
   });
 });
 
