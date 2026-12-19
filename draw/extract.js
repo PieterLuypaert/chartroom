@@ -39,7 +39,7 @@ const all = (pattern, text) => [...text.matchAll(pattern)];
 
 export function extract(path, text) {
   const lang = langOf(path);
-  const by = { js: extractJs, python: extractPython, go: extractGo, php: extractPhp, jvm: extractJvm, rust: extractRust, dart: extractDart, csharp: extractCsharp, ruby: extractRuby, elixir: extractElixir }[lang];
+  const by = { js: extractJs, python: extractPython, go: extractGo, php: extractPhp, jvm: extractJvm, rust: extractRust, dart: extractDart, csharp: extractCsharp, ruby: extractRuby, elixir: extractElixir, swift: extractSwift }[lang];
   const found = by ? by(path, text) : { imports: [], defs: [], routes: [], requests: [] };
   return { lang, doc: docOf(text), prefix: "", mounts: [], ...found, tests: testsOf(lang, text), programs: programsOf(lang, text) };
 }
@@ -105,7 +105,8 @@ function isInComment(text, index) {
 // functions; Java and Kotlin methods under @Test; Rust functions under #[test]; Dart test, group
 // and testWidgets with their first string; C# methods under [Fact], [Theory], [Test], [TestCase] or
 // [TestMethod]; RSpec's describe, context and it with their first string (or the class a describe
-// names), and Minitest's test "…" and def test_…; ExUnit's test and describe with their string.
+// names), and Minitest's test "…" and def test_…; ExUnit's test and describe with their string;
+// XCTest's func test… and Swift Testing's @Test functions, by the title given or else their name.
 const MAX_TESTS = 60;
 // Where a match's title is, for the patterns whose title is not in their first group or second.
 const TITLE_OF = {
@@ -113,6 +114,7 @@ const TITLE_OF = {
   dart: (m) => m[2],
   ruby: (m) => m[1] ?? m[3] ?? m[4],
   elixir: (m) => m[2],
+  swift: (m) => m[1] ?? m[2] ?? m[3],
 };
 const TESTS = {
   js: /(?<![.\w$])(?:describe|it|test)(?:\.(?:only|skip|todo|concurrent))?\s*\(\s*(['"`])(.*?)\1/g,
@@ -121,6 +123,7 @@ const TESTS = {
   jvm: /@Test\b[^\n]*\n(?:[ \t]*@[^\n]*\n)*[ \t]*(?:(?:public|private|protected|internal|open|override|suspend|final)\s+)*(?:fun|void)\s+(`[^`\n]+`|\w+)/g,
   rust: /#\[(?:tokio::)?test\][^\n]*\n(?:[ \t]*#\[[^\]\n]*\][ \t]*\n)*[ \t]*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/g,
   dart: /(?<![.\w$])(?:test|group|testWidgets)\s*\(\s*(['"])(.*?)\1/g,
+  swift: /^[ \t]*(?:(?:override|public|private|internal|final|static)\s+)*func\s+(test\w*)\s*\(|@Test\b(?:\s*\(\s*"([^"\n]*)"(?:[^()\n]|\([^()\n]*\))*\)|\s*\((?:[^()\n]|\([^()\n]*\))*\))?\s+(?:@\w+\s+)*(?:(?:static|mutating|nonisolated|public|private|internal)\s+)*func\s+(\w+)/gm,
   elixir: /(?<![\w.])(?:test|describe)\s*(?:\(\s*)?(['"])(.*?)\1/g,
   ruby: /^[ \t]*def\s+(test_\w+)|(?<![\w.])(?:RSpec\.)?(?:describe|context|it|test)\s*(?:\(\s*)?(?:(['"])(.*?)\2|([A-Z][\w:]*))/gm,
   csharp: /\[(?:Fact|Theory|Test|TestCase|TestMethod)\b[^\]\n]*\][^\n]*\n(?:[ \t]*\[[^\n]*\n)*[ \t]*(?:(?:public|private|protected|internal|static|async|override|virtual)\s+)*[\w<>?,.[\]]+\s+(\w+)\s*\(/g,
@@ -483,6 +486,20 @@ function extractElixir(_path, text) {
     prefixes: [...new Set(all(/\bscope\s+(?:(['"])[^'"\n]*\1\s*,\s*)?([A-Z]\w*(?:\.[A-Z]\w*)*)\s*(?:,|do\b)/g, text).map((m) => m[2]))],
     refs: namesWritten(code),
   };
+}
+
+// Swift: the modules a file imports, the types and functions it defines at its top level (`types`
+// holds those other files can see, private and fileprivate ones left out), and the names it writes.
+// `extension Order` uses Order; it does not define it. A Swift file sees the types of its own module
+// and of the modules it imports, so the resolver keeps each type under its module's name.
+const SWIFT_DEF = /^(?:@\w+(?:\([^)\n]*\))?\s+)*((?:(?:public|package|internal|private|fileprivate|open|final|indirect|nonisolated|distributed)\s+)*)(?:class|struct|enum|protocol|actor|typealias|func)\s+([A-Za-z_]\w*)/gm;
+
+function extractSwift(_path, text) {
+  const imports = all(/^[ \t]*(?:@testable\s+)?(?:@_exported\s+)?import\s+(?:(?:struct|class|enum|protocol|typealias|func|let|var)\s+)?([A-Za-z_]\w*)/gm, text).map((m) => ({ spec: m[1], names: [] }));
+  const found = all(SWIFT_DEF, text);
+  const defs = [...new Set(found.map((m) => m[2]))];
+  const types = [...new Set(found.filter((m) => !/\b(?:private|fileprivate)\b/.test(m[1])).map((m) => m[2]))];
+  return { imports, defs, routes: [], requests: [], types, refs: namesWritten(text) };
 }
 
 // The capitalized names a file's code writes, dotted or :: names whole (Orders.Checkout,

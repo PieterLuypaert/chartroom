@@ -27,6 +27,10 @@ describe("extract", () => {
     expect(extract("test/checkout_test.rb", minitest).tests).toEqual(["places an order", "test_refunds"]);
     const exunit = 'defmodule Shop.OrdersTest do\n  use Shop.DataCase\n  describe "create_order/1" do\n    test "saves an order", %{conn: conn} do\n    end\n  end\n  defp test_helper, do: :ok\nend\n';
     expect(extract("test/shop/orders_test.exs", exunit).tests).toEqual(["create_order/1", "saves an order"]);
+    const xctest = "final class OrderTests: XCTestCase {\n    override func setUp() {}\n    func testTotalsAnOrder() throws {}\n    func helper() {}\n}\n";
+    expect(extract("Tests/ShopTests/OrderTests.swift", xctest).tests).toEqual(["testTotalsAnOrder"]);
+    const testing = '@Suite struct Checkout {\n    @Test("takes a coupon off") func coupon() {}\n    @Test(.tags(.fast)) func refunds() async throws {}\n    @Test("with \\(arguments)", arguments: [1, 2]) func many(n: Int) {}\n    @Test func plain() {}\n}\n';
+    expect(extract("Tests/ShopTests/Checkout.swift", testing).tests).toEqual(["takes a coupon off", "refunds", "with \\(arguments)", "plain"]);
     const many = Array.from({ length: 70 }, (_, index) => `it("case ${index}", () => {});`).join("\n");
     expect(extract("many.test.js", many).tests).toHaveLength(60);
     expect(extract("plain.ts", "export const x = 1;\n").tests).toEqual([]);
@@ -402,6 +406,37 @@ describe("extract", () => {
   test("reads the modules a Phoenix router's scopes put before its controllers", () => {
     const router = 'defmodule ShopWeb.Router do\n  use ShopWeb, :router\n  scope "/", ShopWeb do\n    get "/", PageController, :home\n  end\n  scope "/api", ShopWeb.Api, as: :api do\n    resources "/orders", OrderController\n  end\nend\n';
     expect(extract("lib/shop_web/router.ex", router).prefixes).toEqual(["ShopWeb", "ShopWeb.Api"]);
+  });
+
+  test("reads Swift's imports, its top-level types and functions, and the names it writes", () => {
+    const found = extract("Sources/ShopCore/Order.swift", [
+      "/// An order. Paid through PaymentGateway.",
+      "import Foundation",
+      "@testable import ShopKit",
+      "import struct Stripe.Charge",
+      "",
+      "@MainActor",
+      "public final class OrderStore: ObservableObject {",
+      "    func load() -> [Order] { Catalog.shared.items(of: Status.open) }",
+      "    struct Nested {}",
+      "}",
+      "public struct Order: Codable, Identifiable { let id: UUID }",
+      "enum Status { case open, paid }",
+      "protocol Priced {}",
+      "actor Ledger {}",
+      "typealias OrderID = UUID",
+      "func total(_ orders: [Order]) -> Decimal { 0 }",
+      "private struct Hidden {}",
+      "fileprivate func helper() {}",
+      "extension Invoice: Priced {}",
+      "// Refund comes later",
+    ].join("\n"));
+    expect(found.lang).toBe("swift");
+    expect(found.imports.map((one) => one.spec)).toEqual(["Foundation", "ShopKit", "Stripe"]);
+    expect(found.defs).toEqual(["OrderStore", "Order", "Status", "Priced", "Ledger", "OrderID", "total", "Hidden", "helper"]);
+    expect(found.types).toEqual(["OrderStore", "Order", "Status", "Priced", "Ledger", "OrderID", "total"]);
+    expect(found.refs).toEqual(expect.arrayContaining(["Catalog", "Invoice", "ObservableObject"]));
+    for (const name of ["PaymentGateway", "Refund", "Foundation", "ShopKit"]) expect(found.refs).not.toContain(name);
   });
 
   test("leaves Scala and Groovy unread", () => {
