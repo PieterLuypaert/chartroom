@@ -108,7 +108,7 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
   };
   const ruby = rubyIndex(files);
   const swift = swiftModules(files);
-  const index = namesIndex(files, (file) => [...ruby.loadedAs(file), ...swift.typesOf(file)]);
+  const index = namesIndex(files, (file) => [...ruby.loadedAs(file), ...swift.typesOf(file), ...jvmTypesOf(file)]);
   const elixirRoots = new Set(files.filter((file) => file.lang === "elixir").flatMap((file) => (file.declares ?? []).map((name) => name.split(".")[0])));
   const csharp = csharpScopes(files, csprojs);
   const resolve = (file, spec, names = []) => {
@@ -130,6 +130,7 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
     if (file.lang === "ruby") return ruby.appOf(file) === null ? [] : lookUp(index, file, name, [...(file.opens ?? []), ""], "::");
     if (file.lang === "elixir") return elixirName(file, name, index);
     if (file.lang === "swift") return swiftName(file, name, index, swift);
+    if (file.lang === "jvm") return jvmName(file, name, index);
     return [];
   };
   return resolve;
@@ -422,6 +423,19 @@ function jvmIndex(files) {
     roots.add(file.namespace.split(".").slice(0, 3).join("."));
   }
   return { names, packages, roots: [...roots] };
+}
+
+// Java and Kotlin's types by their full names, for names in scope: the capitalized names a file
+// defines at its top level, under its package.
+const jvmTypesOf = (file) => (file.lang === "jvm" ? (file.defs ?? []).filter((name) => /^[A-Z]/.test(name)).map((name) => (file.namespace ? `${file.namespace}.${name}` : name)) : []);
+
+// A name a Java or Kotlin file writes is looked up in its own package, then in full. A name one of
+// its imports names is left to that import, so it does not count twice; the packages it imports
+// with a wildcard are not looked in either, as that import already links every file of them.
+function jvmName(file, name, index) {
+  const first = name.split(".")[0];
+  if ((file.imports ?? []).some((one) => !one.spec.endsWith(".*") && one.spec.split(".").pop() === first)) return [];
+  return lookUp(index, file, name, file.namespace ? [file.namespace, ""] : [""], ".");
 }
 
 // An import leads to the file that defines its name; a wildcard to every file of its package. A

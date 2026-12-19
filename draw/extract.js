@@ -289,7 +289,10 @@ function extractPhp(_path, text) {
 // Java and Kotlin: the package a file declares (`namespace`, as its folder need not match it), its
 // imports, and what it defines at its top level, Kotlin's functions and values included, as it
 // imports those by name too. A static import or a class inside a class names more than a file;
-// the resolver tries the shorter names. Scala and Groovy are left out.
+// the resolver tries the shorter names. `refs` are the names its code writes, for the types of its
+// own package that it uses with no import: capitalized names, and names written in full
+// (com.shop.billing.Invoice). Scala and Groovy are left out.
+const JVM_NAME = /(?<![\w.:$])(?:[a-z]\w*\.)*[A-Z]\w*(?:\.[A-Z]\w*)*/g;
 const ANNOTATIONS = String.raw`(?:@[\w.:]+(?:\([^)\n]*\))?\s+)*`;
 const JAVA_TYPE = new RegExp(String.raw`^${ANNOTATIONS}(?:(?:public|abstract|final|sealed|non-sealed|strictfp)\s+)*(?:class|interface|enum|record|@interface)\s+(\w+)`, "gm");
 const KOTLIN_LEAD = String.raw`^${ANNOTATIONS}(?:(?:public|internal|protected|open|abstract|sealed|data|enum|annotation|inner|value|inline|suspend|operator|infix|tailrec|external|expect|actual|const|lateinit)\s+)*`;
@@ -306,7 +309,7 @@ function extractJvm(path, text) {
   const defs = path.endsWith(".java")
     ? all(JAVA_TYPE, text).map((m) => m[1])
     : [KOTLIN_TYPE, KOTLIN_FUN, KOTLIN_VALUE].flatMap((pattern) => all(pattern, text)).sort((a, b) => a.index - b.index).map((m) => m[1]);
-  return { imports, defs: [...new Set(defs)], routes: [], requests: [], namespace };
+  return { imports, defs: [...new Set(defs)], routes: [], requests: [], namespace, refs: namesWritten(text, JVM_NAME) };
 }
 
 // Rust: the modules a file declares in other files (`mod orders;`, read as `self::orders`), what it
@@ -505,12 +508,14 @@ function extractSwift(_path, text) {
 // The capitalized names a file's code writes, dotted or :: names whole (Orders.Checkout,
 // Orders::Checkout), each once, with those on comment lines and on its using, namespace and import
 // lines left out.
-export function namesWritten(text) {
+// `pattern` may widen what counts as a name, as Java and Kotlin's names written in full do.
+const NAME = /(?<![\w.:$])[A-Z]\w*(?:(?:\.|::)[A-Z]\w*)*/g;
+export function namesWritten(text, pattern = NAME) {
   const names = new Set();
   for (const line of text.split("\n")) {
     if (/^\s*(?:\/\/|\/?\*|#|(?:global\s+)?using\s+(?:static\s+)?[\w.]+\s*[;=]|namespace\s|import\s|@testable\s)/.test(line)) continue;
     const code = line.replace(/(?:^|\s)\/\/.*$/, "");
-    for (const m of code.matchAll(/(?<![\w.:$])[A-Z]\w*(?:(?:\.|::)[A-Z]\w*)*/g)) names.add(m[0]);
+    for (const m of code.matchAll(pattern)) names.add(m[0]);
   }
   return [...names];
 }
