@@ -39,7 +39,7 @@ const all = (pattern, text) => [...text.matchAll(pattern)];
 
 export function extract(path, text) {
   const lang = langOf(path);
-  const by = { js: extractJs, python: extractPython, go: extractGo, php: extractPhp, jvm: extractJvm, rust: extractRust, dart: extractDart }[lang];
+  const by = { js: extractJs, python: extractPython, go: extractGo, php: extractPhp, jvm: extractJvm, rust: extractRust, dart: extractDart, csharp: extractCsharp }[lang];
   const found = by ? by(path, text) : { imports: [], defs: [], routes: [], requests: [] };
   return { lang, doc: docOf(text), prefix: "", mounts: [], ...found, tests: testsOf(lang, text), programs: programsOf(lang, text) };
 }
@@ -103,7 +103,8 @@ function isInComment(text, index) {
 // by all it checks rather than by its first lines: JS/TS describe, it and test with their first
 // string (not a call such as /x/.test(…)); Python test_ functions and Test classes; Go Test
 // functions; Java and Kotlin methods under @Test; Rust functions under #[test]; Dart test, group
-// and testWidgets with their first string.
+// and testWidgets with their first string; C# methods under [Fact], [Theory], [Test], [TestCase] or
+// [TestMethod].
 const MAX_TESTS = 60;
 // The languages whose titles are a string, in the pattern's second group after its quote.
 const TITLED_BY_STRING = new Set(["js", "dart"]);
@@ -114,6 +115,7 @@ const TESTS = {
   jvm: /@Test\b[^\n]*\n(?:[ \t]*@[^\n]*\n)*[ \t]*(?:(?:public|private|protected|internal|open|override|suspend|final)\s+)*(?:fun|void)\s+(`[^`\n]+`|\w+)/g,
   rust: /#\[(?:tokio::)?test\][^\n]*\n(?:[ \t]*#\[[^\]\n]*\][ \t]*\n)*[ \t]*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/g,
   dart: /(?<![.\w$])(?:test|group|testWidgets)\s*\(\s*(['"])(.*?)\1/g,
+  csharp: /\[(?:Fact|Theory|Test|TestCase|TestMethod)\b[^\]\n]*\][^\n]*\n(?:[ \t]*\[[^\n]*\n)*[ \t]*(?:(?:public|private|protected|internal|static|async|override|virtual)\s+)*[\w<>?,.[\]]+\s+(\w+)\s*\(/g,
 };
 
 function testsOf(lang, text) {
@@ -370,6 +372,42 @@ function dartFunctionName(head) {
   const cut = Math.max(rest.lastIndexOf(" "), rest.lastIndexOf("\t"));
   const name = rest.slice(cut + 1);
   return /^[A-Za-z]\w*$/.test(name) && /^[\w<>?,.[\] \t]*$/.test(rest.slice(0, cut + 1)) ? name : null;
+}
+
+// C#: the namespaces a file declares, file-scoped or in blocks, its usings, the types it defines,
+// and the names it writes. A C# file mostly names types without a line per file, so its links
+// come from those names (`refs`), looked up under the namespaces in its scope. Each type is also
+// kept by its full name (`declares`), under the namespace declared last above it.
+const CSHARP_TYPE = /^[ \t]*(?:\[[^\]\n]*\]\s*)*(?:(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|file|unsafe|new|ref)\s+)*(?:class|interface|struct|enum|record(?:\s+(?:class|struct))?|delegate\s+[\w<>?,.[\]]+)\s+([A-Za-z_]\w*)/gm;
+
+function extractCsharp(_path, text) {
+  const namespaces = all(/^[ \t]*namespace\s+([\w.]+)/gm, text).map((m) => ({ index: m.index, name: m[1] }));
+  const usings = all(/^[ \t]*(global\s+)?using\s+(static\s+)?(?:(\w+)\s*=\s*)?([\w.]+)\s*;/gm, text)
+    .map((m) => ({ name: m[4], ...(m[1] && { isGlobal: true }), ...(m[2] && { isStatic: true }), ...(m[3] && { alias: m[3] }) }));
+  const types = all(CSHARP_TYPE, text).map((m) => ({ name: m[1], namespace: namespaces.findLast((one) => one.index < m.index)?.name ?? "" }));
+  return {
+    imports: usings.map((one) => ({ spec: one.name, names: one.alias ? [one.alias] : [] })),
+    defs: [...new Set(types.map((one) => one.name))],
+    routes: [],
+    requests: [],
+    namespaces: [...new Set(namespaces.map((one) => one.name))],
+    usings,
+    declares: [...new Set(types.map((one) => (one.namespace ? `${one.namespace}.${one.name}` : one.name)))],
+    refs: namesWritten(text),
+  };
+}
+
+// The capitalized names a file's code writes, dotted or :: names whole (Orders.Checkout,
+// Orders::Checkout), each once, with those on comment lines and on its using, namespace and import
+// lines left out.
+export function namesWritten(text) {
+  const names = new Set();
+  for (const line of text.split("\n")) {
+    if (/^\s*(?:\/\/|\/?\*|#|(?:global\s+)?using\s+(?:static\s+)?[\w.]+\s*[;=]|namespace\s|import\s|@testable\s)/.test(line)) continue;
+    const code = line.replace(/(?:^|\s)\/\/.*$/, "");
+    for (const m of code.matchAll(/(?<![\w.:$])[A-Z]\w*(?:(?:\.|::)[A-Z]\w*)*/g)) names.add(m[0]);
+  }
+  return [...names];
 }
 
 function extractGo(_path, text) {

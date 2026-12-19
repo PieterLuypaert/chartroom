@@ -55,6 +55,7 @@ export function packageOf(spec, lang) {
     return RUST_OWN.has(name) ? null : name;
   }
   if (lang === "dart") return /^package:(\w+)/.exec(spec)?.[1] ?? null;
+  if (lang === "csharp") return spec === "System" || spec.startsWith("System.") ? null : spec.split(".").slice(0, 2).join(".");
   return null;
 }
 
@@ -62,8 +63,12 @@ export function packageOf(spec, lang) {
 // package it names. `aliases` are the TypeScript paths of each folder with a tsconfig, `goModules`
 // the module of each folder with a go.mod, `crates` the Rust crate of each folder with a Cargo.toml;
 // a file uses those of the folders it is in, nearest first. `dartPackages` are the Dart package of
-// each folder with a pubspec.yaml, which any file of the project may import by name.
-export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], crates = [], dartPackages = [] } = {}) {
+// each folder with a pubspec.yaml, which any file of the project may import by name. `csprojs` are
+// the folder of each .csproj and the usings it adds for all of that folder's files.
+//
+// The resolver's `inScope(file, name)` gives the files a name the file writes leads to, for the
+// languages whose files see types by name rather than by importing a file.
+export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], crates = [], dartPackages = [], csprojs = [] } = {}) {
   const paths = new Set(files.map((file) => file.path));
   const pythonModules = pythonIndex(files);
   const jvm = jvmIndex(files);
@@ -83,7 +88,9 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
     const stripped = base.replace(/\.(js|jsx|mjs|cjs)$/, "");
     return stripped !== base ? jsFile(stripped) : null;
   };
-  return (file, spec, names = []) => {
+  const index = namesIndex(files);
+  const csharp = csharpScopes(files, csprojs);
+  const resolve = (file, spec, names = []) => {
     if (file.lang === "js") return resolveJs(file, spec, jsFile, around(aliases, file.path));
     if (file.lang === "python") return resolvePython(file, spec, pythonModules, names);
     if (file.lang === "go") return resolveGo(spec, goDirs, around(goModules, file.path)[0]);
@@ -91,8 +98,99 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
     if (file.lang === "jvm") return resolveJvm(spec, jvm);
     if (file.lang === "rust") return resolveRust(file, spec, rust);
     if (file.lang === "dart") return resolveDart(file, spec, paths, dartPackages);
+    if (file.lang === "csharp") return resolveCsharp(file, spec, index, csharp);
     return { files: [], pkg: null };
   };
+  resolve.inScope = (file, name) => {
+    if (file.lang === "csharp") return csharpName(file, name, index, csharp);
+    return [];
+  };
+  return resolve;
+}
+
+// Names in scope. Every type or module the project defines, by its full name (`declares`, with
+// the language's own separator), with the files that define it: a C# partial class or a Swift
+// type spread over extensions has several. `words` holds every part of those names, so a name
+// whose first part is none of them (most names a file writes) is passed over at once.
+function namesIndex(files) {
+  const index = new Map();
+  const words = new Set();
+  for (const file of files) {
+    for (const name of file.declares ?? []) {
+      push(index, `${file.lang}|${name}`, file.path);
+      for (const word of name.split(/\.|::/)) words.add(word);
+    }
+  }
+  return { index, words };
+}
+
+// The files a name leads to: the name, or else its longest leading part that is defined
+// (Order.Create is the type Order), under the first of `scopes` that defines it, other than the
+// file itself. A name the file defines itself leads nowhere.
+function lookUp({ index, words }, file, name, scopes, separator) {
+  const parts = name.split(/\.|::/);
+  if (!words.has(parts[0])) return [];
+  for (let end = parts.length; end > 0; end -= 1) {
+    const head = parts.slice(0, end).join(separator);
+    for (const scope of scopes) {
+      const found = index.get(`${file.lang}|${scope ? `${scope}${separator}${head}` : head}`);
+      if (found) return found.filter((path) => path !== file.path);
+    }
+  }
+  return [];
+}
+
+// C#: the namespaces the project declares, and the global usings of each group of files: those
+// under one .csproj's folder (the nearest), or of one repo where there is none.
+function csharpScopes(files, csprojs) {
+  const own = new Set();
+  const globals = new Map();
+  const groupOf = (file) => around(csprojs, file.path)[0]?.dir ?? `repo:${file.repo}`;
+  for (const project of csprojs) globals.set(project.dir, [...project.usings]);
+  for (const file of files) {
+    if (file.lang !== "csharp") continue;
+    for (const name of file.namespaces ?? []) own.add(name);
+    for (const using of file.usings ?? []) if (using.isGlobal && !using.alias) push(globals, groupOf(file), using.name);
+  }
+  return { own: [...own], globals, groupOf, scopesOf: new Map() };
+}
+
+// The scopes a C# file's names are looked up in, in order: its own namespaces and those they are
+// inside (A.B, then A), its usings (a using static's type too), the global usings of its group,
+// and the global namespace.
+function csharpScopesOf(file, { globals, groupOf, scopesOf }) {
+  if (scopesOf.has(file.path)) return scopesOf.get(file.path);
+  const scopes = [];
+  for (const name of file.namespaces ?? []) {
+    const parts = name.split(".");
+    for (let end = parts.length; end > 0; end -= 1) scopes.push(parts.slice(0, end).join("."));
+  }
+  for (const using of file.usings ?? []) if (!using.alias) scopes.push(using.name);
+  scopes.push(...(globals.get(groupOf(file)) ?? []), "");
+  scopesOf.set(file.path, [...new Set(scopes)]);
+  return scopesOf.get(file.path);
+}
+
+function csharpName(file, name, index, scopes) {
+  const [first, ...rest] = name.split(".");
+  const alias = (file.usings ?? []).find((using) => using.alias === first);
+  if (alias) return lookUp(index, file, [alias.name, ...rest].join("."), [""], ".");
+  return lookUp(index, file, name, csharpScopesOf(file, scopes), ".");
+}
+
+// A using static leads to the type it names. A using of no namespace of the project names a
+// package, by its first two parts (Stripe, Newtonsoft.Json); System and what is under it are C#'s own.
+function resolveCsharp(file, spec, index, { own }) {
+  const using = (file.usings ?? []).find((one) => one.name === spec);
+  const files = using?.isStatic ? lookUp(index, file, spec, [""], ".") : [];
+  const isOwn = own.some((name) => name === spec || name.startsWith(`${spec}.`) || spec.startsWith(`${name}.`));
+  return { files, pkg: isOwn ? null : packageOf(spec, "csharp") };
+}
+
+// A .csproj's folder, and the usings it adds to every file under it (<Using Include="A.B" />).
+export function csprojOf(csprojText, dir) {
+  const usings = [...csprojText.matchAll(/<Using\s+Include="([\w.]+)"(?![^>]*\bAlias=)(?![^>]*\bStatic="true")/g)].map((m) => m[1]);
+  return { dir, usings };
 }
 
 // The entries of the folders a path is in, the nearest folder's first.

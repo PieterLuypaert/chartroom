@@ -4,7 +4,7 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 import { extract, langOf } from "./extract.js";
-import { aliasesOf, cargoCrateOf, dartPackageOf, endpointFor, goModuleOf, psr4Of, resolverFor } from "./resolve.js";
+import { aliasesOf, cargoCrateOf, csprojOf, dartPackageOf, endpointFor, goModuleOf, psr4Of, resolverFor } from "./resolve.js";
 
 // Folders whose files are installed, built or charted, never written: left out even where git
 // keeps them. In a folder git does not know, the usual build and cache folders are left out too.
@@ -84,7 +84,7 @@ export async function scan(folder, { onFile = () => {} } = {}) {
     for (const path of await pathsIn(repo)) {
       const full = repo.path ? `${repo.path}/${path}` : path;
       if (isSkipped(full, repo.isPlain)) continue;
-      if (/(^|\/)((tsconfig[\w.-]*|jsconfig|composer)\.json|go\.mod|Cargo\.toml|pubspec\.yaml)$/.test(full)) configs.push(full);
+      if (/(^|\/)((tsconfig[\w.-]*|jsconfig|composer)\.json|go\.mod|Cargo\.toml|pubspec\.yaml|[^/]+\.csproj)$/.test(full)) configs.push(full);
       else if (langOf(full)) listed.push({ path: full, repo: repo.path });
     }
   }
@@ -110,6 +110,7 @@ async function configsOf(root, paths) {
   const psr4 = [];
   const crates = [];
   const dartPackages = [];
+  const csprojs = [];
   for (const path of paths) {
     const text = await readText(join(root, path));
     if (text === null) continue;
@@ -121,12 +122,13 @@ async function configsOf(root, paths) {
     else if (path.endsWith("Cargo.toml")) {
       const crate = cargoCrateOf(text, dir);
       if (crate) crates.push(crate);
-    } else if (path.endsWith("pubspec.yaml")) {
+    } else if (path.endsWith(".csproj")) csprojs.push(csprojOf(text, dir));
+    else if (path.endsWith("pubspec.yaml")) {
       const one = dartPackageOf(text, dir);
       if (one) dartPackages.push(one);
     } else aliases.push(...aliasesOf(text, dir));
   }
-  return { aliases, goModules, psr4, crates, dartPackages };
+  return { aliases, goModules, psr4, crates, dartPackages, csprojs };
 }
 
 async function repoFacts(repos) {
@@ -176,6 +178,7 @@ export function connect(files, resolve) {
       for (const to of found.files) link(file.path, to, "import", names.slice(0, 4).join(", "));
       if (found.pkg) packages.add(found.pkg);
     }
+    for (const name of file.refs ?? []) for (const to of resolve.inScope?.(file, name) ?? []) link(file.path, to, "import", name);
     const hosts = new Set();
     for (const request of file.requests) {
       if (request.host && !/^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/.test(request.host)) hosts.add(request.host);
@@ -183,7 +186,7 @@ export function connect(files, resolve) {
       const route = request.host && !/^(localhost|127\.0\.0\.1)$/.test(request.host) ? null : endpointFor({ ...request, file: file.path }, routes);
       if (route) link(file.path, route.file, "http", `${route.m === "ANY" ? request.m : route.m} ${route.p}`);
     }
-    const { imports, requests, mounts, prefix, ...kept } = file;
+    const { imports, requests, mounts, prefix, refs, usings, declares, ...kept } = file;
     return { ...kept, packages: [...packages], hosts: [...hosts], requestCount: requests.length };
   });
   return { files: out, routes, links: [...links.values()] };
