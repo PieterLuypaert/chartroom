@@ -318,8 +318,10 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   file's own module, the project's modules it imports, then in full, so `extension Order` uses
   `Order`; an import of no project module and none of Apple's is a package; for Java and Kotlin, names
   in scope beside their imports: each capitalized name a file writes, or one written in full
-  (`com.shop.billing.Invoice`), is looked up in its own package, then in full, while a name one of its
-  imports names, and the packages of its wildcard imports, are left to those imports; web requests matched to the endpoints that answer them; left out: `node_modules`,
+  (`com.shop.billing.Invoice`), is looked up as Java does: a name one of its imports names is left to
+  that import, then its own package, the packages of its wildcard imports, then in full; a wildcard
+  import links only to the files whose types the file writes, or to every file of its package when it
+  writes none of them (a Kotlin file may import a package only for its functions); web requests matched to the endpoints that answer them; left out: `node_modules`,
   `vendor`, `dist` and the like, `build`, `out` and the like where git does not know the folder,
   `.min.js`, `.map` and lockfiles, and what is not text. A project's own `.d.ts` files are read: an
   import leads to one only where no code file answers it, so `../types` reaches `types/index.d.ts`, while
