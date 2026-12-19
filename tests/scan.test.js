@@ -462,6 +462,25 @@ describe("extract", () => {
     expect(kotlin.refs).toEqual(["Composable", "OrderScreen", "OrderViewModel", "Text", "PAGE_SIZE"]);
   });
 
+  test("reads the classes a Rails model's associations name, from their symbol or class_name", () => {
+    const found = extract("app/models/customer.rb", [
+      "class Customer < ApplicationRecord",
+      "  has_many :orders, dependent: :destroy",
+      "  has_one :address",
+      "  has_many :line_items, through: :orders",
+      "  has_and_belongs_to_many :tags",
+      '  has_many :invoices, class_name: "Billing::Invoice"',
+      "  has_many(:notes, :class_name => '::Memo')",
+      "  belongs_to :account, optional: true",
+      "  belongs_to :commentable, polymorphic: true",
+      "  # has_many :refunds",
+      '  scope :recent, -> { where(kind: "has_many :coupons") }',
+      "end",
+    ].join("\n"));
+    expect(found.refs).toEqual(expect.arrayContaining(["Order", "Address", "LineItem", "Tag", "Billing::Invoice", "Memo", "Account"]));
+    for (const name of ["Commentable", "Refund", "Coupon", "Invoice", "Note"]) expect(found.refs).not.toContain(name);
+  });
+
   test("makes the plural names of models singular, as Rails does for the usual ones", () => {
     const plurals = ["orders", "line_items", "categories", "addresses", "boxes", "statuses", "people", "children", "matches", "wishes", "quizzes", "knives", "halves", "archives", "heroes", "shoes", "movies", "news", "equipment", "buses", "analyses", "user_profiles", "status"];
     expect(plurals.map(singularOf)).toEqual(["order", "line_item", "category", "address", "box", "status", "person", "child", "match", "wish", "quiz", "knife", "half", "archive", "hero", "shoe", "movie", "news", "equipment", "bus", "analysis", "user_profile", "status"]);
@@ -1138,6 +1157,56 @@ describe("connect, names in a Java or Kotlin package", () => {
       "orders/Checkout.java > orders/Order.java Order",
       "orders/Checkout.java > legacy/LegacyCart.java LegacyCart",
     ]);
+  });
+});
+
+describe("connect, a Rails app's associations", () => {
+  const lines = (sources) => {
+    const files = Object.entries(sources).map(([path, text]) => ({ path, repo: "", ...extract(path, text) }));
+    return connect(files, resolverFor(files)).links.map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`.trim()).filter((line) => !line.endsWith("ApplicationRecord"));
+  };
+  const app = { "config/application.rb": "module Shop\n  class Application < Rails::Application\n  end\nend\n", "app/models/application_record.rb": "class ApplicationRecord < ActiveRecord::Base\nend\n" };
+
+  test("links each model to the models its associations name, once each", () => {
+    expect(lines({
+      ...app,
+      "app/models/customer.rb": 'class Customer < ApplicationRecord\n  has_many :orders, dependent: :destroy\n  has_one :address\n  has_many :line_items, through: :orders\n  has_and_belongs_to_many :tags\n  has_many :invoices, class_name: "Billing::Invoice"\n  belongs_to :commentable, polymorphic: true\n  # has_many :refunds\n\n  def last_order = Order.last\nend\n',
+      "app/models/order.rb": "class Order < ApplicationRecord\n  belongs_to :customer\n  has_many :line_items\nend\n",
+      "app/models/address.rb": "class Address < ApplicationRecord\nend\n",
+      "app/models/line_item.rb": "class LineItem < ApplicationRecord\nend\n",
+      "app/models/tag.rb": "class Tag < ApplicationRecord\nend\n",
+      "app/models/refund.rb": "class Refund < ApplicationRecord\nend\n",
+      "app/models/billing/invoice.rb": "module Billing\n  class Invoice < ApplicationRecord\n  end\nend\n",
+    })).toEqual([
+      "app/models/customer.rb > app/models/billing/invoice.rb Billing::Invoice",
+      "app/models/customer.rb > app/models/order.rb Order",
+      "app/models/customer.rb > app/models/address.rb Address",
+      "app/models/customer.rb > app/models/line_item.rb LineItem",
+      "app/models/customer.rb > app/models/tag.rb Tag",
+      "app/models/order.rb > app/models/customer.rb Customer",
+      "app/models/order.rb > app/models/line_item.rb LineItem",
+    ]);
+  });
+
+  test("looks an association's class up in the model's own module first, then at the top", () => {
+    const models = {
+      ...app,
+      "app/models/billing/invoice.rb": "module Billing\n  class Invoice < ApplicationRecord\n    has_many :lines\n    belongs_to :customer\n  end\nend\n",
+      "app/models/customer.rb": "class Customer < ApplicationRecord\nend\n",
+      "app/models/line.rb": "class Line < ApplicationRecord\nend\n",
+    };
+    expect(lines({ ...models, "app/models/billing/line.rb": "module Billing\n  class Line < ApplicationRecord\n  end\nend\n" })).toEqual([
+      "app/models/billing/invoice.rb > app/models/billing/line.rb Line",
+      "app/models/billing/invoice.rb > app/models/customer.rb Customer",
+    ]);
+    expect(lines(models)).toEqual([
+      "app/models/billing/invoice.rb > app/models/line.rb Line",
+      "app/models/billing/invoice.rb > app/models/customer.rb Customer",
+    ]);
+  });
+
+  test("draws no association line for a Ruby file outside a Rails app", () => {
+    expect(lines({ "lib/shop/customer.rb": "class Customer\n  has_many :orders\nend\n", "lib/shop/order.rb": "class Order\nend\n" })).toEqual([]);
   });
 });
 
