@@ -1,0 +1,31 @@
+# Changelog
+
+What changed in each release of the Chartroom. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [1.0.0] - 2026-12-19
+
+The first release: an add-on for the [Herdr app](https://herdr.dev) that draws an interactive map of a codebase, with the developer's own Claude naming its parts and describing every file.
+
+### The chart
+
+- **Explore.** Each level in three bands: what uses a part, what is inside it, what it uses, laid out with ELK and lines at right angles. Double-click a card to go inside, scroll to zoom around the pointer, drag to move.
+- **Find.** A search box in the panel header goes straight to a part, file or endpoint by its name, its path or a route such as `GET /orders`, with what it finds in a dropdown.
+- **Impact.** Pick a card and press `i`: everything that depends on it lights up, any number of steps away, without Claude. The details group it by step, say why each card is affected and what carries it, and show the chain back. **Uses** turns the question around, and **Direct only** keeps one step.
+- **Explain and Ask.** Your Claude explains any card, or answers a question about a card or a level, with the cards it names lit. Pick the model it is asked on, Opus and Sonnet by version.
+- **Stay current.** A strip shows when the code moved on. An update re-describes only the files that changed and keeps the other explanations. **Draw again** names the parts anew, after saying the files, calls and time it takes.
+- **Fits in.** Full size in a tab of its own or as a side panel (`⌥⌘F`, `⌥⇧⌘F`), following the focused space or any project picked from a dropdown, in the Herdr theme's colors. The details panel resizes by its edge and folds away.
+
+### Drawing
+
+- **Every code file is charted**, however large the project, in one read-only `claude -p` call for the parts and batches on a faster model for the descriptions. A big file is described by all it holds.
+- **Lines between files** come from what the code imports, in JavaScript, TypeScript, Python, Go, PHP, Java, Kotlin, Rust, Dart, Ruby, Elixir, C# and Swift:
+  - paths, TypeScript `paths` and a project's own `.d.ts` files, Python packages, Go modules, PSR-4, Rust crates and workspaces, Dart `pubspec.yaml` packages;
+  - **names in scope** where a file sees types without importing a file: C# namespaces, usings and `.csproj` global usings; Rails' classes loaded by name, and its associations (`has_many :orders`); Elixir aliases and Phoenix router scopes; Swift modules; Java and Kotlin types of a file's own package, with wildcard imports narrowed to the types a file uses.
+- **Web requests** are matched to the endpoints that answer them (Express, Hono, Fastify, Next.js, FastAPI, Flask, Symfony, Go), and the routers' mount paths are followed.
+- **Outside services** are named from the packages, addresses and programs the code uses, git and Claude Code among them, each with its lines.
+
+### Install
+
+- `./install.sh` links the mod, binds its keys and adds a **Chartroom** button to the layout's tab bar, on a fresh Herdr setup and in any layout, finding the tab bar by the mod that draws it. Where it cannot, it changes nothing and says what to add by hand.
+
+[1.0.0]: https://github.com/PieterLuypaert/chartroom/releases/tag/v1.0.0
