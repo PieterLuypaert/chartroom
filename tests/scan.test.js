@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { extract, langOf, namesWritten, urlOf } from "../draw/extract.js";
+import { extract, langOf, namesWritten, singularOf, urlOf } from "../draw/extract.js";
 import { aliasesOf, cargoCrateOf, csprojOf, dartPackageOf, endpointFor, packageOf, psr4Of, resolverFor, withoutComments } from "../draw/resolve.js";
 import { connect, scan } from "../draw/scan.js";
 
@@ -460,6 +460,11 @@ describe("extract", () => {
     for (const name of ["RefundPolicy", "AuditLog", "Cache", "com.shop.billing.Invoice", "com.shop.orders"]) expect(java.refs).not.toContain(name);
     const kotlin = extract("app/src/main/kotlin/com/shop/orders/OrderScreen.kt", "package com.shop.orders\n\n@Composable\nfun OrderScreen(viewModel: OrderViewModel) = Text(PAGE_SIZE)\n");
     expect(kotlin.refs).toEqual(["Composable", "OrderScreen", "OrderViewModel", "Text", "PAGE_SIZE"]);
+  });
+
+  test("makes the plural names of models singular, as Rails does for the usual ones", () => {
+    const plurals = ["orders", "line_items", "categories", "addresses", "boxes", "statuses", "people", "children", "matches", "wishes", "quizzes", "knives", "halves", "archives", "heroes", "shoes", "movies", "news", "equipment", "buses", "analyses", "user_profiles", "status"];
+    expect(plurals.map(singularOf)).toEqual(["order", "line_item", "category", "address", "box", "status", "person", "child", "match", "wish", "quiz", "knife", "half", "archive", "hero", "shoe", "movie", "news", "equipment", "bus", "analysis", "user_profile", "status"]);
   });
 
   test("leaves Scala and Groovy unread", () => {
