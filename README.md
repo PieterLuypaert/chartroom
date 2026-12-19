@@ -55,7 +55,7 @@ Then click **Chartroom** or press `⌥⌘F`; `⌥⇧⌘F` opens it as a side pan
 
 ## How it works
 
-Drawing has two halves. **Without Claude**, a scan reads every file and finds what it imports (JavaScript, TypeScript, Python, Go, PHP, Java, Kotlin, Rust, Dart) and which web requests reach which endpoints: those are the chart's lines. **Your Claude** then groups the files into the app's parts and names them, in one read-only `claude -p` call, and describes every file in a line, in batches on a faster model. The chart is written to `.chartroom/` in the project, kept out of git.
+Drawing has two halves. **Without Claude**, a scan reads every file and finds what it imports (JavaScript, TypeScript, Python, Go, PHP, Java, Kotlin, Rust, Dart) and which web requests reach which endpoints: those are the chart's lines. A C# file mostly imports no files: it sees the types of its namespace and its usings. Its lines come from the type names it writes, each looked up in the namespaces in its scope. **Your Claude** then groups the files into the app's parts and names them, in one read-only `claude -p` call, and describes every file in a line, in batches on a faster model. The chart is written to `.chartroom/` in the project, kept out of git.
 
 Everything runs locally, on your own Claude subscription. Claude only gets tools that read: it never changes your code.
 
