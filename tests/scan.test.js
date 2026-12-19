@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { extract, langOf, urlOf } from "../draw/extract.js";
+import { extract, langOf, namesWritten, urlOf } from "../draw/extract.js";
 import { aliasesOf, cargoCrateOf, dartPackageOf, endpointFor, packageOf, psr4Of, resolverFor, withoutComments } from "../draw/resolve.js";
 import { connect, scan } from "../draw/scan.js";
 
@@ -19,6 +19,8 @@ describe("extract", () => {
     expect(extract("tides.rs", "#[test]\nfn reads_port() {}\n\n#[tokio::test]\nasync fn waits() {}\n\nfn helper() {}\n").tests).toEqual(["reads_port", "waits"]);
     const dart = "void main() {\n  group('tides', () {\n    test(\"reads a port\", () {});\n    testWidgets('shows the chart', (tester) async {});\n    expect(x.test('no'), isTrue);\n  });\n}\n";
     expect(extract("test/tides_test.dart", dart).tests).toEqual(["tides", "reads a port", "shows the chart"]);
+    const csharp = "public class TidesTests\n{\n    [Fact]\n    public void ReadsAPort() {}\n\n    [Theory]\n    [InlineData(1)]\n    public async Task WaitsForTheTide(int hours) {}\n\n    [TestCase(\"a\")]\n    [TestCase(\"b\")]\n    public void Sails(string name) {}\n\n    [TestMethod]\n    void Anchors() {}\n\n    public void Helper() {}\n}\n";
+    expect(extract("Tests/TidesTests.cs", csharp).tests).toEqual(["ReadsAPort", "WaitsForTheTide", "Sails", "Anchors"]);
     const many = Array.from({ length: 70 }, (_, index) => `it("case ${index}", () => {});`).join("\n");
     expect(extract("many.test.js", many).tests).toHaveLength(60);
     expect(extract("plain.ts", "export const x = 1;\n").tests).toEqual([]);
@@ -246,6 +248,59 @@ describe("extract", () => {
     const started = performance.now();
     expect(extract("lib/generated.dart", `a${" ".repeat(200000)}b\nvoid main() {}\n`).defs).toEqual(["main"]);
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  test("reads C#'s namespaces, usings, types by their full names, and the names it writes", () => {
+    const found = extract("src/Shop.Api/Orders/OrdersController.cs", [
+      "// Answers the order endpoints. Uses PaymentGateway behind the scenes.",
+      "global using Shop.Core;",
+      "using System.Text.Json;",
+      "using static Shop.Core.Money;",
+      "using Json = Newtonsoft.Json.JsonConvert;",
+      "using (var scope = Services.CreateScope()) { }",
+      "",
+      "namespace Shop.Api.Orders;",
+      "",
+      "[ApiController]",
+      '[Route("orders")]',
+      "public sealed partial class OrdersController : ControllerBase",
+      "{",
+      "    private readonly Orders.Checkout _checkout; // not a Refund",
+      "    public IActionResult Get() => Ok(OrderMapper.ToDto(order.Total));",
+      "    /// <summary>Returns a ReceiptView.</summary>",
+      "}",
+      "public record OrderDto(int Id);",
+      "internal record struct OrderId(int Value);",
+      "public interface IOrderReader { }",
+      "public enum Status { Open, Paid }",
+      "public delegate Task OrderPlaced(OrderDto order);",
+    ].join("\n"));
+    expect(found.lang).toBe("csharp");
+    expect(found.namespaces).toEqual(["Shop.Api.Orders"]);
+    expect(found.usings).toEqual([
+      { name: "Shop.Core", isGlobal: true },
+      { name: "System.Text.Json" },
+      { name: "Shop.Core.Money", isStatic: true },
+      { name: "Newtonsoft.Json.JsonConvert", alias: "Json" },
+    ]);
+    expect(found.imports.map((one) => one.spec)).toEqual(["Shop.Core", "System.Text.Json", "Shop.Core.Money", "Newtonsoft.Json.JsonConvert"]);
+    expect(found.defs).toEqual(["OrdersController", "OrderDto", "OrderId", "IOrderReader", "Status", "OrderPlaced"]);
+    expect(found.declares).toEqual(["Shop.Api.Orders.OrdersController", "Shop.Api.Orders.OrderDto", "Shop.Api.Orders.OrderId", "Shop.Api.Orders.IOrderReader", "Shop.Api.Orders.Status", "Shop.Api.Orders.OrderPlaced"]);
+    expect(found.refs).not.toContain("PaymentGateway");
+    expect(found.refs).not.toContain("Refund");
+    expect(found.refs).not.toContain("ReceiptView");
+    expect(found.refs).not.toContain("Total");
+    expect(found.refs).toEqual(expect.arrayContaining(["Orders.Checkout", "OrderMapper.ToDto", "ControllerBase", "OrdersController", "Services.CreateScope"]));
+  });
+
+  test("keeps each C# type under the namespace block it is in", () => {
+    const found = extract("Legacy.cs", "namespace Shop.Billing\n{\n    public class Invoice { }\n}\nnamespace Shop.Tax\n{\n    public static class Rates { }\n}\npublic class Loose { }\n");
+    expect(found.namespaces).toEqual(["Shop.Billing", "Shop.Tax"]);
+    expect(found.declares).toEqual(["Shop.Billing.Invoice", "Shop.Tax.Rates", "Shop.Tax.Loose"]);
+  });
+
+  test("reads the names code writes, dotted and :: names whole, none from comment lines", () => {
+    expect(namesWritten("x = Orders::Checkout.new(order)\n# Gone\n  // Refund\nShop.Orders.Order.Create(a.Total)\n")).toEqual(["Orders::Checkout", "Shop.Orders.Order.Create"]);
   });
 
   test("leaves Scala and Groovy unread", () => {
