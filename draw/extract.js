@@ -39,7 +39,7 @@ const all = (pattern, text) => [...text.matchAll(pattern)];
 
 export function extract(path, text) {
   const lang = langOf(path);
-  const by = { js: extractJs, python: extractPython, go: extractGo, php: extractPhp, jvm: extractJvm, rust: extractRust, dart: extractDart, csharp: extractCsharp, ruby: extractRuby }[lang];
+  const by = { js: extractJs, python: extractPython, go: extractGo, php: extractPhp, jvm: extractJvm, rust: extractRust, dart: extractDart, csharp: extractCsharp, ruby: extractRuby, elixir: extractElixir }[lang];
   const found = by ? by(path, text) : { imports: [], defs: [], routes: [], requests: [] };
   return { lang, doc: docOf(text), prefix: "", mounts: [], ...found, tests: testsOf(lang, text), programs: programsOf(lang, text) };
 }
@@ -105,13 +105,14 @@ function isInComment(text, index) {
 // functions; Java and Kotlin methods under @Test; Rust functions under #[test]; Dart test, group
 // and testWidgets with their first string; C# methods under [Fact], [Theory], [Test], [TestCase] or
 // [TestMethod]; RSpec's describe, context and it with their first string (or the class a describe
-// names), and Minitest's test "…" and def test_….
+// names), and Minitest's test "…" and def test_…; ExUnit's test and describe with their string.
 const MAX_TESTS = 60;
 // Where a match's title is, for the patterns whose title is not in their first group or second.
 const TITLE_OF = {
   js: (m) => m[2],
   dart: (m) => m[2],
   ruby: (m) => m[1] ?? m[3] ?? m[4],
+  elixir: (m) => m[2],
 };
 const TESTS = {
   js: /(?<![.\w$])(?:describe|it|test)(?:\.(?:only|skip|todo|concurrent))?\s*\(\s*(['"`])(.*?)\1/g,
@@ -120,6 +121,7 @@ const TESTS = {
   jvm: /@Test\b[^\n]*\n(?:[ \t]*@[^\n]*\n)*[ \t]*(?:(?:public|private|protected|internal|open|override|suspend|final)\s+)*(?:fun|void)\s+(`[^`\n]+`|\w+)/g,
   rust: /#\[(?:tokio::)?test\][^\n]*\n(?:[ \t]*#\[[^\]\n]*\][ \t]*\n)*[ \t]*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/g,
   dart: /(?<![.\w$])(?:test|group|testWidgets)\s*\(\s*(['"])(.*?)\1/g,
+  elixir: /(?<![\w.])(?:test|describe)\s*(?:\(\s*)?(['"])(.*?)\1/g,
   ruby: /^[ \t]*def\s+(test_\w+)|(?<![\w.])(?:RSpec\.)?(?:describe|context|it|test)\s*(?:\(\s*)?(?:(['"])(.*?)\2|([A-Z][\w:]*))/gm,
   csharp: /\[(?:Fact|Theory|Test|TestCase|TestMethod)\b[^\]\n]*\][^\n]*\n(?:[ \t]*\[[^\n]*\n)*[ \t]*(?:(?:public|private|protected|internal|static|async|override|virtual)\s+)*[\w<>?,.[\]]+\s+(\w+)\s*\(/g,
 };
@@ -431,6 +433,55 @@ function extractRuby(_path, text) {
     // Opening a class or module again is no use of it: a file under `module Admin` writes Admin
     // without needing any other file that opens it. Its superclass after < still counts.
     refs: namesWritten(text.replace(/^([ \t]*(?:class|module)\s+)(?:::)?[A-Z][\w:]*/gm, "$1")),
+  };
+}
+
+// Elixir: the modules a file defines, nested ones by their full name (read from indentation), and
+// what it aliases, imports, uses and requires (`alias A.B.{C, D}` is A.B.C and A.B.D). Names are
+// written in full or short after an alias, so `aliases` holds each short name with its full one: an
+// alias's last part or its `as:`, and a nested module's first part, which Elixir aliases inside the
+// module around it. `prefixes` are the modules a Phoenix router's scopes put before the controllers
+// they name (`scope "/", ShopWeb do`). `refs` are the names its code writes, its alias lines, module
+// lines and @moduledoc and @doc text left out.
+function extractElixir(_path, text) {
+  const modules = [];
+  const open = [];
+  for (const m of all(/^([ \t]*)(?:defmodule|defprotocol)\s+((?:__MODULE__|[A-Z]\w*)(?:\.[A-Z]\w*)*)\s*(?:,|do\b)/gm, text)) {
+    const indent = m[1].replace(/\t/g, "  ").length;
+    while (open.length && open.at(-1).indent >= indent) open.pop();
+    const parent = open.at(-1)?.name;
+    const isSelf = m[2].startsWith("__MODULE__");
+    const name = isSelf ? `${parent ?? ""}${m[2].slice("__MODULE__".length)}`.replace(/^\./, "") : parent ? `${parent}.${m[2]}` : m[2];
+    open.push({ indent, name });
+    modules.push({ index: m.index, name, ...(parent && !isSelf && { short: m[2].split(".")[0], parent }) });
+  }
+  const aliases = modules.filter((one) => one.short).map((one) => ({ short: one.short, full: `${one.parent}.${one.short}` }));
+  const imports = [];
+  for (const m of all(/^[ \t]*(alias|import|use|require)\s+((?:__MODULE__|[A-Z]\w*)(?:\.[A-Z]\w*)*)(?:\.\{([^}]*)\})?(?:\s*,\s*as:\s*([A-Z]\w*))?/gm, text)) {
+    const around = modules.findLast((one) => one.index < m.index)?.name ?? "";
+    const base = m[2].replace(/^__MODULE__/, around);
+    const fulls = m[3] ? m[3].split(",").map((one) => one.trim()).filter((one) => /^[A-Z][\w.]*$/.test(one)).map((one) => `${base}.${one}`) : [base];
+    for (const full of fulls) {
+      const short = m[1] === "alias" ? (m[4] ?? full.split(".").pop()) : null;
+      if (short) aliases.push({ short, full });
+      imports.push({ spec: full, names: short ? [short] : [] });
+    }
+  }
+  const code = text
+    .replace(/@(?:module)?doc\s+(?:~[sS])?("""|''')[\s\S]*?\1/g, "")
+    .replace(/@(?:module)?doc\s+"(?:[^"\\\n]|\\.)*"/g, "")
+    .replace(/^[ \t]*(?:alias|use|require)\s.*$/gm, "")
+    .replace(/^([ \t]*(?:defmodule|defprotocol)\s+)[\w.]+/gm, "$1");
+  const names = [...new Set(modules.map((one) => one.name))];
+  return {
+    imports,
+    defs: names,
+    routes: [],
+    requests: [],
+    declares: names,
+    aliases,
+    prefixes: [...new Set(all(/\bscope\s+(?:(['"])[^'"\n]*\1\s*,\s*)?([A-Z]\w*(?:\.[A-Z]\w*)*)\s*(?:,|do\b)/g, text).map((m) => m[2]))],
+    refs: namesWritten(code),
   };
 }
 

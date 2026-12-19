@@ -25,6 +25,8 @@ describe("extract", () => {
     expect(extract("spec/orders/checkout_spec.rb", rspec).tests).toEqual(["Orders::Checkout", "with a coupon", "takes it off", ".total"]);
     const minitest = 'class CheckoutTest < ActiveSupport::TestCase\n  test "places an order" do\n  end\n\n  def test_refunds\n  end\nend\n';
     expect(extract("test/checkout_test.rb", minitest).tests).toEqual(["places an order", "test_refunds"]);
+    const exunit = 'defmodule Shop.OrdersTest do\n  use Shop.DataCase\n  describe "create_order/1" do\n    test "saves an order", %{conn: conn} do\n    end\n  end\n  defp test_helper, do: :ok\nend\n';
+    expect(extract("test/shop/orders_test.exs", exunit).tests).toEqual(["create_order/1", "saves an order"]);
     const many = Array.from({ length: 70 }, (_, index) => `it("case ${index}", () => {});`).join("\n");
     expect(extract("many.test.js", many).tests).toHaveLength(60);
     expect(extract("plain.ts", "export const x = 1;\n").tests).toEqual([]);
@@ -350,6 +352,56 @@ describe("extract", () => {
     const started = performance.now();
     expect(extract("spec/big_spec.rb", `describe${" ".repeat(200000)}x\nrequire${" ".repeat(200000)}x\nit "sails" do\nend\n`).tests).toEqual(["sails"]);
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  test("reads Elixir's modules with their nesting, its aliases, imports, uses and requires", () => {
+    const found = extract("lib/shop/orders.ex", [
+      "defmodule Shop.Orders do",
+      '  @moduledoc """',
+      "  Orders, placed through Shop.Billing.",
+      '  """',
+      "  use Ecto.Schema",
+      "  import Ecto.Query, only: [from: 2]",
+      "  require Logger",
+      "  alias Shop.Repo",
+      "  alias Shop.Accounts.{User, Team}",
+      "  alias Shop.Payments.Gateway, as: Pay",
+      "  alias __MODULE__.Order",
+      "",
+      "  # Refund is not used here",
+      "  @doc \"Places an order with Shop.Inventory.\"",
+      "  def place(attrs), do: %Order{} |> Repo.insert() |> notify(Shop.Mailer.deliver(User))",
+      "",
+      "  defmodule Line do",
+      "    defstruct [:sku]",
+      "  end",
+      "",
+      "  defmodule __MODULE__.Summary, do: nil",
+      "end",
+      "",
+      "defprotocol Shop.Priced do",
+      "end",
+    ].join("\n"));
+    expect(found.lang).toBe("elixir");
+    expect(found.defs).toEqual(["Shop.Orders", "Shop.Orders.Line", "Shop.Orders.Summary", "Shop.Priced"]);
+    expect(found.imports).toEqual([
+      { spec: "Ecto.Schema", names: [] },
+      { spec: "Ecto.Query", names: [] },
+      { spec: "Logger", names: [] },
+      { spec: "Shop.Repo", names: ["Repo"] },
+      { spec: "Shop.Accounts.User", names: ["User"] },
+      { spec: "Shop.Accounts.Team", names: ["Team"] },
+      { spec: "Shop.Payments.Gateway", names: ["Pay"] },
+      { spec: "Shop.Orders.Order", names: ["Order"] },
+    ]);
+    expect(found.aliases).toEqual(expect.arrayContaining([{ short: "Line", full: "Shop.Orders.Line" }, { short: "Pay", full: "Shop.Payments.Gateway" }, { short: "Order", full: "Shop.Orders.Order" }]));
+    expect(found.refs).toEqual(expect.arrayContaining(["Order", "Repo", "Shop.Mailer", "User"]));
+    for (const name of ["Shop.Billing", "Shop.Inventory", "Refund", "Shop.Orders", "Ecto.Schema", "Shop.Repo"]) expect(found.refs).not.toContain(name);
+  });
+
+  test("reads the modules a Phoenix router's scopes put before its controllers", () => {
+    const router = 'defmodule ShopWeb.Router do\n  use ShopWeb, :router\n  scope "/", ShopWeb do\n    get "/", PageController, :home\n  end\n  scope "/api", ShopWeb.Api, as: :api do\n    resources "/orders", OrderController\n  end\nend\n';
+    expect(extract("lib/shop_web/router.ex", router).prefixes).toEqual(["ShopWeb", "ShopWeb.Api"]);
   });
 
   test("leaves Scala and Groovy unread", () => {
