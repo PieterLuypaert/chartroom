@@ -116,7 +116,7 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
     if (file.lang === "python") return resolvePython(file, spec, pythonModules, names);
     if (file.lang === "go") return resolveGo(spec, goDirs, around(goModules, file.path)[0]);
     if (file.lang === "php") return resolvePhp(spec, paths, around(psr4, file.path));
-    if (file.lang === "jvm") return resolveJvm(spec, jvm);
+    if (file.lang === "jvm") return resolveJvm(file, spec, jvm, index);
     if (file.lang === "rust") return resolveRust(file, spec, rust);
     if (file.lang === "dart") return resolveDart(file, spec, paths, dartPackages);
     if (file.lang === "csharp") return resolveCsharp(file, spec, index, csharp);
@@ -429,21 +429,30 @@ function jvmIndex(files) {
 // defines at its top level, under its package.
 const jvmTypesOf = (file) => (file.lang === "jvm" ? (file.defs ?? []).filter((name) => /^[A-Z]/.test(name)).map((name) => (file.namespace ? `${file.namespace}.${name}` : name)) : []);
 
-// A name a Java or Kotlin file writes is looked up in its own package, then in full. A name one of
-// its imports names is left to that import, so it does not count twice; the packages it imports
-// with a wildcard are not looked in either, as that import already links every file of them.
+// A name a Java or Kotlin file writes is looked up as Java does: a name one of its imports names is
+// left to that import, so it does not count twice; then its own package, the packages it imports
+// with a wildcard, and the name in full.
 function jvmName(file, name, index) {
   const first = name.split(".")[0];
   if ((file.imports ?? []).some((one) => !one.spec.endsWith(".*") && one.spec.split(".").pop() === first)) return [];
-  return lookUp(index, file, name, file.namespace ? [file.namespace, ""] : [""], ".");
+  return lookUp(index, file, name, [...(file.namespace ? [file.namespace] : []), ...wildcardsOf(file), ""], ".");
 }
 
-// An import leads to the file that defines its name; a wildcard to every file of its package. A
-// static import or a class inside a class leads to the file of the class it is in: the shorter
-// names tried are those of classes, which start with a capital.
-function resolveJvm(spec, { names, packages, roots }) {
+const wildcardsOf = (file) => (file.imports ?? []).filter((one) => one.spec.endsWith(".*")).map((one) => one.spec.slice(0, -2));
+
+// An import leads to the file that defines its name. A wildcard leaves its package's files to the
+// names the file writes (see jvmName), which link each type it uses; one whose package has no type
+// the file writes leads to every file of the package, as a Kotlin file may import a package only
+// for its functions, whose lowercase names are not read. A static import or a class inside a class
+// leads to the file of the class it is in: the shorter names tried are those of classes, which
+// start with a capital.
+function resolveJvm(file, spec, { names, packages, roots }, index) {
   const name = spec.replace(/\.\*$/, "");
-  if (name !== spec && packages.has(name)) return { files: packages.get(name), pkg: null };
+  if (name !== spec && packages.has(name)) {
+    const inPackage = packages.get(name);
+    const isUsed = (file.refs ?? []).some((ref) => jvmName(file, ref, index).some((path) => inPackage.includes(path)));
+    return { files: isUsed ? [] : inPackage, pkg: null };
+  }
   const parts = name.split(".");
   for (let end = parts.length; end > 1; end -= 1) {
     if (end < parts.length && !/^[A-Z]/.test(parts[end - 1])) break;

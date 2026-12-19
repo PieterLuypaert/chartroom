@@ -767,7 +767,7 @@ describe("resolve", () => {
     expect(resolverFor(app).inScope(app[0], "Order")).toEqual(["MyApp/Models/Order.swift"]);
   });
 
-  test("looks a Java or Kotlin name up in its own package, then in full, leaving imported names to their imports", () => {
+  test("looks a Java or Kotlin name up in its own package, its wildcard packages, then in full, leaving imported names to their imports", () => {
     const jvm = (path, namespace, defs, imports = []) => ({ path, repo: "", lang: "jvm", namespace, defs, imports, refs: [] });
     const files = [
       jvm("orders/OrderService.java", "com.shop.orders", ["OrderService"], [{ spec: "com.shop.billing.Invoice" }, { spec: "com.shop.orders.data.*" }]),
@@ -790,7 +790,7 @@ describe("resolve", () => {
     expect(resolve.inScope(service, "com.shop.other.Order")).toEqual(["other/Order.java"]);
     expect(resolve.inScope(service, "Invoice")).toEqual([]);
     expect(resolve.inScope(service, "TaxRate")).toEqual([]);
-    expect(resolve.inScope(service, "OrderRepository")).toEqual([]);
+    expect(resolve.inScope(service, "OrderRepository")).toEqual(["orders/data/OrderRepository.java"]);
     expect(resolve.inScope(service, "OrderService")).toEqual([]);
     expect(resolve.inScope(service, "String")).toEqual([]);
     expect(resolve.inScope(files[7], "Helper")).toEqual(["Helper.java"]);
@@ -1101,6 +1101,37 @@ describe("connect, names in a Java or Kotlin package", () => {
       `${base}/OrderScreen.kt > ${base}/Constants.kt PAGE_SIZE`,
       `${base}/OrderViewModel.kt > ${base}/data/OrderRepository.kt OrderRepository`,
       `${base}/OrderViewModel.kt > ${base}/OrderUiState.kt OrderUiState, OrderUiState.Loading`,
+    ]);
+  });
+
+  test("links a wildcard import only to the files whose types the file writes, and to all of them when it writes none", () => {
+    const data = "src/main/java/com/shop/orders/data";
+    expect(lines({
+      "src/main/java/com/shop/orders/OrderService.java": "package com.shop.orders;\n\nimport com.shop.orders.data.*;\n\npublic class OrderService {\n    private final OrderRepository repository;\n}\n",
+      [`${data}/OrderRepository.java`]: "package com.shop.orders.data;\n\npublic interface OrderRepository {}\n",
+      [`${data}/OrderEntity.java`]: "package com.shop.orders.data;\n\npublic class OrderEntity {}\n",
+      [`${data}/OrderMapper.java`]: "package com.shop.orders.data;\n\npublic class OrderMapper {}\n",
+      [`${data}/Migrations.java`]: "package com.shop.orders.data;\n\nclass Migrations {}\n",
+      "src/main/kotlin/com/shop/orders/OrderScreen.kt": "package com.shop.orders\n\nimport com.shop.util.*\n\nfun orderScreen(total: Long) = total.asPrice()\n",
+      "src/main/kotlin/com/shop/util/Prices.kt": "package com.shop.util\n\nfun Long.asPrice() = \"$this\"\n",
+    })).toEqual([
+      `src/main/java/com/shop/orders/OrderService.java > ${data}/OrderRepository.java OrderRepository`,
+      "src/main/kotlin/com/shop/orders/OrderScreen.kt > src/main/kotlin/com/shop/util/Prices.kt",
+    ]);
+  });
+
+  test("takes a name from an explicit import, then the file's own package, before a wildcard package", () => {
+    expect(lines({
+      "orders/Checkout.java": "package com.shop.orders;\n\nimport com.shop.billing.Invoice;\nimport com.shop.legacy.*;\n\nclass Checkout {\n    Invoice invoice;\n    Order order;\n    LegacyCart cart;\n}\n",
+      "orders/Order.java": "package com.shop.orders;\n\nclass Order {}\n",
+      "billing/Invoice.java": "package com.shop.billing;\n\npublic class Invoice {}\n",
+      "legacy/Invoice.java": "package com.shop.legacy;\n\npublic class Invoice {}\n",
+      "legacy/Order.java": "package com.shop.legacy;\n\npublic class Order {}\n",
+      "legacy/LegacyCart.java": "package com.shop.legacy;\n\npublic class LegacyCart {}\n",
+    })).toEqual([
+      "orders/Checkout.java > billing/Invoice.java Invoice",
+      "orders/Checkout.java > orders/Order.java Order",
+      "orders/Checkout.java > legacy/LegacyCart.java LegacyCart",
     ]);
   });
 });
