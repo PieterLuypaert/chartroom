@@ -2,6 +2,12 @@
 
 What changed in each release of the Chartroom. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `mods/chartroom/mod.json` and `package.json` carry the version, and a test keeps them equal to the newest release in this changelog.
+
 ## [1.0.0] - 2026-12-19
 
 The first release: an add-on for the [Herdr app](https://herdr.dev) that draws an interactive map of a codebase, with the developer's own Claude naming its parts and describing every file.
@@ -28,4 +34,5 @@ The first release: an add-on for the [Herdr app](https://herdr.dev) that draws a
 
 - `./install.sh` links the mod, binds its keys and adds a **Chartroom** button to the layout's tab bar, on a fresh Herdr setup and in any layout, finding the tab bar by the mod that draws it. Where it cannot, it changes nothing and says what to add by hand.
 
+[Unreleased]: https://github.com/PieterLuypaert/chartroom/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/PieterLuypaert/chartroom/releases/tag/v1.0.0
