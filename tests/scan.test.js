@@ -713,6 +713,37 @@ describe("resolve", () => {
     expect(resolve(orders, "Logger")).toEqual({ files: [], pkg: null });
   });
 
+  test("looks a Swift name up in its own module, the project's modules it imports, and in full", () => {
+    const sw = (path, fields) => ({ path, repo: "", lang: "swift", imports: [], types: [], refs: [], ...fields });
+    const files = [
+      sw("Package.swift"),
+      sw("Sources/ShopCore/Order.swift", { types: ["Order"] }),
+      sw("Sources/ShopCore/Order+Totals.swift"),
+      sw("Sources/ShopCore/Catalog.swift", { types: ["Catalog"] }),
+      sw("Sources/ShopUI/OrderView.swift", { imports: [{ spec: "ShopCore" }, { spec: "SwiftUI" }], types: ["OrderView", "Catalog"] }),
+      sw("Sources/ShopUI/Theme.swift", { types: ["Theme"] }),
+      sw("Sources/Payments/Order.swift", { types: ["Order"] }),
+      sw("Tests/ShopCoreTests/OrderTests.swift", { imports: [{ spec: "ShopCore" }, { spec: "XCTest" }] }),
+      sw("App/MyApp/ContentView.swift", { types: ["ContentView"] }),
+    ];
+    const resolve = resolverFor(files);
+    const at = (path) => files.find((file) => file.path === path);
+    const view = at("Sources/ShopUI/OrderView.swift");
+    expect(resolve.inScope(view, "Order")).toEqual(["Sources/ShopCore/Order.swift"]);
+    expect(resolve.inScope(view, "Theme")).toEqual(["Sources/ShopUI/Theme.swift"]);
+    expect(resolve.inScope(view, "Catalog")).toEqual([]);
+    expect(resolve.inScope(view, "Order.Status")).toEqual(["Sources/ShopCore/Order.swift"]);
+    expect(resolve.inScope(view, "Payments.Order")).toEqual(["Sources/Payments/Order.swift"]);
+    expect(resolve.inScope(at("Sources/ShopCore/Order+Totals.swift"), "Order")).toEqual(["Sources/ShopCore/Order.swift"]);
+    expect(resolve.inScope(at("Tests/ShopCoreTests/OrderTests.swift"), "Catalog")).toEqual(["Sources/ShopCore/Catalog.swift"]);
+    expect(resolve.inScope(at("Sources/Payments/Order.swift"), "Catalog")).toEqual([]);
+    expect(resolve(view, "ShopCore")).toEqual({ files: [], pkg: null });
+    expect(resolve(view, "SwiftUI")).toEqual({ files: [], pkg: null });
+    expect(resolve(view, "Alamofire")).toEqual({ files: [], pkg: "Alamofire" });
+    const app = [sw("MyApp/ContentView.swift", { types: ["ContentView"] }), sw("MyApp/Models/Order.swift", { types: ["Order"] })];
+    expect(resolverFor(app).inScope(app[0], "Order")).toEqual(["MyApp/Models/Order.swift"]);
+  });
+
   test("names a crate as its code uses it, and none for a workspace's own Cargo.toml", () => {
     expect(cargoCrateOf('[package]\nname = "grep-searcher"\nversion = "0.1.0"\n\n[dependencies]\nname = "not-this"\n', "crates/searcher")).toEqual({ dir: "crates/searcher", name: "grep_searcher" });
     expect(cargoCrateOf('[package]\nname = "ripgrep"\n\n[lib]\nname = "rg"\n\n[[bin]]\nname = "rg-cli"\n', "")).toEqual({ dir: "", name: "rg" });
@@ -932,6 +963,34 @@ describe("connect, in a Phoenix app", () => {
     expect(byPath["test/shop/orders_test.exs"].packages).toEqual([]);
     expect(byPath["test/shop/orders_test.exs"].tests).toEqual(["gets an order"]);
     expect(byPath["lib/shop/orders/order.ex"].defs).toEqual(["Shop.Orders.Order"]);
+  });
+});
+
+describe("connect, in a Swift package", () => {
+  test("links a SwiftPM package's files through its modules, its imports and its extensions", () => {
+    const sources = {
+      "Package.swift": '// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(name: "Shop")\n',
+      "Sources/ShopCore/Order.swift": "import Foundation\n\npublic struct Order { public let lines: [Line] }\n",
+      "Sources/ShopCore/Line.swift": "public struct Line {}\n",
+      "Sources/ShopCore/Order+Totals.swift": "extension Order {\n    var total: Decimal { 0 }\n}\n",
+      "Sources/ShopUI/OrderView.swift": "import SwiftUI\nimport ShopCore\nimport Kingfisher\n\n/// Shows a Refund too, one day.\nstruct OrderView: View {\n    let order: Order\n    var body: some View { OrderView.preview }\n}\n",
+      "Tests/ShopCoreTests/OrderTests.swift": "import XCTest\n@testable import ShopCore\n\nfinal class OrderTests: XCTestCase {\n    func testTotal() { XCTAssertEqual(Order(lines: []).total, 0) }\n}\n",
+      "Sources/ShopCore/Refund.swift": "struct Refund {}\n",
+    };
+    const files = Object.entries(sources).map(([path, text]) => ({ path, repo: "", ...extract(path, text) }));
+    const project = connect(files, resolverFor(files));
+    expect(project.links.map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`.trim())).toEqual([
+      "Sources/ShopCore/Order.swift > Sources/ShopCore/Line.swift Line",
+      "Sources/ShopCore/Order+Totals.swift > Sources/ShopCore/Order.swift Order",
+      "Sources/ShopUI/OrderView.swift > Sources/ShopCore/Order.swift Order",
+      "Tests/ShopCoreTests/OrderTests.swift > Sources/ShopCore/Order.swift Order",
+    ]);
+    const byPath = Object.fromEntries(project.files.map((file) => [file.path, file]));
+    expect(byPath["Sources/ShopUI/OrderView.swift"].packages).toEqual(["Kingfisher"]);
+    expect(byPath["Package.swift"].packages).toEqual([]);
+    expect(byPath["Tests/ShopCoreTests/OrderTests.swift"].packages).toEqual([]);
+    expect(byPath["Tests/ShopCoreTests/OrderTests.swift"].tests).toEqual(["testTotal"]);
+    expect(byPath["Sources/ShopCore/Order+Totals.swift"].defs).toEqual([]);
   });
 });
 
