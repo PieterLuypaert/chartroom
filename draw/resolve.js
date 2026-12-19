@@ -17,6 +17,9 @@ const JVM_PLATFORM = new Set(["java", "javax", "kotlin", "jdk", "android"]);
 const RUST_OWN = new Set(["std", "core", "alloc", "proc_macro", "test", "crate", "self", "super"]);
 const PYTHON_STDLIB = new Set(["abc", "argparse", "asyncio", "base64", "collections", "contextlib", "copy", "csv", "dataclasses", "datetime", "decimal", "email", "enum", "functools", "glob", "hashlib", "hmac", "http", "importlib", "inspect", "io", "itertools", "json", "logging", "math", "operator", "os", "pathlib", "pickle", "random", "re", "secrets", "shutil", "signal", "socket", "sqlite3", "string", "subprocess", "sys", "tempfile", "textwrap", "threading", "time", "traceback", "typing", "unittest", "urllib", "uuid", "warnings", "zoneinfo", "__future__"]);
 
+// The libraries Ruby comes with, by the first part of what is required (net/http is net).
+const RUBY_STDLIB = new Set(["json", "set", "net", "uri", "yaml", "psych", "csv", "time", "date", "fileutils", "securerandom", "digest", "logger", "open3", "optparse", "pathname", "tempfile", "tmpdir", "erb", "bigdecimal", "benchmark", "English", "socket", "stringio", "timeout", "openssl", "base64", "pp", "forwardable", "singleton", "ostruct", "shellwords", "monitor", "observer", "zlib", "open-uri", "etc", "io", "ripper", "coverage", "objspace", "weakref", "delegate", "abbrev", "find", "prettyprint", "rbconfig", "resolv", "strscan", "syslog", "thread", "matrix", "prime", "rubygems", "bundler"]);
+
 export const dirOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 export const joinPath = (...parts) => normalize(parts.filter(Boolean).join("/"));
 
@@ -55,6 +58,10 @@ export function packageOf(spec, lang) {
     return RUST_OWN.has(name) ? null : name;
   }
   if (lang === "dart") return /^package:(\w+)/.exec(spec)?.[1] ?? null;
+  if (lang === "ruby") {
+    const name = spec.split("/")[0];
+    return RUBY_STDLIB.has(name) ? null : name;
+  }
   if (lang === "csharp") return spec === "System" || spec.startsWith("System.") ? null : spec.split(".").slice(0, 2).join(".");
   return null;
 }
@@ -88,7 +95,8 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
     const stripped = base.replace(/\.(js|jsx|mjs|cjs)$/, "");
     return stripped !== base ? jsFile(stripped) : null;
   };
-  const index = namesIndex(files);
+  const ruby = rubyIndex(files);
+  const index = namesIndex(files, (file) => ruby.loadedAs(file));
   const csharp = csharpScopes(files, csprojs);
   const resolve = (file, spec, names = []) => {
     if (file.lang === "js") return resolveJs(file, spec, jsFile, around(aliases, file.path));
@@ -99,10 +107,12 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
     if (file.lang === "rust") return resolveRust(file, spec, rust);
     if (file.lang === "dart") return resolveDart(file, spec, paths, dartPackages);
     if (file.lang === "csharp") return resolveCsharp(file, spec, index, csharp);
+    if (file.lang === "ruby") return resolveRuby(file, spec, paths, ruby);
     return { files: [], pkg: null };
   };
   resolve.inScope = (file, name) => {
     if (file.lang === "csharp") return csharpName(file, name, index, csharp);
+    if (file.lang === "ruby") return ruby.appOf(file) === null ? [] : lookUp(index, file, name, [...(file.opens ?? []), ""], "::");
     return [];
   };
   return resolve;
@@ -110,13 +120,14 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
 
 // Names in scope. Every type or module the project defines, by its full name (`declares`, with
 // the language's own separator), with the files that define it: a C# partial class or a Swift
-// type spread over extensions has several. `words` holds every part of those names, so a name
-// whose first part is none of them (most names a file writes) is passed over at once.
-function namesIndex(files) {
+// type spread over extensions has several. `moreOf` gives the names a file defines beyond those it
+// declares, as Rails gives a file the name of its path. `words` holds every part of those names, so
+// a name whose first part is none of them (most names a file writes) is passed over at once.
+function namesIndex(files, moreOf = () => []) {
   const index = new Map();
   const words = new Set();
   for (const file of files) {
-    for (const name of file.declares ?? []) {
+    for (const name of new Set([...(file.declares ?? []), ...moreOf(file)])) {
       push(index, `${file.lang}|${name}`, file.path);
       for (const word of name.split(/\.|::/)) words.add(word);
     }
@@ -185,6 +196,47 @@ function resolveCsharp(file, spec, index, { own }) {
   const files = using?.isStatic ? lookUp(index, file, spec, [""], ".") : [];
   const isOwn = own.some((name) => name === spec || name.startsWith(`${spec}.`) || spec.startsWith(`${name}.`));
   return { files, pkg: isOwn ? null : packageOf(spec, "csharp") };
+}
+
+// Ruby: the files a require can reach, by their path below a lib/ (or, as RSpec and Minitest load
+// them, a spec/ or test/) of their repo; and the Rails apps, each the folder that holds a
+// config/application.rb. In a Rails app classes are loaded by name with no require: each folder right
+// under app/ is a root (and its concerns/), as is lib/, and a file defines the name of its path below
+// its root, camelized (app/services/orders/checkout_service.rb is Orders::CheckoutService).
+function rubyIndex(files) {
+  const required = new Map();
+  const apps = [];
+  for (const file of files) {
+    if (file.lang !== "ruby") continue;
+    if (/(^|\/)config\/application\.rb$/.test(file.path)) apps.push(dirOf(dirOf(file.path)));
+    const parts = (file.repo ? file.path.slice(file.repo.length + 1) : file.path).replace(/\.rb$/, "").split("/");
+    parts.forEach((part, at) => {
+      const key = `${file.repo}|${parts.slice(at + 1).join("/")}`;
+      if (["lib", "spec", "test"].includes(part) && at < parts.length - 1 && !required.has(key)) required.set(key, file.path);
+    });
+  }
+  apps.sort((a, b) => b.length - a.length);
+  const appOf = (file) => apps.find((dir) => !dir || file.path.startsWith(`${dir}/`)) ?? null;
+  const loadedAs = (file) => {
+    if (file.lang !== "ruby") return [];
+    const app = appOf(file);
+    if (app === null) return [];
+    const below = /^(?:app\/[^/]+\/(?:concerns\/)?|lib\/)(.+)\.rb$/.exec(app ? file.path.slice(app.length + 1) : file.path)?.[1];
+    return below ? [below.split("/").map((part) => part.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join("")).join("::")] : [];
+  };
+  return { required, appOf, loadedAs };
+}
+
+// A require_relative ("./x") leads from the file's folder, .rb added; a require to the file below a
+// lib/ of the repo, else it names a package by its first part (stripe, aws-sdk-s3), or none for
+// Ruby's own.
+function resolveRuby(file, spec, paths, { required }) {
+  if (spec.startsWith(".")) {
+    const path = joinPath(dirOf(file.path), spec.endsWith(".rb") ? spec : `${spec}.rb`);
+    return { files: paths.has(path) ? [path] : [], pkg: null };
+  }
+  const found = required.get(`${file.repo}|${spec.replace(/\.rb$/, "")}`);
+  return found ? { files: [found], pkg: null } : { files: [], pkg: packageOf(spec, "ruby") };
 }
 
 // A .csproj's folder, and the usings it adds to every file under it (<Using Include="A.B" />).
