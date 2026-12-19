@@ -1,6 +1,6 @@
 # Chartroom
 
-[![Tests](https://github.com/PieterLuypaert/chartroom/actions/workflows/test.yml/badge.svg)](https://github.com/PieterLuypaert/chartroom/actions/workflows/test.yml)
+[![Tests](https://github.com/PieterLuypaert/chartroom/actions/workflows/test.yml/badge.svg)](https://github.com/PieterLuypaert/chartroom/actions/workflows/test.yml) [![Release](https://img.shields.io/github/v/release/PieterLuypaert/chartroom)](https://github.com/PieterLuypaert/chartroom/releases/latest)
 
 Chartroom is an add-on for the [Herdr app](https://herdr.dev) that draws an interactive map of a codebase. The app's parts show up as cards, with lines showing what uses what, and you can open each part to see what's inside. The developer's own Claude names the parts and describes every file, so people can find their way around a project, search it, see what a change would affect, and ask questions about any piece of it.
 
@@ -52,6 +52,16 @@ cd chartroom
 Run it with the Herdr app open. It links the mod, binds its keys and adds a **Chartroom** button to your layout's tab bar. Herdr replaces its own layouts on every start, so when one of those is shown, `install.sh` puts the Chartroom into a copy of it, such as `main-chart`, and shows that. After pulling, run `./install.sh` again and restart Herdr.
 
 Then click **Chartroom** or press `⌥⌘F`; `⌥⇧⌘F` opens it as a side panel. In a project without a chart, click **Draw the chart**.
+
+## Releases
+
+What changed in each release is in [CHANGELOG.md](CHANGELOG.md) and on the [releases page](https://github.com/PieterLuypaert/chartroom/releases). `main` is always the newest; to stay on a release instead, check out its tag in your clone, then run `./install.sh` again and restart Herdr:
+
+```sh
+git fetch --tags
+git checkout v1.0.0
+./install.sh
+```
 
 ## How it works
 
