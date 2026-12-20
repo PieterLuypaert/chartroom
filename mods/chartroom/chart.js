@@ -1,12 +1,9 @@
-// The Chartroom's drawing, in the look of the Herdr app's own panels: a level as cards with the lines
-// between them, and beside or under it the card picked, with what it uses and what uses it.
 import { div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, Input, Popup, Scrollbar, TextView, v_flex, v_virtual_list } from "gpui-base";
 import { MODELS, modelLabel } from "./models.js";
 
-// Herdr's own icons: the app draws no asset reached through the link install.sh makes.
+// Herdr draws no asset reached through the link install.sh makes.
 const ICONS = "mods/workspace-chrome";
-// Each kind of card: the word under its name and Herdr's icon for it.
 const KINDS = {
   ui: { word: "app", icon: "monitor" },
   service: { word: "server", icon: "terminal" },
@@ -21,8 +18,6 @@ const KINDS = {
   misc: { word: "other", icon: "folder" },
 };
 const LINE_WIDTH = 1.2;
-// A level with more lines than this draws them faintly until a card is picked or pointed at, so
-// its shape reads before its every link does.
 const BUSY_LINES = 18;
 const LIT_LINE_WIDTH = 1.8;
 const ROW_HEIGHT = 28;
@@ -32,10 +27,8 @@ const FOUND_SHOWN = 10;
 const kindOf = (card) => KINDS[card.kind] ?? KINDS.misc;
 const iconOf = (card) => `${ICONS}/${kindOf(card).icon}.svg`;
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
-// A colour, thinly: hex with an alpha, as the agents list draws a label's ground.
 const thin = (color, alpha) => (/^#[0-9a-f]{6}$/i.test(color) ? `${color}${alpha}` : color);
 
-// The line under a card's name: what it is and how big, or for a file its folder and endpoints.
 function subline(card) {
   if (card.kind === "file") {
     const folder = card.path.split("/").slice(-3, -1).join("/");
@@ -45,21 +38,6 @@ function subline(card) {
   return files ? `${kindOf(card).word} · ${plural(files, "file")}` : kindOf(card).word;
 }
 
-// The level's cards and lines. With ELK's layout (laid.lines): three bands with their words over
-// them, lines at right angles with rounded corners meeting each card at a port dot of their own,
-// cards inside the part with what they do, and slim pills for the cards outside it. With the plain
-// layout (laid.curves) when ELK could not lay the level out: curves with arrows and small cards.
-// The picked card's lines are lit and the others step back; a card under the pointer lights its
-// own lines too.
-//
-// Moving runs natively: a level fades in when it is new (`levelKey` changed and `isEntering`), the
-// picked card's lines fade in, and cards glide to new places while the view is resized or zoomed,
-// the other lines stepping aside meanwhile (`isMoving`) as they are drawn at the new places at once.
-//
-// An answer shown lights the cards it is about (`lighted`) and the lines between them.
-// `impact`, when on, is the impact placed on this level (model.js's impactOn): it lights the lines
-// along the way to its source in place of the card picked's, steps each affected card's tint by how
-// far away it is, marks the source's cards, and dims the rest.
 export function chartView({ t, laid, selected, hovered, lighted = new Set(), impact = null, isInstant = false, onPick, onHover, levelKey, isEntering, isLitEntering, isMoving }) {
   const lines = laid.lines ?? laid.curves;
   const touches = (line, id) => Boolean(id) && (line.from === id || line.to === id);
@@ -92,33 +70,25 @@ export function chartView({ t, laid, selected, hovered, lighted = new Set(), imp
     ]);
 }
 
-// How strongly the lines not lit are drawn: fainter on a busy level, and fainter still while a
-// card's own lines are lit.
 const quietAlpha = (isBusy, isFocused) => (isBusy ? (isFocused ? "26" : "4a") : isFocused ? "60" : "b0");
 
 const FADE = { duration: 180, easing: "ease-out" };
 const GLIDE = { duration: 220, easing: "ease-out" };
 const RADIUS = 9;
 
-// Every line of a layout and the ring at each of its ends, built once for that layout and kept:
-// building them is most of what a busy level takes to draw, and a hover or a pick only draws the
-// few lines it lights over them. A path is fixed geometry; its colour is given when it is painted.
 const built = new WeakMap();
 function geometryOf(laid, lines, zoom) {
   if (!built.has(laid)) built.set(laid, { strokes: strokePaths(lines, LINE_WIDTH), rings: laid.lines ? ringPaths(lines, zoom) : [] });
   return built.get(laid);
 }
 
-// A layout's lines built ahead of its first render, where the layout was worked out outside one.
 export const prebuildLines = (laid) => geometryOf(laid, laid.lines ?? laid.curves, laid.zoom ?? 1);
 
-// Paths as one layer over the chart, each in its colour (one for all, or one each).
 function painted(paths, colors, id, isHidden) {
   return paths.map((path, index) => window.paint_path(path, Array.isArray(colors) ? colors[index] : colors).id(`${id}-${index}`).absolute().top(0).left(0).size_full()
     .opacity(isHidden ? 0 : 1).transition("opacity", FADE));
 }
 
-// Lines as paths: right-angled routes with their corners rounded, or curves with arrowheads.
 function strokePaths(lines, width) {
   if (!lines.length) return [];
   let stroke = PathBuilder.stroke(width);
@@ -135,7 +105,6 @@ function strokePaths(lines, width) {
   return hasHeads ? [stroke.build(), heads.build()] : [stroke.build()];
 }
 
-// A route through its corners, each corner a short curve instead of a sharp turn.
 function rounded(builder, points) {
   let path = builder.move_to(points[0][0], points[0][1]);
   for (let i = 1; i < points.length - 1; i += 1) {
@@ -152,9 +121,6 @@ function rounded(builder, points) {
   return path.line_to(last[0], last[1]);
 }
 
-// A small ring where each line meets a card, as two paths: its ground, painted in the panel's
-// colour, and its edge. Each ring is a circle of two half arcs, which builds in a quarter of the
-// time a twelve-sided polygon took.
 function ringPaths(lines, zoom) {
   if (!lines.length) return [];
   const r = Math.max(2.4, 3.2 * zoom);
@@ -170,7 +136,6 @@ function ringPaths(lines, zoom) {
   return [ground.build(), edge.build()];
 }
 
-// What a card does, in two lines at most, broken between words to fit its width.
 function twoLines(words, width, size) {
   const max = Math.max(8, Math.floor(width / (size * 0.53)));
   const rest = (words || "").split(/\s+/).filter(Boolean);
@@ -179,8 +144,6 @@ function twoLines(words, width, size) {
   return [first || rest.shift() || "", rest.join(" ")].filter(Boolean);
 }
 
-// The parts every card shares: its place and size, gliding there, its frame, and picking it.
-// A card an answer is about wears the accent too, on a tint of it.
 function framed(el, t, box, isSelected, onPick, onHover, zoom = 1) {
   return el.id(`card-${box.id}`).absolute().left(box.x).top(box.y).w(box.w).h(box.h)
     .when(!box.isInstant, (card) => card.transition("left", GLIDE).transition("top", GLIDE).transition("width", GLIDE))
@@ -192,16 +155,10 @@ function framed(el, t, box, isSelected, onPick, onHover, zoom = 1) {
     .on_click((event, cx) => onPick(box, event.click_count >= 2, cx));
 }
 
-// How faint a card the impact does not reach is, and how strong an affected card's tint is by how
-// many steps it is from the source: the nearest strongest, so the steps read without the numbers.
 const DIMMED = 0.35;
 const STEP_TINTS = ["40", "26", "14"];
 const impactTint = (t, box) => (box.impact ? thin(t.accent, STEP_TINTS[Math.min(box.impact.steps, STEP_TINTS.length) - 1]) : null);
 
-// What the impact says on a card, in the card itself, not over its edge where the lines' rings sit:
-// in its icon's place a mark filled with the accent, the steps away on a card the impact reaches,
-// its icon on the source's; and in place of its second line, in the accent, how much of it is
-// affected, or that it is the source.
 function impactMark(t, box, size, zoom, isRound = false) {
   return div().size(size).flex_none().rounded(isRound ? size / 2 : 5 * zoom).bg(t.accent).flex().items_center().justify_center()
     .when(Boolean(box.isSource), (el) => el.child(svg(iconOf(box)).size(size * 0.6).text_color(t.background)))
@@ -216,11 +173,8 @@ function impactWords(box) {
   return total ? `${files} of ${plural(total, "file")} affected` : box.kind === "file" ? "affected" : `${plural(files, "file")} affected`;
 }
 
-
 const chevron = (t, size) => svg(`${ICONS}/chevron-right.svg`).size(size).flex_none().text_color(t.dim);
 
-// A card on ELK's layout. Inside the part: its icon on a tile, its name, and in a wide view two lines
-// of what it does, else what it is. Outside it: a slim pill with its icon and name.
 function elkCard(t, box, isSelected, onPick, onHover, zoom, direction) {
   const ground = isSelected ? t.selected : impactTint(t, box) ?? (box.isLighted ? thin(t.accent, "1c") : box.isInside && box.kind !== "external" ? t.background : t.chrome);
   const isMarked = Boolean(box.isSource || box.impact);
@@ -232,19 +186,14 @@ function elkCard(t, box, isSelected, onPick, onHover, zoom, direction) {
   }
   const isTall = direction === "RIGHT";
   const route = box.kind === "file" && isTall ? box.routes?.[0] : null;
-  // The icon (with the impact, its mark) has a column of its own beside the words.
   const width = box.w - 52 * zoom;
   const about = isTall ? twoLines(box.summary || subline(box), width, 11.8 * zoom).slice(0, route ? 1 : 2) : [subline(box)];
-  // With the impact, its words take the first line, so the card keeps its height.
   const lines = isMarked ? [impactWords(box), ...about].slice(0, about.length) : about;
   const name = h_flex().min_w(0).gap(8 * zoom).items_center()
     .child(div().flex_1().min_w(0).truncate().text_size(13 * zoom).font_semibold().text_color(t.foreground).child(box.label))
     .when(box.isOpenable, (el) => el.child(chevron(t, 12 * zoom)));
   const words = lines.map((line, index) => div().min_w(0).truncate().text_size((isTall ? 11.8 : 11) * zoom)
     .text_color(isMarked && index === 0 ? t.accent : isTall ? t.muted : t.dim).when(isMarked && index === 0, (el) => el.font_medium()).child(line));
-  // The icon's tile, or with the impact its mark, in a column of its own, centred down the card beside
-  // the words, so it keeps as much room above it as below; the same with the impact on or off, so
-  // nothing moves when it is turned on.
   const lead = isMarked ? impactMark(t, box, 20 * zoom, zoom)
     : div().size(20 * zoom).flex_none().rounded(5 * zoom).bg(t.raised).flex().items_center().justify_center().child(svg(iconOf(box)).size(12 * zoom).text_color(t.muted));
   return framed(h_flex(), t, box, isSelected, onPick, onHover, zoom).rounded(9 * zoom).bg(ground).pl(14 * zoom).pr(11 * zoom).gap(8 * zoom).items_center()
@@ -253,8 +202,6 @@ function elkCard(t, box, isSelected, onPick, onHover, zoom, direction) {
       .when(Boolean(route), (el) => el.child(routeChip(t, route, box.routes.length - 1, zoom))));
 }
 
-// A file's first endpoint as a chip: its method on a tint, its path in the terminals' font, and how
-// many more there are.
 function routeChip(t, route, more, zoom) {
   return h_flex().min_w(0).gap(6 * zoom).items_center()
     .child(div().flex_none().px(4 * zoom).rounded(3).bg(thin(t.accent, "26")).text_size(9.5 * zoom).font_semibold().text_color(t.accent).child(route.m))
@@ -262,9 +209,6 @@ function routeChip(t, route, more, zoom) {
     .when(more > 0, (el) => el.child(div().flex_none().text_size(10.5 * zoom).text_color(t.dim).child(`+${more}`)));
 }
 
-// A card on the plain layout, as the Changes panel draws a file: its icon and name, and under it
-// what it is. An outside card sits on the panel's ground. A double click opens a card that holds
-// more.
 function plainCard(t, box, isSelected, onPick, onHover) {
   const isInside = box.isInside;
   const isMarked = Boolean(box.isSource || box.impact);
@@ -272,7 +216,6 @@ function plainCard(t, box, isSelected, onPick, onHover) {
     .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_medium().text_color(isInside ? t.foreground : t.muted).child(box.label))
     .when(box.isOpenable, (el) => el.child(chevron(t, 12)));
   const second = div().min_w(0).truncate().text_size(11).text_color(isMarked ? t.accent : t.dim).child(isMarked ? impactWords(box) : subline(box));
-  // As on ELK's cards: the icon, or the mark, in a column of its own, centred down the card.
   const lead = isMarked ? impactMark(t, box, 16, 1)
     : div().size(16).flex_none().flex().items_center().justify_center().child(svg(iconOf(box)).size(13).text_color(isInside ? t.muted : t.dim));
   return framed(h_flex(), t, box, isSelected, onPick, onHover).pl(13).pr(10).gap(6).items_center().rounded(8)
@@ -281,12 +224,7 @@ function plainCard(t, box, isSelected, onPick, onHover) {
     .child(v_flex().flex_1().min_w(0).gap(2).justify_center().child(name).child(second));
 }
 
-// Beside or under the chart: the card picked, or the level itself while none is, the answers to
-// what was asked about that card (or level), and at the foot a field to ask the person's own Claude
-// about it.
-// The details' type: text to read at Herdr's own 13px with room between its lines, labels a step
-// under it, and nothing under 11px. Herdr scales a mod's sizes with its zoom, the person's one
-// setting for larger panels.
+// Herdr scales a mod's sizes with its zoom.
 const TYPE = { read: 13, readLine: "20px", strong: 13, label: 12, labelLine: "16px", small: 11 };
 
 export function detailsView({ t, details, level, chart, onPick, onOpen, ask, explain, impact = null }) {
@@ -299,7 +237,6 @@ export function detailsView({ t, details, level, chart, onPick, onOpen, ask, exp
 
 const stopPress = (_e, cx) => cx.stop_propagation();
 
-// A heading over a list in the panel: what it is and how many.
 const heading = (t, words) => div().px(8).pt(8).pb(2).text_size(TYPE.small).font_medium().text_color(t.muted).child(words);
 
 function answers(t, ask) {
@@ -310,8 +247,6 @@ function answers(t, ask) {
   ];
 }
 
-// A question and its answer: Claude's words, still coming, or why there are none. A click lights
-// the cards it is about on the chart, and again puts them out.
 function answerCard(t, one, ask) {
   const isShown = ask.shownId === one.id;
   const body = one.status === "done" ? div().text_size(TYPE.read).line_height(TYPE.readLine).text_color(t.muted).child(TextView.markdown(`answer-text-${one.id}`, one.answer || ""))
@@ -329,7 +264,6 @@ function answerCard(t, one, ask) {
       .child(isShown ? `Lit on the chart: ${one.cards.length}` : `${one.cards.length} on the chart: click to light them`)));
 }
 
-// The field at the foot: what it asks about, and Enter or the button to ask.
 function askBar(t, ask) {
   if (!ask.canAsk) return div().flex_none().px(14).py(8).border_t(1).border_color(t.border).text_size(TYPE.label).text_color(t.dim).child(ask.reason);
   return v_flex().flex_none().px(10).pt(6).pb(10).gap(5).border_t(1).border_color(t.border)
@@ -342,11 +276,6 @@ function askBar(t, ask) {
         .on_mouse_down("left", stopPress).on_click((_e, cx) => ask.onAsk(cx)).child("Ask")));
 }
 
-// The model the question is asked on: a button in the ask bar's look, showing the choice, that
-// opens the list over it, each model a row as the project picker draws them, the chosen one checked.
-// The open state is the panel's own: a click on the button opens the list, Up, Down, Enter and
-// Escape are the list's, and a press anywhere outside it closes it (and goes no further, so a press
-// on the button closes it rather than opening it again).
 function modelPicker(t, ask) {
   const chosen = MODELS.find((one) => one.id === ask.model) ?? MODELS[0];
   const trigger = h_flex().id("ask-model").flex_none().h(30).px(10).gap(5).items_center().rounded(8).border_1()
@@ -385,8 +314,6 @@ function levelDetails(t, level, chart) {
   ];
 }
 
-// A card's details. While the impact is the card's, its Impact section stands in for "Uses" and
-// "Used by"; on a card the impact reaches, how it depends on the source.
 function cardDetails(t, { card, uses, usedBy }, onPick, onOpen, explain, impact) {
   const isSource = Boolean(impact?.section);
   return [
@@ -400,10 +327,6 @@ function cardDetails(t, { card, uses, usedBy }, onPick, onOpen, explain, impact)
   ];
 }
 
-// The Impact section of the source's details: its title, the way it walks (Used by | Uses) and how
-// far (All | Direct), ✕; the counts and what they come from; then the cards it reaches by their
-// steps, what has no card on this level, and the tests apart. A row picks its card and keeps the
-// source; pointed at, it shows its chain back to the source.
 function impactSection(t, impact) {
   const { section } = impact;
   const isUsedBy = section.direction !== "uses";
@@ -446,15 +369,12 @@ function impactSection(t, impact) {
   ];
 }
 
-// A chain from something affected to the source, by name; a long one keeps its two ends and says how
-// many it leaves out between them.
 const LONGEST_CHAIN = 6;
 function chainWords(chain) {
   if (chain.length <= LONGEST_CHAIN) return chain.join(" → ");
   return [...chain.slice(0, 2), `… ${chain.length - 4} more …`, ...chain.slice(-2)].join(" → ");
 }
 
-// A choice of two or more, side by side: the one chosen on `t.selected`.
 function segment(t, id, options, value, onPick) {
   return h_flex().id(id).flex_none().h(24).p(2).gap(2).rounded(6).border_1().border_color(t.border)
     .children(options.map(([key, label]) => div().id(`${id}-${key}`).h_full().px(7).flex().items_center().rounded(4).text_size(TYPE.small).cursor_pointer()
@@ -464,8 +384,6 @@ function segment(t, id, options, value, onPick) {
       .child(label)));
 }
 
-// On a card the impact reaches: how it depends on the source (or, turned round, that the source
-// relies on it), how many steps away, the chain between them, and a way back to the source.
 function affectedBy(t, affected) {
   if (!affected) return [];
   const steps = plural(affected.steps, "step");
@@ -480,8 +398,6 @@ function affectedBy(t, affected) {
       .child(`Back to ${affected.source}`).child(svg(`${ICONS}/chevron-right.svg`).size(12)))];
 }
 
-// The picked card explained by the person's own Claude: a button to ask for it, on its way, its
-// words (Markdown), or why there are none, with a button to try again.
 function explained(t, explain) {
   const one = explain?.record;
   if (!one) return [];
@@ -502,8 +418,6 @@ function explained(t, explain) {
     : one.status === "asking" ? h_flex().gap(6).items_center().text_size(TYPE.label).text_color(t.dim).child(svg(`${ICONS}/spinner.svg`).size(11).spin(900)).child("Your Claude is reading it…")
       : div().text_size(TYPE.label).text_color(t.dim).child(`Not explained: ${one.error ?? "it stopped"}`);
   return [v_flex().mx(4).mt(6).mb(4).px(11).py(9).gap(6).rounded(8).border_1().border_color(thin(t.accent, "55")).bg(thin(t.accent, "12"))
-    // Who explained it, and on the right how many cards it lit; on details too narrow for both on one
-    // line, the count goes under it rather than out of the box.
     .child(h_flex().flex_wrap().gap(6).items_center()
       .child(div().size(6).flex_none().rounded_full().bg(t.accent))
       .child(div().flex_shrink_1().min_w(0).truncate().text_size(TYPE.small).font_medium().text_color(t.accent).child(one.model ? `Explained by your Claude · ${modelLabel(one.model)}` : "Explained by your Claude"))
@@ -512,7 +426,6 @@ function explained(t, explain) {
     .child(body)];
 }
 
-// A name and a pill, as the Changes panel heads its list.
 function head(t, title, pill, action = null) {
   return h_flex().min_h(ROW_HEIGHT).flex_none().px(8).gap(8).items_center()
     .child(div().min_w(0).truncate().font_semibold().child(title))
@@ -525,8 +438,6 @@ function text(t, words) {
   return div().px(8).pb(4).text_size(TYPE.read).line_height(TYPE.readLine).text_color(t.muted).child(words || "No description yet.");
 }
 
-// What depends on the card: a button that lights it on the chart, any number of steps away (i);
-// and while it is lit for this card, how much depends on it, from what the chart knows.
 function impactLine(t, impact) {
   if (!impact) return [];
   const button = h_flex().id("details-impact").flex_none().h(24).px(8).items_center().rounded(6).border_1()
@@ -563,7 +474,6 @@ function fileFacts(t, card) {
   ];
 }
 
-// What a card uses or what uses it: each other card on a row, with what the links carry.
 function section(t, title, ends, side, onPick) {
   if (!ends.length) return [];
   return [
@@ -576,10 +486,7 @@ function section(t, title, ends, side, onPick) {
   ];
 }
 
-// The search field's own keys. A text field binds Up and Down to moving its cursor, and its binding
-// takes the key before the panel's on_key_down hears it, so the search binds them, and Escape, to
-// actions of its own for a text field inside its context: at the same depth the binding added last
-// wins. main.js installs them with cx.bind_keys.
+// A text field's Up/Down binding takes the key before on_key_down; at the same depth the binding added last wins.
 const SEARCH_CONTEXT = "ChartroomSearch";
 export const SEARCH_KEYS = [
   { keystroke: "up", action: "chartroom_found_up", context: `${SEARCH_CONTEXT} > Input` },
@@ -587,10 +494,6 @@ export const SEARCH_KEYS = [
   { keystroke: "escape", action: "chartroom_search_close", context: `${SEARCH_CONTEXT} > Input` },
 ];
 
-// The search in the header, beside the project button: closed, a field-like button that opens it
-// (as `/` does), with a `/` keycap to teach the key; open, the same box holding the field, its keys
-// those of SEARCH_KEYS, and under it a dropdown over the chart of what it finds. The box wants 220px
-// (320px open) and is the first to give way when the header is short, down to its icon.
 export function searchBox({ t, field, isOpen, query, found, cursor, width, scroll, onOpen, onPick, onMove, onClose }) {
   const box = h_flex().id("search-box").key_context(SEARCH_CONTEXT).size_full().px(7).gap(6).items_center()
     .rounded(6).border_1().overflow_hidden().text_size(11.5)
@@ -612,11 +515,6 @@ export function searchBox({ t, field, isOpen, query, found, cursor, width, scrol
   return popup(withField).anchor("top_left").content(foundList({ t, query, found, cursor, width, scroll, onPick }));
 }
 
-// What the search finds, in the dropdown under its box: each card a row of two lines, its kind's
-// icon, its name, an endpoint's route and what it is, then where it sits. The row under the cursor
-// is lit; at most ten show, and past that the list scrolls, by the wheel or to keep the cursor's
-// row in view (`scroll`, a VirtualListScrollHandle main.js moves). A row picks on its click, which
-// a virtual list reports for the list by the row's key.
 function foundList({ t, query, found, cursor, width, scroll, onPick }) {
   const frame = dropdownFrame(t, "found", width);
   if (found.length === 0) {
@@ -633,7 +531,7 @@ function foundList({ t, query, found, cursor, width, scroll, onPick }) {
         .child(div().flex_1())
         .child(div().flex_none().text_size(TYPE.small).text_color(t.dim).child(one.kind === "endpoint" ? "endpoint" : kindOf(one).word)))
       .child(div().min_w(0).truncate().text_size(TYPE.small).text_color(t.dim).child(one.where)));
-  // A row's key leads with its place, as an endpoint shares its file's ref.
+  // A virtual list reports a row's click for the list, by the row's key.
   const rows = v_virtual_list("found-rows", found.length, FOUND_ROW, (index) => `${index} ${found[index].ref}`,
     (range) => found.slice(range.start, range.end).map((one, offset) => row(one, range.start + offset)))
     .size_full().track_scroll(scroll)
@@ -643,8 +541,6 @@ function foundList({ t, query, found, cursor, width, scroll, onPick }) {
     .child(Scrollbar.vertical("found-rows").absolute().inset_0()));
 }
 
-// The frame of a dropdown over the chart, the search's and the project picker's: 4px under what
-// opens it, `width` wide, its lists scrolling inside it. A press inside goes no further.
 export function dropdownFrame(t, id, width) {
   return v_flex().id(id).role("list_box").w(width).mt(4).p(4).rounded(8).border_1().border_color(t.border)
     .bg(t.background).shadow_lg()
