@@ -4,7 +4,7 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 import { extract, langOf } from "./extract.js";
-import { aliasesOf, cargoCrateOf, csprojOf, dartPackageOf, endpointFor, goModuleOf, psr4Of, resolverFor } from "./resolve.js";
+import { aliasesOf, cargoCrateOf, csprojOf, dartPackageOf, dirOf, endpointFor, goModuleOf, joinPath, psr4Of, resolverFor } from "./resolve.js";
 
 // Folders whose files are installed, built or charted, never written: left out even where git
 // keeps them. In a folder git does not know, the usual build and cache folders are left out too.
@@ -157,6 +157,24 @@ function prefixesOf(files, resolve) {
   return prefixOf;
 }
 
+// Where a file's own routes are answered: in the file itself, except in a Rails app's
+// config/routes.rb (beside a config/application.rb), whose routes each go to the controller that
+// answers them, at its action's `def` (its first line when it has none, as for an action a parent
+// or concern defines), or stay in config/routes.rb when the controller has no file. Elsewhere a
+// config/routes.rb has no routes. Each route a controller answers carries the class it names.
+function routesAnswered(file, byPath) {
+  if (file.lang !== "ruby" || !/(^|\/)config\/routes\.rb$/.test(file.path)) return file.routes.map((route) => ({ ...route, file: file.path }));
+  const app = dirOf(dirOf(file.path));
+  if (!byPath.has(joinPath(app, "config/application.rb"))) return [];
+  return file.routes.map(({ controller, action, ...route }) => {
+    const answerer = byPath.get(joinPath(app, `app/controllers/${controller}_controller.rb`));
+    if (!answerer) return { ...route, file: file.path };
+    const line = answerer.actions?.find((one) => one.name === action)?.line ?? 1;
+    const className = `${controller.split("/").map((part) => part.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join("")).join("::")}Controller`;
+    return { ...route, line, file: answerer.path, className };
+  });
+}
+
 // The files with their imports resolved, the endpoints, and the links: one per pair of files and
 // kind, with how many imports or requests it stands for.
 export function connect(files, resolve) {
@@ -170,7 +188,16 @@ export function connect(files, resolve) {
     links.set(key, one);
   };
   const prefixOf = prefixesOf(files, resolve);
-  const routes = files.flatMap((file) => file.routes.map((route) => ({ ...route, p: joinUrl(prefixOf.get(file.path) ?? "", file.prefix ?? "", route.p), file: file.path })));
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const routes = [];
+  for (const file of files) {
+    const linked = new Set();
+    for (const { className, ...route } of routesAnswered(file, byPath)) {
+      routes.push({ ...route, p: joinUrl(prefixOf.get(file.path) ?? "", file.prefix ?? "", route.p) });
+      if (className && !linked.has(route.file)) link(file.path, route.file, "import", className);
+      if (className) linked.add(route.file);
+    }
+  }
   const out = files.map((file) => {
     const packages = new Set();
     for (const { spec, names } of file.imports) {
@@ -186,7 +213,7 @@ export function connect(files, resolve) {
       const route = request.host && !/^(localhost|127\.0\.0\.1)$/.test(request.host) ? null : endpointFor({ ...request, file: file.path }, routes);
       if (route) link(file.path, route.file, "http", `${route.m === "ANY" ? request.m : route.m} ${route.p}`);
     }
-    const { imports, requests, mounts, prefix, refs, usings, declares, opens, aliases, prefixes, types, ...kept } = file;
+    const { imports, requests, mounts, prefix, refs, actions, usings, declares, opens, aliases, prefixes, types, ...kept } = file;
     return { ...kept, packages: [...packages], hosts: [...hosts], requestCount: requests.length };
   });
   return { files: out, routes, links: [...links.values()] };
