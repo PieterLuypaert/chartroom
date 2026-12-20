@@ -325,7 +325,13 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   (`com.shop.billing.Invoice`), is looked up as Java does: a name one of its imports names is left to
   that import, then its own package, the packages of its wildcard imports, then in full; a wildcard
   import links only to the files whose types the file writes, or to every file of its package when it
-  writes none of them (a Kotlin file may import a package only for its functions); web requests matched to the endpoints that answer them; left out: `node_modules`,
+  writes none of them (a Kotlin file may import a package only for its functions); web requests matched to the endpoints that answer them,
+  a Rails app's (a folder with `config/application.rb`) read from its `config/routes.rb`: verbs and `match ... via:` with
+  `to:` or `=>`, `root`, `resources` (`index` to `destroy`, `update` as `PATCH` and `PUT`) and `resource` (no `index`,
+  no `:id`) with `only:`, `except:`, `controller:`, `path:` and `param:`, nested under `/orders/:order_id`, with
+  `member` and `collection`, inside `namespace` and `scope` (a path, a `module:`); each is an endpoint of its controller
+  under `app/controllers/` at its action's `def` (the file's first line without one), or of `config/routes.rb` when the
+  controller has no file, and `config/routes.rb` links to each controller by its class name; `mount` is not read; left out: `node_modules`,
   `vendor`, `dist` and the like, `build`, `out` and the like where git does not know the folder,
   `.min.js`, `.map` and lockfiles, and what is not text. A project's own `.d.ts` files are read: an
   import leads to one only where no code file answers it, so `../types` reaches `types/index.d.ts`, while
