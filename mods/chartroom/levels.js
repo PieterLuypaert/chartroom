@@ -1,5 +1,5 @@
 import { exec } from "herdr";
-import { isLevelReady, levelInSlices, levelOf } from "./model.js";
+import { isLevelReady, levelInSlices, levelOf } from "./level-model.js";
 import { elkLevel, fromElk, layOut } from "./layout.js";
 import { prebuildLines } from "./lines.js";
 import { FOLDED_SETTING, pauseOn, store } from "./shared.js";

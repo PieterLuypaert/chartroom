@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { CARD_SIZES, columnsFor, DETAILS, detailsSize, elkLevel, fromElk, headingType, layOut, SIZES } from "../mods/chartroom/layout.js";
-import { levelOf, readChart } from "../mods/chartroom/model.js";
+import { levelOf } from "../mods/chartroom/level-model.js";
+import { readChart } from "../mods/chartroom/model.js";
 
 const chart = readChart(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
 const boxOf = (laid, id) => laid.cards.find((card) => card.id === id);

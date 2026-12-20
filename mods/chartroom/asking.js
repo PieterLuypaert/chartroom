@@ -1,5 +1,5 @@
 import { exec } from "herdr";
-import { cardIdOn, isExplanationCurrent } from "./model.js";
+import { cardIdOn, isExplanationCurrent } from "./level-model.js";
 import { MODELS } from "./models.js";
 import { asksFor, asksFrom, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK } from "./find.js";
 import { ASK_MODEL, store } from "./shared.js";

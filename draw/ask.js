@@ -1,7 +1,8 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { askClaude, stopAll } from "./claude.js";
-import { detailsOf, levelOf, readChart, revOf } from "../mods/chartroom/model.js";
+import { detailsOf, levelOf, revOf } from "../mods/chartroom/level-model.js";
+import { readChart } from "../mods/chartroom/model.js";
 import { explainKey } from "../mods/chartroom/find.js";
 import { isModelName } from "../mods/chartroom/models.js";
 

@@ -1,5 +1,6 @@
 import { appHome, exec, notify, watchFolder } from "herdr";
-import { levelInSlices, readChartInSlices } from "./model.js";
+import { levelInSlices } from "./level-model.js";
+import { readChartInSlices } from "./model.js";
 import { CHANGED, chartInParts, FIND_MAP, mapFrom, START_DRAW, STOP_DRAW } from "./find.js";
 import { DRAW_WAYS } from "./drawing.js";
 import { MOD, isOpen, pauseOn } from "./shared.js";
