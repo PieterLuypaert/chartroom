@@ -416,7 +416,9 @@ function extractCsharp(_path, text) {
 // Checkout` is Orders::Checkout), read from how far each line is indented. `opens` holds them
 // innermost first, the scopes its names are looked up in; `refs` the names its code writes, other
 // than those it opens, and the classes its Rails associations name (has_many :orders is Order).
-function extractRuby(_path, text) {
+// A config/routes.rb holds its routes, each with the controller and action that answer it, and a
+// controller its actions, each a `def` with its line.
+function extractRuby(path, text) {
   const imports = [];
   for (const m of all(/^[ \t]*require(_relative)?\s*(?:\(\s*)?['"]([^'"]+)['"]/gm, text)) imports.push({ spec: m[1] && !m[2].startsWith(".") ? `./${m[2]}` : m[2], names: [] });
   const open = [];
@@ -429,11 +431,13 @@ function extractRuby(_path, text) {
     opened.push(name);
   }
   const names = [...new Set(opened)];
+  const lineAt = lineFinder(text);
   return {
     imports,
     defs: names,
-    routes: [],
+    routes: /(^|\/)config\/routes\.rb$/.test(path) ? railsRoutesOf(text) : [],
     requests: [],
+    ...(/_controller\.rb$/.test(path) && { actions: all(/^[ \t]*def\s+(\w+[?!]?)/gm, text).map((m) => ({ name: m[1], line: lineAt(m.index) })) }),
     declares: names,
     opens: [...names].sort((a, b) => b.split("::").length - a.split("::").length),
     // Opening a class or module again is no use of it: a file under `module Admin` writes Admin
@@ -457,6 +461,111 @@ function associationsOf(text) {
   }
   return classes;
 }
+
+// Rails' routes, read line by line with the blocks around each line: `namespace` and `scope` put a
+// path before their routes and a folder before their controllers; `resources` and `resource` stand
+// for their actions' routes, and in their block routes go under the record (`/orders/:order_id`),
+// or under `member` or `collection`. Each route is { m, p, line, controller, action }, the controller
+// by its path under app/controllers (admin/reports). Mounted engines, `draw`, `concern` and
+// `constraints` options are not read; a block the reader does not know keeps the one around it.
+const RESOURCE_ROUTES = [["GET", false, "", "index"], ["GET", false, "/new", "new"], ["POST", false, "", "create"], ["GET", true, "", "show"], ["GET", true, "/edit", "edit"], ["PATCH", true, "", "update"], ["PUT", true, "", "update"], ["DELETE", true, "", "destroy"]];
+const ROUTE_VERBS = new Set(["get", "post", "put", "patch", "delete", "match"]);
+const urlOfParts = (...parts) => `/${parts.join("/").replace(/\([^)]*\)/g, "").split("/").filter(Boolean).join("/")}`;
+
+function railsRoutesOf(text) {
+  const routes = [];
+  const stack = [{ path: "", module: "", res: null }];
+  text.split("\n").forEach((raw, at) => {
+    const code = raw.replace(/(^|\s)#(?!\{).*$/, "");
+    const m = /^\s*(\w+)\s*\(?\s*(.*?)\)?\s*$/.exec(code);
+    if (!m) return;
+    const [, word, rest] = m;
+    const here = stack.at(-1);
+    if (word === "end") {
+      if (stack.length > 1) stack.pop();
+      return;
+    }
+    const isBlock = /\bdo(\s*\|[^|]*\|)?$/.test(rest) || /^(if|unless|case|while|until|begin|def)$/.test(word);
+    const found = routeLine(here, word, rest.replace(/\s*\bdo(\s*\|[^|]*\|)?$/, ""), at + 1);
+    routes.push(...found.routes);
+    if (isBlock) stack.push(found.inside ?? here);
+  });
+  return routes;
+}
+
+// The routes one line declares, and what a block it opens puts around the lines in it.
+function routeLine(here, word, rest, line) {
+  if (word === "namespace") {
+    const name = valueOf(rest.split(",")[0]);
+    return { routes: [], inside: { path: urlOfParts(here.path, optionOf(rest, "path") ?? name), module: joinFolders(here.module, name), res: null } };
+  }
+  if (word === "scope") {
+    const path = /^(['"])([^'"]*)\1/.exec(rest)?.[2] ?? optionOf(rest, "path") ?? "";
+    return { routes: [], inside: { path: urlOfParts(here.path, path), module: joinFolders(here.module, optionOf(rest, "module") ?? ""), res: null } };
+  }
+  if ((word === "member" || word === "collection") && here.res) return { routes: [], inside: { ...here, path: here.res[word] } };
+  if (word === "resources" || word === "resource") return resourceRoutes(here, word === "resource", rest, line);
+  if (word === "root") {
+    const target = /^(?:(?:\bto:|:to\s*=>)\s*)?["']([\w/]+)#(\w+)["']/.exec(rest);
+    return { routes: target ? [{ m: "GET", p: urlOfParts(here.path), line, controller: joinFolders(here.module, target[1]), action: target[2] }] : [] };
+  }
+  if (ROUTE_VERBS.has(word)) return { routes: verbRoutes(here, word, rest, line) };
+  return { routes: [] };
+}
+
+// `resources :orders` (and `:orders, :items`) as its seven actions, `resource :profile` as its six
+// (no index, no :id, ProfilesController), narrowed by only: and except:, renamed by controller:,
+// path: and param:. Its block goes under the first one named.
+function resourceRoutes(here, isSingular, rest, line) {
+  const names = all(/:(\w+)/g, rest.split(/(?:^|,)\s*(?:\w+:(?!:)|:\w+\s*=>)/)[0]).map((m) => m[1]);
+  const only = listOf(optionOf(rest, "only", true));
+  const except = listOf(optionOf(rest, "except", true)) ?? [];
+  const param = optionOf(rest, "param") ?? "id";
+  const routes = [];
+  let inside = null;
+  for (const name of names) {
+    const controller = joinFolders(here.module, optionOf(rest, "controller") ?? (isSingular ? pluralOf(name) : name));
+    const collection = urlOfParts(here.path, optionOf(rest, "path") ?? name);
+    const member = isSingular ? collection : `${collection}/:${param}`;
+    for (const [m, isMember, after, action] of RESOURCE_ROUTES) {
+      if ((isSingular && action === "index") || (only && !only.includes(action)) || except.includes(action)) continue;
+      routes.push({ m, p: `${isMember ? member : collection}${after}`, line, controller, action });
+    }
+    inside ??= { path: isSingular ? collection : `${collection}/:${singularOf(name)}_${param}`, module: here.module, res: { controller, member, collection } };
+  }
+  return { routes, inside };
+}
+
+// get, post, put, patch, delete and match (with via:): to a "controller#action" given by to: or =>,
+// or in a resource's block to an action of its controller by name (`post :refund`), on: putting it
+// under the record or its collection.
+function verbRoutes(here, word, rest, line) {
+  const target = /(?:\bto:\s*|:to\s*=>\s*|=>\s*)["']([\w/]+)#(\w+)["']/.exec(rest);
+  const first = /^(['"])([^'"]*)\1|^:(\w+)/.exec(rest);
+  if (!first || (!target && !here.res)) return [];
+  const segment = first[2] ?? first[3];
+  const on = optionOf(rest, "on");
+  const base = here.res && (on === "member" || on === "collection") ? here.res[on] : here.path;
+  const controller = target ? joinFolders(here.module, target[1]) : here.res.controller;
+  const action = target ? target[2] : segment.split("/").filter(Boolean).pop()?.replace(/\W/g, "");
+  if (!action) return [];
+  const via = word === "match" ? listOf(optionOf(rest, "via", true)) ?? [] : [word];
+  const methods = via.includes("all") ? ["ANY"] : via.map((one) => one.toUpperCase()).filter((one) => METHODS.includes(one));
+  return methods.map((m) => ({ m, p: urlOfParts(base, segment), line, controller, action }));
+}
+
+// An option's value as written after `key:` or `:key =>`: a symbol or string's text, or with
+// `isRaw` the text of a list as well.
+function optionOf(rest, key, isRaw = false) {
+  const raw = new RegExp(`(?:\\b${key}:\\s*|:${key}\\s*=>\\s*)(\\[[^\\]]*\\]|%[iw]\\[[^\\]]*\\]|:\\w+|"[^"]*"|'[^']*')`).exec(rest)?.[1];
+  if (raw === undefined) return null;
+  return isRaw ? raw : valueOf(raw);
+}
+
+const valueOf = (raw) => raw.trim().replace(/^:/, "").replace(/^(['"])(.*)\1$/, "$2");
+const listOf = (raw) => (raw === null ? null : raw.replace(/^%[iw]/, "").replace(/[[\]]/g, "").split(/[\s,]+/).filter(Boolean).map(valueOf));
+const joinFolders = (...parts) => parts.join("/").split("/").filter(Boolean).join("/");
+const pluralOf = (word) => (/[^aeiou]y$/.test(word) ? `${word.slice(0, -1)}ies` : /(s|x|z|ch|sh)$/.test(word) ? `${word}es` : `${word}s`);
 
 const camelize = (word) => word.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("");
 

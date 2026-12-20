@@ -1210,6 +1210,95 @@ describe("connect, a Rails app's associations", () => {
   });
 });
 
+describe("connect, a Rails app's routes", () => {
+  const app = {
+    "config/application.rb": "module Shop\n  class Application < Rails::Application\n  end\nend\n",
+    "app/controllers/application_controller.rb": "class ApplicationController < ActionController::Base\nend\n",
+  };
+  const controller = (name, actions) => `class ${name} < ApplicationController\n${actions.map((action) => `  def ${action}\n  end\n`).join("")}end\n`;
+  const project = (sources) => {
+    const files = Object.entries(sources).map(([path, text]) => ({ path, repo: "", ...extract(path, text) }));
+    return connect(files, resolverFor(files));
+  };
+  const endpoints = (sources) => project(sources).routes.map((route) => `${route.m} ${route.p} ${route.file}:${route.line}`);
+  const routing = (draw) => ({ ...app, "config/routes.rb": `Rails.application.routes.draw do\n${draw}end\n` });
+
+  test("makes each route an endpoint of the controller that answers it, at its action, and links the routes to them", () => {
+    const shop = project({
+      ...routing('  resources :orders, only: [:index, :show, :create]\n  namespace :admin do\n    resources :reports, only: :index\n  end\n  get "/health", to: "health#show"\n  post "orders/:id/refund", to: "refunds#create"\n  root "home#index"\n'),
+      "app/controllers/orders_controller.rb": controller("OrdersController", ["index", "show", "create"]),
+      "app/controllers/admin/reports_controller.rb": "module Admin\n  class ReportsController < ApplicationController\n    def index\n    end\n  end\nend\n",
+      "app/controllers/health_controller.rb": controller("HealthController", ["show"]),
+      "app/controllers/refunds_controller.rb": controller("RefundsController", ["create"]),
+      "app/controllers/home_controller.rb": controller("HomeController", ["index"]),
+      "app/javascript/orders.js": "export const load = (id) => fetch(`/orders/${id}`);\nexport const refund = (id) => fetch(`/orders/${id}/refund`, { method: \"POST\" });\n",
+    });
+    expect(shop.routes.map((route) => `${route.m} ${route.p} ${route.file}:${route.line}`)).toEqual([
+      "GET /orders app/controllers/orders_controller.rb:2",
+      "POST /orders app/controllers/orders_controller.rb:6",
+      "GET /orders/:id app/controllers/orders_controller.rb:4",
+      "GET /admin/reports app/controllers/admin/reports_controller.rb:3",
+      "GET /health app/controllers/health_controller.rb:2",
+      "POST /orders/:id/refund app/controllers/refunds_controller.rb:2",
+      "GET / app/controllers/home_controller.rb:2",
+    ]);
+    const links = shop.links.map((link) => `${link.k} ${link.a} > ${link.b} ${link.labels.join(", ")}`);
+    expect(links.filter((line) => line.startsWith("http"))).toEqual([
+      "http app/javascript/orders.js > app/controllers/orders_controller.rb GET /orders/:id",
+      "http app/javascript/orders.js > app/controllers/refunds_controller.rb POST /orders/:id/refund",
+    ]);
+    expect(links.filter((line) => line.includes("config/routes.rb >"))).toEqual([
+      "import config/routes.rb > app/controllers/orders_controller.rb OrdersController",
+      "import config/routes.rb > app/controllers/admin/reports_controller.rb Admin::ReportsController",
+      "import config/routes.rb > app/controllers/health_controller.rb HealthController",
+      "import config/routes.rb > app/controllers/refunds_controller.rb RefundsController",
+      "import config/routes.rb > app/controllers/home_controller.rb HomeController",
+    ]);
+    expect(shop.links.find((link) => link.b === "app/controllers/orders_controller.rb" && link.a === "config/routes.rb").w).toBe(1);
+  });
+
+  test("reads resources with except:, a singular resource, and resources nested with member and collection routes", () => {
+    expect(endpoints(routing('  resources :orders, except: [:new, :edit, :destroy] do\n    member do\n      post :cancel\n    end\n    collection do\n      get :search\n    end\n    resources :items, only: :index\n  end\n  resource :profile, except: :destroy\n'))).toEqual([
+      "GET /orders config/routes.rb:2",
+      "POST /orders config/routes.rb:2",
+      "GET /orders/:id config/routes.rb:2",
+      "PATCH /orders/:id config/routes.rb:2",
+      "PUT /orders/:id config/routes.rb:2",
+      "POST /orders/:id/cancel config/routes.rb:4",
+      "GET /orders/search config/routes.rb:7",
+      "GET /orders/:order_id/items config/routes.rb:9",
+      "GET /profile/new config/routes.rb:11",
+      "POST /profile config/routes.rb:11",
+      "GET /profile config/routes.rb:11",
+      "GET /profile/edit config/routes.rb:11",
+      "PATCH /profile config/routes.rb:11",
+      "PUT /profile config/routes.rb:11",
+    ]);
+  });
+
+  test("puts a scope's path before its routes and its module before their controllers", () => {
+    expect(endpoints({
+      ...routing('  scope "/api" do\n    get "status", to: "status#show"\n  end\n  scope module: :billing do\n    resources :invoices, only: :show\n  end\n'),
+      "app/controllers/status_controller.rb": controller("StatusController", ["show"]),
+      "app/controllers/billing/invoices_controller.rb": controller("Billing::InvoicesController", ["show"]),
+    })).toEqual([
+      "GET /api/status app/controllers/status_controller.rb:2",
+      "GET /invoices/:id app/controllers/billing/invoices_controller.rb:2",
+    ]);
+  });
+
+  test("keeps a route whose controller has no file on config/routes.rb, and one whose action has no def at the controller's first line", () => {
+    const shop = project({ ...routing('  get "/gone", to: "gone#show"\n  get "/inherited", to: "home#show"\n'), "app/controllers/home_controller.rb": controller("HomeController", ["index"]) });
+    expect(shop.routes.map((route) => `${route.m} ${route.p} ${route.file}:${route.line}`)).toEqual(["GET /gone config/routes.rb:2", "GET /inherited app/controllers/home_controller.rb:1"]);
+    expect(shop.links.map((link) => `${link.a} > ${link.b}`)).toEqual(["config/routes.rb > app/controllers/home_controller.rb", "app/controllers/home_controller.rb > app/controllers/application_controller.rb"]);
+  });
+
+  test("reads no route on a comment line, and none from a Ruby file outside a Rails app", () => {
+    expect(endpoints(routing('  # get "/hidden", to: "home#show"\n  get "/shown", to: "home#show" # get "/also", to: "home#show"\n'))).toEqual(["GET /shown config/routes.rb:3"]);
+    expect(endpoints({ "config/routes.rb": 'Rails.application.routes.draw do\n  get "/health", to: "health#show"\nend\n' })).toEqual([]);
+  });
+});
+
 describe("scan, however large the project", () => {
   const work = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-scan-")));
   const write = (project, path, text) => {
