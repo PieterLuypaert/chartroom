@@ -1,0 +1,223 @@
+import { exec } from "herdr";
+import { isLevelReady, levelInSlices, levelOf } from "./model.js";
+import { elkLevel, fromElk, layOut } from "./layout.js";
+import { prebuildLines } from "./chart.js";
+import { FOLDED_SETTING, pauseOn, store } from "./shared.js";
+
+const WIDE = 900;
+const MIN_FIT = 0.75;
+const ACROSS = 860;
+// The system keeps a process argument under a megabyte.
+const MAX_LAY_ARG = 400 * 1024;
+const MAX_AHEAD = 12;
+
+export class Levels {
+  forget() {
+    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, error: "" });
+  }
+
+  view(cx) {
+    const direction = this.direction();
+    const width = this.chartWidth();
+    const level = levelOf(this.chart, this.focus);
+    const key = this.levelKey(this.focus, direction);
+    const elk = this.layouts.get(key);
+    if (!elk && cx) this.lay([{ key, level, direction }], cx);
+    const plain = elk?.error ? this.plainLaid(key, level, width, cx) : null;
+    const memo = this.memo;
+    if (memo?.level === level && memo.elk === elk && memo.plain === plain && memo.width === width && memo.zoom === this.zoom) return memo;
+    let laid = null;
+    let note = "";
+    if (elk && !elk.error) {
+      const fit = Math.min(1, Math.max(MIN_FIT, width / elk.width));
+      laid = fromElk(level, { ...elk, direction }, { zoom: this.zoom ?? fit, viewWidth: width, insideLabel: level.focus === null ? "Parts" : "Inside" });
+    } else if (elk?.error) {
+      laid = plain;
+      note = `Laid out plainly: ${elk.error}`;
+    }
+    this.memo = { chart: this.chart, focus: this.focus, level, elk, plain, width, zoom: this.zoom, laid, note };
+    return this.memo;
+  }
+
+  plainLaid(key, level, width, cx) {
+    const kept = this.plain.get(key);
+    const asked = `${key}:${width}`;
+    if (kept?.width !== width && cx && !this.plainLaying.has(asked)) {
+      this.plainLaying.add(asked);
+      const version = this.chartVersion;
+      cx.spawn(async (cx) => {
+        await Promise.resolve();
+        try {
+          if (version !== this.chartVersion) return;
+          const laid = layOut(level, width);
+          prebuildLines(laid);
+          this.plain.set(key, { width, laid });
+        } finally {
+          this.plainLaying.delete(asked);
+          cx.notify();
+        }
+      });
+    }
+    return kept?.laid ?? null;
+  }
+
+  direction() {
+    return this.chartWidth() >= ACROSS ? "RIGHT" : "DOWN";
+  }
+
+  levelKey(focus, direction) {
+    return `${this.chartVersion}:${focus ?? ""}:${direction}`;
+  }
+
+  lay(levels, cx) {
+    const wanted = levels.filter((one) => !this.layouts.has(one.key) && !this.laying.has(one.key));
+    if (!wanted.length) return;
+    for (const one of wanted) this.laying.add(one.key);
+    const version = this.chartVersion;
+    cx.spawn(async (cx) => {
+      try {
+        const payload = JSON.stringify({ levels: wanted.map((one) => elkLevel(one.key, one.level, one.direction)) });
+        if (payload.length > MAX_LAY_ARG) throw new Error("this level is too big for ELK");
+        const result = await exec("bun", [await this.script("lay.js"), payload]);
+        if (result.code !== 0) throw new Error(result.stderr.trim() || `bun ended with ${result.code}`);
+        const { layouts } = JSON.parse(result.stdout);
+        if (version !== this.chartVersion) return;
+        for (const one of wanted) this.layouts.set(one.key, layouts[one.key] ?? { error: "ELK sent no layout for it" });
+        if (wanted.some((one) => one.key === this.levelKey(this.focus, this.direction()))) {
+          this.enter(cx);
+          this.layAhead(cx);
+        }
+      } catch (error) {
+        if (version === this.chartVersion) for (const one of wanted) this.layouts.set(one.key, { error: error.message ?? String(error) });
+      } finally {
+        for (const one of wanted) this.laying.delete(one.key);
+        cx.notify();
+      }
+    });
+  }
+
+  layAhead(cx) {
+    const level = this.memo?.level;
+    if (!level) return;
+    const direction = this.direction();
+    const parts = [...level.inside, ...level.outside].filter((card) => card.isOpenable).map((card) => card.part);
+    if (level.focus !== null) parts.push(this.chart.nodes.get(level.focus)?.parent ?? null);
+    const queue = [...new Set(parts)].slice(0, MAX_AHEAD);
+    const run = ++this.aheadCount;
+    const chart = this.chart;
+    const isOver = () => run !== this.aheadCount || chart !== this.chart || level.focus !== this.focus;
+    cx.spawn(async (cx) => {
+      const pause = pauseOn(cx);
+      const wanted = [];
+      for (const part of queue) {
+        await pause();
+        if (isOver()) return;
+        const one = { key: this.levelKey(part, direction), level: await levelInSlices(chart, part, pause), direction };
+        if (JSON.stringify(elkLevel(one.key, one.level, direction)).length < MAX_LAY_ARG / 4) wanted.push(one);
+      }
+      if (!isOver()) this.lay(wanted, cx);
+    });
+  }
+
+  isWide() {
+    return this.size.width >= WIDE;
+  }
+
+  chartWidth() {
+    return Math.round(this.isWide() && !this.detailsFolded ? this.size.width - this.detailsShown(true, false) : this.size.width);
+  }
+
+  foldDetails(isFolded, cx) {
+    this.detailsFolded = isFolded;
+    store(FOLDED_SETTING, isFolded);
+    this.moving(cx);
+    cx.notify();
+  }
+
+  cardOf(view, id) {
+    return [...view.level.inside, ...view.level.outside].find((card) => card.id === id) ?? null;
+  }
+
+  pick(card, isOpening, cx) {
+    if (this.didDrag) {
+      this.didDrag = false;
+      return;
+    }
+    if (isOpening && card.isOpenable) return this.open(card, cx);
+    if (!isOpening && this.selected === card.id) return this.unpick(cx);
+    if (this.selected !== card.id) this.light(cx);
+    const isNew = this.selected !== card.id;
+    this.selected = card.id;
+    if (isNew && this.liveImpact()) this.showImpact(card.id, cx);
+    if (isNew) this.explainSoon(cx);
+    if (isNew && this.detailsFolded) this.foldDetails(false, cx);
+    cx.notify();
+  }
+
+  pickOnChart(card, isOpening, cx) {
+    this.isCardClick = true;
+    this.pick(card, isOpening, cx);
+  }
+
+  unpick(cx) {
+    if (this.selected === null) return;
+    this.selected = null;
+    this.light(cx);
+    cx.notify();
+  }
+
+  clickedChart(cx) {
+    if (this.isCardClick) {
+      this.isCardClick = false;
+      return;
+    }
+    if (this.didDrag) return;
+    if (this.liveImpact()) this.hideImpact(cx);
+    this.unpick(cx);
+  }
+
+  showLevel(focus, picked, cx, after = () => {}) {
+    const chart = this.chart;
+    const asked = ++this.levelAsked;
+    const go = (cx) => {
+      if (asked !== this.levelAsked || chart !== this.chart) return;
+      this.focus = focus;
+      this.selected = picked;
+      this.enter(cx);
+      after(cx);
+      cx.notify();
+    };
+    if (isLevelReady(chart, focus)) return go(cx);
+    cx.spawn(async (cx) => {
+      await levelInSlices(chart, focus, pauseOn(cx));
+      go(cx);
+    });
+  }
+
+  open(card, cx) {
+    if (!card?.isOpenable) return;
+    this.showLevel(card.part, null, cx);
+  }
+
+  up(cx) {
+    if (this.focus === null) return false;
+    const from = this.focus;
+    const parent = this.chart.nodes.get(from)?.parent ?? null;
+    this.showLevel(parent === from ? null : parent, `n:${from}`, cx);
+    return true;
+  }
+
+  goTo(part, cx) {
+    let child = this.focus;
+    for (let depth = 0; child !== null && depth < 64 && (this.chart.nodes.get(child)?.parent ?? null) !== part; depth += 1) child = this.chart.nodes.get(child)?.parent ?? null;
+    this.showLevel(part, child === null ? null : `n:${child}`, cx);
+  }
+
+  step(view, by) {
+    const cards = view.laid?.cards ?? [];
+    if (!cards.length) return;
+    const at = cards.findIndex((card) => card.id === this.selected);
+    const next = at < 0 ? (by > 0 ? 0 : cards.length - 1) : Math.min(cards.length - 1, Math.max(0, at + by));
+    this.selected = cards[next].id;
+  }
+}

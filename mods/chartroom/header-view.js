@@ -1,0 +1,141 @@
+import { div, svg } from "gpui-kit";
+import { h_flex, Popup } from "gpui-base";
+import { home, layout, spaces } from "herdr";
+import { searchBox } from "./chart.js";
+import { projectList } from "./projects.js";
+import { drawMenu, firstDrawing } from "./drawing.js";
+import { ICONS, find, panel, isTab, baseName, location } from "./shared.js";
+
+const BUTTON = "chartroom-button";
+
+export class HeaderView {
+  body(t, view) {
+    if (view) return this.chartBody(t, view);
+    if (this.isDrawing) return firstDrawing({ t, name: baseName(this.folder ?? this.place.cwd), progress: this.progress, onStop: (cx) => this.stop(cx) });
+    return this.empty(t);
+  }
+
+  button(t) {
+    const space = spaces().find((one) => one.active);
+    const shown = space?.tabs.find((tab) => tab.active)?.id;
+    const isOn = Boolean(space && shown && this.fullSizeTab(space) === shown);
+    const isLast = find(layout(), "tabs-row")?.children?.at(-1)?.id === BUTTON;
+    return h_flex().size_full().pr(isLast ? 10 : 3).items_center().justify_end().bg(t.chrome).border_b(1).border_color(t.border)
+      .child(h_flex().id(BUTTON).h(26).px(8).gap(5).flex_none().items_center().rounded(6).text_size(12)
+        .bg(isOn ? t.selected : t.chrome).text_color(isOn ? t.foreground : t.muted).hover((s) => s.bg(t.hover)).cursor_pointer()
+        .tooltip(isOn ? "Back to the tab before (⌥⌘F)" : `Chartroom, full size (⌥⌘F)${panel() ? " · beside the terminals: ⌥⇧⌘F" : ""}`)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => this.toggleFullSize())
+        .child(svg(`${ICONS}/layers.svg`).size(14)).child("Chartroom"));
+  }
+
+  iconButton(t, id, icon, tip, action) {
+    return div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip).on_click(action).child(icon);
+  }
+
+  isBehind() {
+    return Boolean(this.changed && (this.changed.commits > 0 || this.changed.files > 0));
+  }
+
+  header(t, view) {
+    const canUpdate = Boolean(this.chart) && !this.isDrawing && !this.place?.on;
+    const isOwn = this.kind === "chartroom";
+    return h_flex().h(42).flex_none().pl(16).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
+      .child(div().flex_none().font_semibold().child("Chartroom"))
+      .child(this.projectButton(t))
+      .when(Boolean(view), (el) => el.child(this.search(t)))
+      .child(div().flex_1())
+      .when(this.isReading && Boolean(this.chart), (el) => el.child(svg(`${ICONS}/spinner.svg`).size(13).flex_none().text_color(t.muted).spin(900)))
+      .when(canUpdate, (el) => el.child(this.updateButton(t, isOwn)))
+      .when(!isTab() && Boolean(this.place?.cwd), (el) => el.child(this.iconButton(t, "full-size", svg(`${ICONS}/square.svg`).size(13), "Full size, in a tab of its own (f)", () => this.openFullSize())))
+      .when(!isTab(), (el) => el.child(this.iconButton(t, "hide", svg(`${ICONS}/x.svg`).size(14), "Close (esc)", () => this.hide())));
+  }
+
+  updateButton(t, isOwn) {
+    const isBehind = this.isBehind();
+    const update = h_flex().id("redraw").flex_none().h_full().px(8).gap(5).items_center().rounded(6).when(isOwn, (el) => el.rounded_r(0))
+      .text_color(isBehind ? t.accent : t.muted)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+      .tooltip(isOwn ? "Update the chart with your Claude: only what changed (u)" : "Draw the chart with your Claude (u)")
+      .on_click((_e, cx) => this.draw(cx))
+      .child(div().text_size(14).child("↻")).child(isOwn ? "Update" : "Draw");
+    return h_flex().flex_none().h(26).items_center().rounded(6).text_size(12)
+      .when(isBehind, (el) => el.border_1().border_color(t.accent))
+      .child(update)
+      .when(isOwn, (el) => el.child(drawMenu({
+        t,
+        isOpen: this.isDrawMenuOpen,
+        cursor: this.drawMenuCursor,
+        list: this.drawMenuList,
+        onOpen: (isOpen, cx) => this.openDrawMenu(isOpen, cx),
+        onPick: (id, cx) => this.pickDrawWay(id, cx),
+        onKey: (e, cx) => this.drawMenuKey(e, cx),
+      })));
+  }
+
+  search(t) {
+    return searchBox({
+      t,
+      field: this.searchField,
+      isOpen: this.isSearching,
+      query: this.searchField.value(),
+      found: this.found,
+      cursor: this.foundCursor,
+      width: Math.max(220, Math.min(420, this.size.width - 32)),
+      scroll: this.foundScroll,
+      onOpen: (cx) => this.openSearch(cx),
+      onPick: (one, cx) => this.jumpTo(one, cx),
+      onMove: (by, cx) => this.moveFound(by, cx),
+      onClose: (cx) => this.closeSearch(cx),
+    });
+  }
+
+  projectButton(t) {
+    const label = this.chart?.name ?? (this.place?.cwd ? baseName(this.place.cwd) : "No project");
+    const tip = this.pinned ? `Charting ${this.pinned.folder}: pick another (p)` : "Charting the focused space's project: pick another (p)";
+    const button = h_flex().id("project").min_w(0).max_w(220).h(24).px(6).gap(4).items_center().rounded(6).border_1()
+      .border_color(this.isPicking ? t.accent : t.border).text_size(11.5).text_color(this.isPicking ? t.foreground : t.muted).cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
+      .on_click((_e, cx) => this.togglePicker(cx))
+      .when(Boolean(this.pinned), (el) => el.child(svg(`${ICONS}/pin.svg`).size(11).flex_none()))
+      .child(div().min_w(0).truncate().child(label))
+      .child(svg(`${ICONS}/chevron-down.svg`).size(11).flex_none());
+    return Popup.new("project-list", button).flex_shrink_1().min_w(0).max_w(220).anchor("top_left").when(this.isPicking, (el) => el.content(this.picker(t)));
+  }
+
+  picker(t) {
+    const followed = location().cwd;
+    return projectList({
+      t,
+      projects: this.projects(),
+      cursor: this.cursor,
+      charted: this.charted,
+      pinned: this.pinned,
+      focused: followed ? baseName(followed) : null,
+      home: home(),
+      width: Math.max(260, Math.min(440, this.size.width - 32)),
+      scroll: this.projectScroll,
+      onRow: (row, cx) => this.onRow(row, cx),
+      onClose: (cx) => this.isPicking && this.togglePicker(cx),
+    });
+  }
+
+  trail(t, level) {
+    const steps = level.trail;
+    const crumbs = steps.flatMap((step, index) => {
+      const isHere = index === steps.length - 1;
+      const crumb = div().id(`trail-${index}`).min_w(0).truncate().px(4).py(1).rounded(5)
+        .when(isHere, (el) => el.flex_1().font_medium().text_color(t.foreground))
+        .when(!isHere, (el) => el.flex_none().max_w(120).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_click((_e, cx) => this.goTo(step.part, cx)))
+        .child(step.label);
+      return index === 0 ? [crumb] : [svg(`${ICONS}/chevron-right.svg`).size(11).flex_none().text_color(t.dim), crumb];
+    });
+    return h_flex().h(34).flex_none().min_w(0).px(10).gap(4).items_center().border_b(1).border_color(t.border).text_size(12)
+      .when(level.focus !== null, (el) => el.child(this.iconButton(t, "up", svg(`${ICONS}/chevron-left.svg`).size(14), "Up a level (⌫)", (_e, cx) => this.up(cx))))
+      .children(crumbs)
+      .when(Boolean(this.memo?.laid?.lines), (el) => el.child(this.zoomControls(t)))
+      .child(this.detailsToggle(t));
+  }
+}
