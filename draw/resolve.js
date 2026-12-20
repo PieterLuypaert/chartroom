@@ -11,16 +11,6 @@ import { resolveRuby, rubyIndex } from "./resolve/ruby.js";
 import { resolveRust } from "./resolve/rust.js";
 import { resolveSwift, swiftModules, swiftName } from "./resolve/swift.js";
 
-export { csprojOf } from "./resolve/csharp.js";
-export { dartPackageOf } from "./resolve/dart.js";
-export { endpointFor } from "./resolve/endpoints.js";
-export { goModuleOf } from "./resolve/go.js";
-export { aliasesOf, withoutComments } from "./resolve/js.js";
-export { packageOf } from "./resolve/packages.js";
-export { dirOf, joinPath } from "./resolve/paths.js";
-export { psr4Of } from "./resolve/php.js";
-export { cargoCrateOf } from "./resolve/rust.js";
-
 const JS_EXTS = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "vue", "svelte", "astro"];
 
 export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], crates = [], dartPackages = [], csprojs = [] } = {}) {

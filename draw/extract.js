@@ -10,9 +10,6 @@ import { extractRuby } from "./extract/ruby.js";
 import { extractRust } from "./extract/rust.js";
 import { extractSwift } from "./extract/swift.js";
 
-export { singularOf } from "./extract/inflect.js";
-export { namesWritten, urlOf } from "./extract/text.js";
-
 const JS = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "vue", "svelte", "astro"];
 const LANGS = { python: ["py"], go: ["go"], rust: ["rs"], jvm: ["java", "kt", "kts", "scala", "groovy"], ruby: ["rb"], php: ["php"], csharp: ["cs"], swift: ["swift"], elixir: ["ex", "exs"], dart: ["dart"], shell: ["sh", "bash", "zsh"], sql: ["sql"] };
 
