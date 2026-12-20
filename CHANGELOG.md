@@ -9,6 +9,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A Rails app's endpoints, read from `config/routes.rb` (`resources`, `resource`, verbs, `root`, `namespace` and `scope`), each on the controller action that answers it, so its frontend's requests reach that controller, and `config/routes.rb` links to the controllers it routes to.
 - A Rails app's mounted engines (`mount Sidekiq::Web => "/sidekiq"`, `mount Blog::Engine, at: "/blog"`) as endpoints of `config/routes.rb`, which answer the requests under their path that no other endpoint does.
 - The routes a Rails app draws from other files (`draw(:admin)` reading `config/routes/admin.rb`), under the `namespace` or `scope` around the `draw`, each on its controller; the drawing file links to the drawn one, and that one to its controllers.
+- A file a Rails app draws inside a `resources` or `resource` block is read as part of it: its `member` and `collection` routes, `on:` routes and bare actions (`get :preview`) reach the resource's controller.
 - `mods/chartroom/mod.json` and `package.json` carry the version, and a test keeps them equal to the newest release in this changelog.
 
 ## [1.0.0] - 2026-12-19

@@ -334,7 +334,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   controller has no file, and `config/routes.rb` links to each controller by its class name; each `mount` (`=> "/path"`,
   `at:`) is an `ANY` endpoint of `config/routes.rb` that answers a request under its path when no other endpoint does;
   each `draw(:name)` reads `config/routes/<name>.rb` in its place, under the `namespace` or `scope` path and module
-  around it (a draw in a drawn file looks in `config/routes/` too), the drawing file links to the drawn one, and the
+  around it and inside the `resources` or `resource` block around it, whose `member`, `collection`, `on:` and bare
+  actions (`get :preview`) then reach its controller (a draw in a drawn file looks in `config/routes/` too), the drawing file links to the drawn one, and the
   drawn file to its controllers; a file there that nothing draws has no routes; left out: `node_modules`,
   `vendor`, `dist` and the like, `build`, `out` and the like where git does not know the folder,
   `.min.js`, `.map` and lockfiles, and what is not text. A project's own `.d.ts` files are read: an
