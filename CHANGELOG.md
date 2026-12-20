@@ -4,6 +4,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-20
+
+Rails apps charted through their routes, and the tab bar button gets an icon of its own.
+
 ### Added
 
 - A Rails app's endpoints, read from `config/routes.rb` (`resources`, `resource`, verbs, `root`, `namespace` and `scope`), each on the controller action that answers it, so its frontend's requests reach that controller, and `config/routes.rb` links to the controllers it routes to.
@@ -11,6 +15,11 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - The routes a Rails app draws from other files (`draw(:admin)` reading `config/routes/admin.rb`), under the `namespace` or `scope` around the `draw`, each on its controller; the drawing file links to the drawn one, and that one to its controllers.
 - A file a Rails app draws inside a `resources` or `resource` block is read as part of it: its `member` and `collection` routes, `on:` routes and bare actions (`get :preview`) reach the resource's controller.
 - `mods/chartroom/mod.json` and `package.json` carry the version, and a test keeps them equal to the newest release in this changelog.
+- The **Chartroom** button in the tab bar shows a pixel sea chart, as the other mods' buttons show their own icons, in place of Herdr's grey layers glyph.
+
+### Changed
+
+- The code is split into small modules by what they do: the readers and resolvers in `draw/` by language, and the panel's class, chart and model by concern. Nothing changes in how the Chartroom works.
 
 ## [1.0.0] - 2026-12-19
 
@@ -38,5 +47,6 @@ The first release: an add-on for the [Herdr app](https://herdr.dev) that draws a
 
 - `./install.sh` links the mod, binds its keys and adds a **Chartroom** button to the layout's tab bar, on a fresh Herdr setup and in any layout, finding the tab bar by the mod that draws it. Where it cannot, it changes nothing and says what to add by hand.
 
-[Unreleased]: https://github.com/PieterLuypaert/chartroom/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/PieterLuypaert/chartroom/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/PieterLuypaert/chartroom/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/PieterLuypaert/chartroom/releases/tag/v1.0.0
