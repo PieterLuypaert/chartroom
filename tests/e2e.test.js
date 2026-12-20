@@ -3,7 +3,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asksFor, asksFrom, CHANGED, explainKey, FIND_ASKS, FIND_EXPLAIN, FIND_MAP, mapFrom, START_ASK, START_DRAW } from "../mods/chartroom/find.js";
-import { cardIdOn, isExplanationCurrent, levelOf, readChart } from "../mods/chartroom/model.js";
+import { cardIdOn, isExplanationCurrent, levelOf } from "../mods/chartroom/level-model.js";
+import { readChart } from "../mods/chartroom/model.js";
 import { elkLevel, fromElk } from "../mods/chartroom/layout.js";
 
 const root = join(import.meta.dir, "..");

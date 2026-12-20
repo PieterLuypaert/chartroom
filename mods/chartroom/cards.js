@@ -1,0 +1,103 @@
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { kindOf, plural, chainWords, thin, iconOf, ICONS } from "./ui-kit.js";
+import { GLIDE } from "./lines.js";
+
+function subline(card) {
+  if (card.kind === "file") {
+    const folder = card.path.split("/").slice(-3, -1).join("/");
+    return [folder, card.routes.length ? plural(card.routes.length, "endpoint") : ""].filter(Boolean).join(" · ");
+  }
+  const files = card.stats?.files;
+  return files ? `${kindOf(card).word} · ${plural(files, "file")}` : kindOf(card).word;
+}
+
+function twoLines(words, width, size) {
+  const max = Math.max(8, Math.floor(width / (size * 0.53)));
+  const rest = (words || "").split(/\s+/).filter(Boolean);
+  let first = "";
+  while (rest.length && (first ? first.length + 1 : 0) + rest[0].length <= max) first += (first ? " " : "") + rest.shift();
+  return [first || rest.shift() || "", rest.join(" ")].filter(Boolean);
+}
+
+function framed(el, t, box, isSelected, onPick, onHover, zoom = 1) {
+  return el.id(`card-${box.id}`).absolute().left(box.x).top(box.y).w(box.w).h(box.h)
+    .when(!box.isInstant, (card) => card.transition("left", GLIDE).transition("top", GLIDE).transition("width", GLIDE))
+    .border_1().border_color(isSelected || box.isLighted || box.isSource || box.impact ? t.accent : t.border).cursor_pointer().hover((s) => s.bg(t.hover))
+    .when(Boolean(box.isSource), (card) => card.border_2())
+    .when(Boolean(box.isDimmed), (card) => card.opacity(DIMMED))
+    .tooltip(box.chain?.length > 1 ? chainWords(box.chain) : box.summary || box.label)
+    .on_hover((isHovered, cx) => onHover?.(box.id, isHovered, cx))
+    .on_click((event, cx) => onPick(box, event.click_count >= 2, cx));
+}
+
+const DIMMED = 0.35;
+
+const STEP_TINTS = ["40", "26", "14"];
+
+const impactTint = (t, box) => (box.impact ? thin(t.accent, STEP_TINTS[Math.min(box.impact.steps, STEP_TINTS.length) - 1]) : null);
+
+function impactMark(t, box, size, zoom, isRound = false) {
+  return div().size(size).flex_none().rounded(isRound ? size / 2 : 5 * zoom).bg(t.accent).flex().items_center().justify_center()
+    .when(Boolean(box.isSource), (el) => el.child(svg(iconOf(box)).size(size * 0.6).text_color(t.background)))
+    .when(!box.isSource, (el) => el.text_size(size * 0.62).font_bold().text_color(t.background).child(String(box.impact.steps)));
+}
+
+function impactWords(box) {
+  if (box.isSource) return "source";
+  const { files } = box.impact;
+  const total = box.kind === "file" ? 0 : box.stats?.files ?? 0;
+  if (!files) return "affected";
+  return total ? `${files} of ${plural(total, "file")} affected` : box.kind === "file" ? "affected" : `${plural(files, "file")} affected`;
+}
+
+export const chevron = (t, size) => svg(`${ICONS}/chevron-right.svg`).size(size).flex_none().text_color(t.dim);
+
+export function elkCard(t, box, isSelected, onPick, onHover, zoom, direction) {
+  const ground = isSelected ? t.selected : impactTint(t, box) ?? (box.isLighted ? thin(t.accent, "1c") : box.isInside && box.kind !== "external" ? t.background : t.chrome);
+  const isMarked = Boolean(box.isSource || box.impact);
+  if (!box.isInside || box.kind === "external") {
+    return framed(h_flex(), t, box, isSelected, onPick, onHover, zoom).rounded(box.h / 2).bg(ground).pl(13 * zoom).pr(11 * zoom).gap(7 * zoom).items_center()
+      .child(isMarked ? impactMark(t, box, 15 * zoom, zoom, true) : svg(iconOf(box)).size(13 * zoom).flex_none().text_color(t.muted))
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5 * zoom).text_color(t.muted).child(box.label))
+      .when(box.isOpenable, (el) => el.child(chevron(t, 11 * zoom)));
+  }
+  const isTall = direction === "RIGHT";
+  const route = box.kind === "file" && isTall ? box.routes?.[0] : null;
+  const width = box.w - 52 * zoom;
+  const about = isTall ? twoLines(box.summary || subline(box), width, 11.8 * zoom).slice(0, route ? 1 : 2) : [subline(box)];
+  const lines = isMarked ? [impactWords(box), ...about].slice(0, about.length) : about;
+  const name = h_flex().min_w(0).gap(8 * zoom).items_center()
+    .child(div().flex_1().min_w(0).truncate().text_size(13 * zoom).font_semibold().text_color(t.foreground).child(box.label))
+    .when(box.isOpenable, (el) => el.child(chevron(t, 12 * zoom)));
+  const words = lines.map((line, index) => div().min_w(0).truncate().text_size((isTall ? 11.8 : 11) * zoom)
+    .text_color(isMarked && index === 0 ? t.accent : isTall ? t.muted : t.dim).when(isMarked && index === 0, (el) => el.font_medium()).child(line));
+  const lead = isMarked ? impactMark(t, box, 20 * zoom, zoom)
+    : div().size(20 * zoom).flex_none().rounded(5 * zoom).bg(t.raised).flex().items_center().justify_center().child(svg(iconOf(box)).size(12 * zoom).text_color(t.muted));
+  return framed(h_flex(), t, box, isSelected, onPick, onHover, zoom).rounded(9 * zoom).bg(ground).pl(14 * zoom).pr(11 * zoom).gap(8 * zoom).items_center()
+    .child(lead)
+    .child(v_flex().flex_1().min_w(0).gap(4 * zoom).justify_center().child(name).children(words)
+      .when(Boolean(route), (el) => el.child(routeChip(t, route, box.routes.length - 1, zoom))));
+}
+
+export function routeChip(t, route, more, zoom) {
+  return h_flex().min_w(0).gap(6 * zoom).items_center()
+    .child(div().flex_none().px(4 * zoom).rounded(3).bg(thin(t.accent, "26")).text_size(9.5 * zoom).font_semibold().text_color(t.accent).child(route.m))
+    .child(div().min_w(0).truncate().font_family("JetBrains Mono").text_size(10.5 * zoom).text_color(t.muted).child(route.p))
+    .when(more > 0, (el) => el.child(div().flex_none().text_size(10.5 * zoom).text_color(t.dim).child(`+${more}`)));
+}
+
+export function plainCard(t, box, isSelected, onPick, onHover) {
+  const isInside = box.isInside;
+  const isMarked = Boolean(box.isSource || box.impact);
+  const name = h_flex().min_w(0).gap(6).items_center()
+    .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_medium().text_color(isInside ? t.foreground : t.muted).child(box.label))
+    .when(box.isOpenable, (el) => el.child(chevron(t, 12)));
+  const second = div().min_w(0).truncate().text_size(11).text_color(isMarked ? t.accent : t.dim).child(isMarked ? impactWords(box) : subline(box));
+  const lead = isMarked ? impactMark(t, box, 16, 1)
+    : div().size(16).flex_none().flex().items_center().justify_center().child(svg(iconOf(box)).size(13).text_color(isInside ? t.muted : t.dim));
+  return framed(h_flex(), t, box, isSelected, onPick, onHover).pl(13).pr(10).gap(6).items_center().rounded(8)
+    .bg(isSelected ? t.selected : impactTint(t, box) ?? (isInside ? t.background : t.chrome))
+    .child(lead)
+    .child(v_flex().flex_1().min_w(0).gap(2).justify_center().child(name).child(second));
+}

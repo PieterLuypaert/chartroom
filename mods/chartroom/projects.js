@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, Scrollbar, v_flex, v_virtual_list } from "gpui-base";
-import { dropdownFrame } from "./chart.js";
+import { dropdownFrame } from "./dropdown.js";
 import { pickerItems } from "./model.js";
 
 const ICONS = "mods/workspace-chrome";

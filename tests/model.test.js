@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { chartText } from "../draw/build.js";
-import { cardIdOn, detailsOf, impactChain, impactInSlices, impactOf, impactOn, impactSection, isExplanationCurrent, isLevelReady, levelInSlices, levelOf, pickerItems, projectsOf, readChart, readChartInSlices, trailOf } from "../mods/chartroom/model.js";
+import { cardIdOn, detailsOf, isExplanationCurrent, isLevelReady, levelInSlices, levelOf, trailOf } from "../mods/chartroom/level-model.js";
+import { impactChain, impactInSlices, impactOf, impactOn, impactSection } from "../mods/chartroom/impact-model.js";
+import { pickerItems, projectsOf, readChart, readChartInSlices } from "../mods/chartroom/model.js";
 
 const text = readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8");
 const chart = readChart(text);

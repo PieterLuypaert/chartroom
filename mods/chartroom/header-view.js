@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, Popup } from "gpui-base";
 import { home, layout, spaces } from "herdr";
-import { searchBox } from "./chart.js";
+import { searchBox } from "./search-box.js";
 import { projectList } from "./projects.js";
 import { drawMenu, firstDrawing } from "./drawing.js";
 import { ICONS, find, panel, isTab, baseName, location } from "./shared.js";

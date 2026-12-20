@@ -1,4 +1,5 @@
-import { inSlices, sliceClock, straight, trailOf } from "./model.js";
+import { inSlices, sliceClock, straight } from "./slices.js";
+import { trailOf } from "./level-model.js";
 
 const MAX_FOUND = 20;
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);

@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { levelOf, readChart } from "../mods/chartroom/model.js";
+import { levelOf } from "../mods/chartroom/level-model.js";
+import { readChart } from "../mods/chartroom/model.js";
 
 const work = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-draw-")));
 const project = join(work, "tide-tables");

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { levelOf, readChart } from "../mods/chartroom/model.js";
+import { levelOf } from "../mods/chartroom/level-model.js";
+import { readChart } from "../mods/chartroom/model.js";
 import { buildChart, chartText } from "../draw/build.js";
 
 const PARTS = {

@@ -1,4 +1,4 @@
-import { impactChain, impactInSlices, impactOn, impactSection } from "./model.js";
+import { impactChain, impactInSlices, impactOn, impactSection } from "./impact-model.js";
 import { IMPACT_WAY_SETTING, IMPACT_DIRECT_SETTING, pauseOn, store } from "./shared.js";
 
 const NOTE_MS = 2500;
