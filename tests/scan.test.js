@@ -1315,6 +1315,54 @@ describe("connect, a Rails app's routes", () => {
     ]);
   });
 
+  test("reads the routes a file draws in its place, under the namespace around the draw, and links through the drawn file", () => {
+    const shop = project({
+      ...routing('  draw(:api)\n  namespace :admin do\n    draw :admin\n  end\n  get "/health", to: "health#show"\n'),
+      "config/routes/api.rb": "resources :orders, only: [:index, :show]\n",
+      "config/routes/admin.rb": "resources :reports, only: :index\n",
+      "app/controllers/health_controller.rb": controller("HealthController", ["show"]),
+      "app/controllers/orders_controller.rb": controller("OrdersController", ["index", "show"]),
+      "app/controllers/admin/reports_controller.rb": "module Admin\n  class ReportsController < ApplicationController\n    def index\n    end\n  end\nend\n",
+    });
+    expect(shop.routes.map((route) => `${route.m} ${route.p} ${route.file}:${route.line}`)).toEqual([
+      "GET /health app/controllers/health_controller.rb:2",
+      "GET /orders app/controllers/orders_controller.rb:2",
+      "GET /orders/:id app/controllers/orders_controller.rb:4",
+      "GET /admin/reports app/controllers/admin/reports_controller.rb:3",
+    ]);
+    expect(shop.links.filter((link) => link.a.startsWith("config/routes")).map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`)).toEqual([
+      "config/routes.rb > config/routes/api.rb api",
+      "config/routes.rb > config/routes/admin.rb admin",
+      "config/routes.rb > app/controllers/health_controller.rb HealthController",
+      "config/routes/api.rb > app/controllers/orders_controller.rb OrdersController",
+      "config/routes/admin.rb > app/controllers/admin/reports_controller.rb Admin::ReportsController",
+    ]);
+  });
+
+  test("follows a draw in a drawn file to config/routes/, keeps a drawn route with no controller file on its own file, and stops at a loop", () => {
+    const shop = project({
+      ...routing('  scope "/v2", module: :v2 do\n    draw :admin\n  end\n  # draw :hidden\n  draw :missing\n'),
+      "config/routes/admin.rb": 'draw "admin/billing"\ndraw :admin\n',
+      "config/routes/admin/billing.rb": 'get "/invoices", to: "invoices#index"\nget "/gone", to: "gone#show"\n',
+      "config/routes/hidden.rb": 'get "/hidden", to: "invoices#index"\n',
+      "app/controllers/v2/invoices_controller.rb": controller("V2::InvoicesController", ["index"]),
+    });
+    expect(shop.routes.map((route) => `${route.m} ${route.p} ${route.file}:${route.line}`)).toEqual([
+      "GET /v2/invoices app/controllers/v2/invoices_controller.rb:2",
+      "GET /v2/gone config/routes/admin/billing.rb:2",
+    ]);
+    expect(shop.links.filter((link) => link.a.startsWith("config/routes")).map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`)).toEqual([
+      "config/routes.rb > config/routes/admin.rb admin",
+      "config/routes/admin.rb > config/routes/admin/billing.rb admin/billing",
+      "config/routes/admin/billing.rb > app/controllers/v2/invoices_controller.rb V2::InvoicesController",
+    ]);
+  });
+
+  test("reads no route from a file under config/routes/ that nothing draws, or outside a Rails app", () => {
+    expect(endpoints({ ...routing(""), "config/routes/api.rb": 'get "/orders", to: "orders#index"\n' })).toEqual([]);
+    expect(endpoints({ "config/routes.rb": "Rails.application.routes.draw do\n  draw :api\nend\n", "config/routes/api.rb": 'get "/orders", to: "orders#index"\n' })).toEqual([]);
+  });
+
   test("reads no route on a comment line, and none from a Ruby file outside a Rails app", () => {
     expect(endpoints(routing('  # get "/hidden", to: "home#show"\n  get "/shown", to: "home#show" # get "/also", to: "home#show"\n'))).toEqual(["GET /shown config/routes.rb:3"]);
     expect(endpoints({ "config/routes.rb": 'Rails.application.routes.draw do\n  get "/health", to: "health#show"\nend\n' })).toEqual([]);

@@ -416,8 +416,8 @@ function extractCsharp(_path, text) {
 // Checkout` is Orders::Checkout), read from how far each line is indented. `opens` holds them
 // innermost first, the scopes its names are looked up in; `refs` the names its code writes, other
 // than those it opens, and the classes its Rails associations name (has_many :orders is Order).
-// A config/routes.rb holds its routes, each with the controller and action that answer it, and a
-// controller its actions, each a `def` with its line.
+// A config/routes.rb, or a file under config/routes/, holds its routes, each with the controller and
+// action that answer it, and the files it draws; a controller its actions, each a `def` with its line.
 function extractRuby(path, text) {
   const imports = [];
   for (const m of all(/^[ \t]*require(_relative)?\s*(?:\(\s*)?['"]([^'"]+)['"]/gm, text)) imports.push({ spec: m[1] && !m[2].startsWith(".") ? `./${m[2]}` : m[2], names: [] });
@@ -432,11 +432,13 @@ function extractRuby(path, text) {
   }
   const names = [...new Set(opened)];
   const lineAt = lineFinder(text);
+  const routing = /(^|\/)config\/routes(\.rb$|\/)/.test(path) ? railsRoutesOf(text) : null;
   return {
     imports,
     defs: names,
-    routes: /(^|\/)config\/routes\.rb$/.test(path) ? railsRoutesOf(text) : [],
+    routes: routing?.routes ?? [],
     requests: [],
+    ...(routing?.draws.length && { draws: routing.draws }),
     ...(/_controller\.rb$/.test(path) && { actions: all(/^[ \t]*def\s+(\w+[?!]?)/gm, text).map((m) => ({ name: m[1], line: lineAt(m.index) })) }),
     declares: names,
     opens: [...names].sort((a, b) => b.split("::").length - a.split("::").length),
@@ -468,13 +470,17 @@ function associationsOf(text) {
 // or under `member` or `collection`. Each route is { m, p, line, controller, action }, the controller
 // by its path under app/controllers (admin/reports). A mounted engine or Rack app (`mount
 // Sidekiq::Web => "/sidekiq"`, `mount Blog::Engine, at: "/blog"`) is { m: "ANY", p, line, isMount },
-// answering every path under its own. `draw`, `concern` and `constraints` options are not read; a block the reader does not know keeps the one around it.
+// answering every path under its own. A `draw` (`draw(:admin)`, `draw "admin/billing"`) is
+// { name, line, path, module }: the file config/routes/<name>.rb, read in its place with the path
+// and controller folder around it. `concern` and `constraints` options are not read; a block the
+// reader does not know keeps the one around it.
 const RESOURCE_ROUTES = [["GET", false, "", "index"], ["GET", false, "/new", "new"], ["POST", false, "", "create"], ["GET", true, "", "show"], ["GET", true, "/edit", "edit"], ["PATCH", true, "", "update"], ["PUT", true, "", "update"], ["DELETE", true, "", "destroy"]];
 const ROUTE_VERBS = new Set(["get", "post", "put", "patch", "delete", "match"]);
 const urlOfParts = (...parts) => `/${parts.join("/").replace(/\([^)]*\)/g, "").split("/").filter(Boolean).join("/")}`;
 
 function railsRoutesOf(text) {
   const routes = [];
+  const draws = [];
   const stack = [{ path: "", module: "", res: null }];
   text.split("\n").forEach((raw, at) => {
     const code = raw.replace(/(^|\s)#(?!\{).*$/, "");
@@ -489,9 +495,10 @@ function railsRoutesOf(text) {
     const isBlock = /\bdo(\s*\|[^|]*\|)?$/.test(rest) || /^(if|unless|case|while|until|begin|def)$/.test(word);
     const found = routeLine(here, word, rest.replace(/\s*\bdo(\s*\|[^|]*\|)?$/, ""), at + 1);
     routes.push(...found.routes);
+    if (found.draw) draws.push(found.draw);
     if (isBlock) stack.push(found.inside ?? here);
   });
-  return routes;
+  return { routes, draws };
 }
 
 // The routes one line declares, and what a block it opens puts around the lines in it.
@@ -511,6 +518,10 @@ function routeLine(here, word, rest, line) {
     return { routes: target ? [{ m: "GET", p: urlOfParts(here.path), line, controller: joinFolders(here.module, target[1]), action: target[2] }] : [] };
   }
   if (ROUTE_VERBS.has(word)) return { routes: verbRoutes(here, word, rest, line) };
+  if (word === "draw") {
+    const name = /^[:"']([\w/]+)/.exec(rest)?.[1];
+    return { routes: [], draw: name && { name, line, path: here.path, module: here.module } };
+  }
   if (word === "mount") {
     const at = /=>\s*["']([^"']*)["']/.exec(rest)?.[1] ?? optionOf(rest, "at");
     return { routes: at ? [{ m: "ANY", p: urlOfParts(here.path, at), line, isMount: true }] : [] };
