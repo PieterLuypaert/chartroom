@@ -466,8 +466,9 @@ function associationsOf(text) {
 // path before their routes and a folder before their controllers; `resources` and `resource` stand
 // for their actions' routes, and in their block routes go under the record (`/orders/:order_id`),
 // or under `member` or `collection`. Each route is { m, p, line, controller, action }, the controller
-// by its path under app/controllers (admin/reports). Mounted engines, `draw`, `concern` and
-// `constraints` options are not read; a block the reader does not know keeps the one around it.
+// by its path under app/controllers (admin/reports). A mounted engine or Rack app (`mount
+// Sidekiq::Web => "/sidekiq"`, `mount Blog::Engine, at: "/blog"`) is { m: "ANY", p, line, isMount },
+// answering every path under its own. `draw`, `concern` and `constraints` options are not read; a block the reader does not know keeps the one around it.
 const RESOURCE_ROUTES = [["GET", false, "", "index"], ["GET", false, "/new", "new"], ["POST", false, "", "create"], ["GET", true, "", "show"], ["GET", true, "/edit", "edit"], ["PATCH", true, "", "update"], ["PUT", true, "", "update"], ["DELETE", true, "", "destroy"]];
 const ROUTE_VERBS = new Set(["get", "post", "put", "patch", "delete", "match"]);
 const urlOfParts = (...parts) => `/${parts.join("/").replace(/\([^)]*\)/g, "").split("/").filter(Boolean).join("/")}`;
@@ -510,6 +511,10 @@ function routeLine(here, word, rest, line) {
     return { routes: target ? [{ m: "GET", p: urlOfParts(here.path), line, controller: joinFolders(here.module, target[1]), action: target[2] }] : [] };
   }
   if (ROUTE_VERBS.has(word)) return { routes: verbRoutes(here, word, rest, line) };
+  if (word === "mount") {
+    const at = /=>\s*["']([^"']*)["']/.exec(rest)?.[1] ?? optionOf(rest, "at");
+    return { routes: at ? [{ m: "ANY", p: urlOfParts(here.path, at), line, isMount: true }] : [] };
+  }
   return { routes: [] };
 }
 

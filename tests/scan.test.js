@@ -1293,6 +1293,28 @@ describe("connect, a Rails app's routes", () => {
     expect(shop.links.map((link) => `${link.a} > ${link.b}`)).toEqual(["config/routes.rb > app/controllers/home_controller.rb", "app/controllers/home_controller.rb > app/controllers/application_controller.rb"]);
   });
 
+  test("makes each mounted engine an endpoint of config/routes.rb at its path, under its scope", () => {
+    expect(endpoints(routing('  mount Sidekiq::Web => "/sidekiq"\n  mount ActionCable.server, at: "/cable"\n  mount Blog::Engine, :at => "/blog"\n  # mount Hidden::Engine, at: "/hidden"\n  scope "/admin" do\n    mount Flipper::UI.app(Flipper) => "/flipper"\n  end\n'))).toEqual([
+      "ANY /sidekiq config/routes.rb:2",
+      "ANY /cable config/routes.rb:3",
+      "ANY /blog config/routes.rb:4",
+      "ANY /admin/flipper config/routes.rb:7",
+    ]);
+    expect(endpoints({ "config/routes.rb": 'Rails.application.routes.draw do\n  mount Sidekiq::Web => "/sidekiq"\nend\n' })).toEqual([]);
+  });
+
+  test("sends a request to the mount its path starts with, unless an ordinary route answers it", () => {
+    const shop = project({
+      ...routing('  mount ActionCable.server, at: "/cable"\n  mount Blog::Engine, at: "/blog"\n  get "/blog/feed", to: "feeds#show"\n'),
+      "app/controllers/feeds_controller.rb": controller("FeedsController", ["show"]),
+      "app/javascript/live.js": 'fetch("/cable");\nfetch(`/blog/posts/${id}`, { method: "POST" });\nfetch("/blog/feed");\nfetch("/elsewhere/blog");\n',
+    });
+    expect(shop.links.filter((link) => link.k === "http").map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`)).toEqual([
+      "app/javascript/live.js > config/routes.rb ANY /cable, POST /blog",
+      "app/javascript/live.js > app/controllers/feeds_controller.rb GET /blog/feed",
+    ]);
+  });
+
   test("reads no route on a comment line, and none from a Ruby file outside a Rails app", () => {
     expect(endpoints(routing('  # get "/hidden", to: "home#show"\n  get "/shown", to: "home#show" # get "/also", to: "home#show"\n'))).toEqual(["GET /shown config/routes.rb:3"]);
     expect(endpoints({ "config/routes.rb": 'Rails.application.routes.draw do\n  get "/health", to: "health#show"\nend\n' })).toEqual([]);

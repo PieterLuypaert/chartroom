@@ -331,7 +331,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   no `:id`) with `only:`, `except:`, `controller:`, `path:` and `param:`, nested under `/orders/:order_id`, with
   `member` and `collection`, inside `namespace` and `scope` (a path, a `module:`); each is an endpoint of its controller
   under `app/controllers/` at its action's `def` (the file's first line without one), or of `config/routes.rb` when the
-  controller has no file, and `config/routes.rb` links to each controller by its class name; `mount` is not read; left out: `node_modules`,
+  controller has no file, and `config/routes.rb` links to each controller by its class name; each `mount` (`=> "/path"`,
+  `at:`) is an `ANY` endpoint of `config/routes.rb` that answers a request under its path when no other endpoint does; left out: `node_modules`,
   `vendor`, `dist` and the like, `build`, `out` and the like where git does not know the folder,
   `.min.js`, `.map` and lockfiles, and what is not text. A project's own `.d.ts` files are read: an
   import leads to one only where no code file answers it, so `../types` reaches `types/index.d.ts`, while
