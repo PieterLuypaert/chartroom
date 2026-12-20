@@ -1,0 +1,224 @@
+import { appHome, exec, notify, watchFolder } from "herdr";
+import { levelInSlices, readChartInSlices } from "./model.js";
+import { CHANGED, chartInParts, FIND_MAP, mapFrom, START_DRAW, STOP_DRAW } from "./find.js";
+import { DRAW_WAYS } from "./drawing.js";
+import { MOD, isOpen, pauseOn } from "./shared.js";
+
+const WATCHED = /\/((chart|graph|progress)\.json|pid)$/;
+
+export class Charting {
+  refresh(cx) {
+    const place = this.where();
+    const context = JSON.stringify(place);
+    if (context !== this.context) this.moveTo(context, place);
+    if (!place.cwd) return;
+    if (this.isReading) {
+      this.isStale = true;
+      return;
+    }
+    this.isReading = true;
+    this.isStale = false;
+    cx.spawn(async (cx) => {
+      try {
+        await this.read(context, place, cx);
+      } catch (error) {
+        if (context === this.context) this.error = `The chart could not be read: ${error.message ?? error}`;
+      } finally {
+        this.isReading = false;
+        if (context === this.context) this.isChecked = true;
+        if ((context !== this.context || this.isStale) && isOpen()) this.refresh(cx);
+        cx.notify();
+      }
+    });
+  }
+
+  async read(context, place, cx) {
+    const result = await exec("sh", ["-c", FIND_MAP, "find", place.cwd], { on: place.on });
+    if (context !== this.context) return;
+    if (result.code === 3) return this.forget();
+    if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for the chart ended with ${result.code}`);
+    const found = mapFrom(result.stdout);
+    if (this.folder && found.folder !== this.folder) {
+      Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, impact: null });
+      this.impactAsked += 1;
+    }
+    Object.assign(this, { folder: found.folder, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
+    if (found.kind === "none") Object.assign(this, { chart: null, text: null, stamp: null });
+    else if (found.text === null) await this.readInParts(context, place, found, cx);
+    else if (found.text !== this.text) await this.show(found.text, found.stamp, context, cx);
+    if (context !== this.context) return;
+    this.watch(place, cx);
+    if (this.folder !== this.asksFolder) this.loadAsks(cx);
+  }
+
+  async close() {
+    this.question?.release();
+    this.searchField?.release();
+    this.foundScroll?.release();
+    this.projectScroll?.release();
+    this.modelList?.release();
+    this.drawMenuList?.release();
+  }
+
+  // exec hands back at most 8 MiB.
+  async readInParts(context, place, found, cx) {
+    if (found.stamp === this.stamp) return;
+    const run = async ([command, ...args]) => {
+      const result = await exec(command, args, { on: place.on });
+      if (result.code !== 0) throw new Error(result.stderr.trim() || `reading the chart ended with ${result.code}`);
+      return result.stdout;
+    };
+    const text = await chartInParts(run, found.folder, found.stamp, found.size);
+    if (context !== this.context) return;
+    if (text === null) this.isStale = true;
+    else await this.show(text, found.stamp, context, cx);
+  }
+
+  async show(text, stamp, context, cx) {
+    const pause = pauseOn(cx);
+    const chart = await readChartInSlices(text, pause);
+    await levelInSlices(chart, chart.nodes.has(this.focus) ? this.focus : null, pause);
+    if (context !== this.context) return;
+    this.chart = chart;
+    this.text = text;
+    this.stamp = stamp;
+    if (!this.chart.nodes.has(this.focus)) this.focus = null;
+    this.chartVersion = ++this.lastVersion;
+    this.impact = null;
+    this.impactAsked += 1;
+    this.layouts = new Map();
+    this.plain = new Map();
+    this.changed = null;
+    this.enter(cx);
+    this.checkChanged(cx);
+    if (this.selected) this.explainSoon(cx);
+    this.indexSoon(cx);
+  }
+
+  checkChanged(cx) {
+    const chart = this.chart;
+    const folder = this.folder;
+    const repos = (chart?.meta?.repos ?? []).filter((repo) => repo.head);
+    if (!chart || !folder || this.isDrawing || !repos.length) return;
+    const file = `${folder}/.chartroom/chart.json`;
+    cx.spawn(async (cx) => {
+      try {
+        const result = await exec("sh", ["-c", CHANGED, "changed", folder, file, ...repos.flatMap((repo) => [repo.path ?? "", repo.head])], { on: this.place?.on });
+        if (result.code !== 0 || this.chart !== chart) return;
+        const [commits, files] = result.stdout.trim().split(" ").map(Number);
+        this.changed = { commits: commits || 0, files: files || 0 };
+      } catch (error) {
+        console.log(`chartroom: could not tell what changed in ${folder}: ${error.message ?? error}`);
+      }
+      cx.notify();
+    });
+  }
+
+  watch(place, cx) {
+    const dir = `${this.folder}/.chartroom`;
+    if (place.on || this.watched === dir) return;
+    this.watched = dir;
+    const count = ++this.watchCount;
+    cx.spawn(async (cx) => {
+      try {
+        while (this.watchCount === count) {
+          const paths = await watchFolder(dir);
+          if (this.watchCount === count && isOpen() && paths.some((path) => path === dir || WATCHED.test(path))) this.refresh(cx);
+        }
+      } catch (error) {
+        if (this.watchCount === count) this.watched = null;
+        console.log(`chartroom: stopped watching ${dir}: ${error}`);
+      }
+    });
+  }
+
+  async script(name) {
+    if (!this.checkout) {
+      const result = await exec("sh", ["-c", 'cd "$1" && pwd -P', "where", `${appHome()}/mods/${MOD}`]);
+      const folder = result.stdout.trim();
+      if (result.code !== 0 || !folder.endsWith("/mods/chartroom")) throw new Error("the Chartroom draws and lays out charts from its checkout: link the mod with install.sh");
+      this.checkout = folder.slice(0, -"/mods/chartroom".length);
+    }
+    return `${this.checkout}/draw/${name}`;
+  }
+
+  draw(cx, { isFresh = false } = {}) {
+    const place = this.place;
+    if (!place?.cwd || this.isDrawing || this.isStarting) return;
+    if (place.on) return notify({ title: "Chartroom", body: "Drawing a chart needs the project on this computer.", level: "warning" });
+    const isUpdate = this.kind === "chartroom" && !isFresh;
+    const context = this.context;
+    Object.assign(this, { isStarting: true, isAskingAgain: false });
+    cx.spawn(async (cx) => {
+      try {
+        const script = await this.script("draw.js");
+        let folder = this.kind === "none" && !this.folder ? null : this.folder;
+        if (!folder) {
+          const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: place.cwd });
+          folder = top.code === 0 ? top.stdout.trim() : place.cwd;
+        }
+        const started = await exec("sh", ["-c", START_DRAW, "draw", folder, script, isUpdate ? "--update" : ""]);
+        if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
+        if (this.context === context) {
+          Object.assign(this, { folder, isDrawing: true, progress: { step: "scan", isUpdate, done: 0, total: 0 } });
+          this.watch(place, cx);
+        }
+      } catch (error) {
+        notify({ title: "Chartroom", body: `The chart could not be drawn: ${error.message ?? error}`, level: "error" });
+      } finally {
+        this.isStarting = false;
+      }
+      cx.notify();
+    });
+  }
+
+  stop(cx) {
+    if (!this.isDrawing || !this.folder) return;
+    const folder = this.folder;
+    cx.spawn(async (cx) => {
+      const stopped = await exec("sh", ["-c", STOP_DRAW, "stop", folder], { on: this.place?.on });
+      if (stopped.code !== 0) notify({ title: "Chartroom", body: `The drawing in ${folder} did not stop: ${stopped.stderr.trim() || "it may have ended already"}`, level: "warning" });
+      this.refresh(cx);
+    });
+  }
+
+  canDrawAgain() {
+    return this.kind === "chartroom" && Boolean(this.chart) && !this.isDrawing && !this.isStarting && !this.place?.on;
+  }
+
+  openDrawMenu(isOpen, cx) {
+    this.isDrawMenuOpen = isOpen;
+    if (isOpen) {
+      this.drawMenuCursor = 0;
+      this.drawMenuList.focus();
+    } else this.handle.focus();
+    cx.notify();
+  }
+
+  pickDrawWay(id, cx) {
+    this.openDrawMenu(false, cx);
+    if (id === "update") this.draw(cx);
+    else this.askAgain(cx);
+  }
+
+  drawMenuKey(e, cx) {
+    const k = e.key;
+    if (k === "down" || k === "up") this.drawMenuCursor = (this.drawMenuCursor + (k === "down" ? 1 : DRAW_WAYS.length - 1)) % DRAW_WAYS.length;
+    else if (k === "enter") this.pickDrawWay(DRAW_WAYS[this.drawMenuCursor].id, cx);
+    else if (k === "escape") this.openDrawMenu(false, cx);
+    else return;
+    cx.stop_propagation();
+    cx.notify();
+  }
+
+  askAgain(cx) {
+    if (!this.canDrawAgain()) return;
+    this.isAskingAgain = true;
+    cx.notify();
+  }
+
+  dropAgain(cx) {
+    this.isAskingAgain = false;
+    cx.notify();
+  }
+}
