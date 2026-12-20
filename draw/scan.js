@@ -2,9 +2,13 @@ import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 import { extract, langOf } from "./extract.js";
 import { connect } from "./connect.js";
-import { aliasesOf, cargoCrateOf, csprojOf, dartPackageOf, goModuleOf, psr4Of, resolverFor } from "./resolve.js";
-
-export { connect } from "./connect.js";
+import { resolverFor } from "./resolve.js";
+import { csprojOf } from "./resolve/csharp.js";
+import { dartPackageOf } from "./resolve/dart.js";
+import { goModuleOf } from "./resolve/go.js";
+import { aliasesOf } from "./resolve/js.js";
+import { psr4Of } from "./resolve/php.js";
+import { cargoCrateOf } from "./resolve/rust.js";
 
 const SKIPPED = new Set(["node_modules", "vendor", "dist", ".next", ".nuxt", ".svelte-kit", "__pycache__", ".chartroom", ".git"]);
 const SKIPPED_WITHOUT_GIT = new Set(["build", "out", "target", "coverage", ".turbo", ".cache", ".venv", "venv"]);
