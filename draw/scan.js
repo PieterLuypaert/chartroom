@@ -166,21 +166,35 @@ function routesAnswered(file, byPath) {
   if (file.lang !== "ruby" || !/(^|\/)config\/routes(\.rb$|\/)/.test(file.path)) return { routes: file.routes.map((route) => ({ ...route, file: file.path, from: file.path })), drawn: [] };
   const app = dirOf(dirOf(file.path));
   const out = { routes: [], drawn: [] };
-  if (file.path === joinPath(app, "config/routes.rb") && byPath.has(joinPath(app, "config/application.rb"))) drawRoutes(file, { app, byPath, path: "", module: "", seen: [file.path] }, out);
+  if (file.path === joinPath(app, "config/routes.rb") && byPath.has(joinPath(app, "config/application.rb"))) drawRoutes(file, { app, byPath, path: "", module: "", res: null, seen: [file.path] }, out);
   return out;
 }
 
-// A routes file's routes under the path and controller folder around it, then those of each file it
-// draws, config/routes/<name>.rb of the app as Rails reads it, under the path and folder around the
-// draw. A draw of a missing file, or of one already being drawn, adds nothing.
+// A routes file's routes under the path, controller folder and resource around it, then those of
+// each file it draws, config/routes/<name>.rb of the app as Rails reads it, under the path, folder
+// and resource around the draw. A route that needs a resource where there is none is left out, and a
+// draw of a missing file, or of one already being drawn, adds nothing.
 function drawRoutes(file, around, out) {
-  for (const route of file.routes) out.routes.push(routeAnsweredIn(file, { ...route, p: joinUrl(around.path, route.p), controller: route.controller && joinPath(around.module, route.controller) }, around));
+  for (const { under, ofResource, ...route } of file.routes) {
+    const base = under ? around.res?.[under] : around.path;
+    const controller = ofResource ? around.res?.controller : route.controller && joinPath(around.module, route.controller);
+    if (base === undefined || (ofResource && !controller)) continue;
+    out.routes.push(routeAnsweredIn(file, { ...route, p: joinUrl(base, route.p), controller }, around));
+  }
   for (const draw of file.draws ?? []) {
     const drawn = around.byPath.get(joinPath(around.app, `config/routes/${draw.name}.rb`));
     if (!drawn || around.seen.includes(drawn.path)) continue;
     out.drawn.push({ from: file.path, to: drawn.path, name: draw.name });
-    drawRoutes(drawn, { ...around, path: joinUrl(around.path, draw.path), module: joinPath(around.module, draw.module), seen: [...around.seen, drawn.path] }, out);
+    drawRoutes(drawn, { ...around, path: joinUrl(around.path, draw.path), module: joinPath(around.module, draw.module), res: resourceAround(draw.res, around), seen: [...around.seen, drawn.path] }, out);
   }
+}
+
+// The resource a draw stands in, its paths and controller under those around the drawing file; the
+// one around that file when the draw is at its top.
+function resourceAround(res, around) {
+  if (!res) return null;
+  if (res.isAround) return around.res ?? null;
+  return { controller: joinPath(around.module, res.controller), member: joinUrl(around.path, res.member), collection: joinUrl(around.path, res.collection) };
 }
 
 // A Rails route on the controller that answers it, at its action's `def` (its first line when it

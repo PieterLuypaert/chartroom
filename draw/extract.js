@@ -432,7 +432,7 @@ function extractRuby(path, text) {
   }
   const names = [...new Set(opened)];
   const lineAt = lineFinder(text);
-  const routing = /(^|\/)config\/routes(\.rb$|\/)/.test(path) ? railsRoutesOf(text) : null;
+  const routing = /(^|\/)config\/routes(\.rb$|\/)/.test(path) ? railsRoutesOf(text, !/(^|\/)config\/routes\.rb$/.test(path)) : null;
   return {
     imports,
     defs: names,
@@ -471,17 +471,22 @@ function associationsOf(text) {
 // by its path under app/controllers (admin/reports). A mounted engine or Rack app (`mount
 // Sidekiq::Web => "/sidekiq"`, `mount Blog::Engine, at: "/blog"`) is { m: "ANY", p, line, isMount },
 // answering every path under its own. A `draw` (`draw(:admin)`, `draw "admin/billing"`) is
-// { name, line, path, module }: the file config/routes/<name>.rb, read in its place with the path
-// and controller folder around it. `concern` and `constraints` options are not read; a block the
+// { name, line, path, module, res }: the file config/routes/<name>.rb, read in its place with the
+// path, controller folder and resource (`res`: its controller, member and collection paths) around
+// it. A file under config/routes/ is read as if a resource (AROUND) may stand around its draw: a
+// route that needs it is left marked, `under` its "member" or "collection" path, or `ofResource`
+// for its controller, for the draw to fill in. `concern` and `constraints` options are not read; a block the
 // reader does not know keeps the one around it.
 const RESOURCE_ROUTES = [["GET", false, "", "index"], ["GET", false, "/new", "new"], ["POST", false, "", "create"], ["GET", true, "", "show"], ["GET", true, "/edit", "edit"], ["PATCH", true, "", "update"], ["PUT", true, "", "update"], ["DELETE", true, "", "destroy"]];
 const ROUTE_VERBS = new Set(["get", "post", "put", "patch", "delete", "match"]);
 const urlOfParts = (...parts) => `/${parts.join("/").replace(/\([^)]*\)/g, "").split("/").filter(Boolean).join("/")}`;
 
-function railsRoutesOf(text) {
+const AROUND = { controller: "", member: "", collection: "", isAround: true };
+
+function railsRoutesOf(text, isDrawn) {
   const routes = [];
   const draws = [];
-  const stack = [{ path: "", module: "", res: null }];
+  const stack = [{ path: "", module: "", res: isDrawn ? AROUND : null, under: null }];
   text.split("\n").forEach((raw, at) => {
     const code = raw.replace(/(^|\s)#(?!\{).*$/, "");
     const m = /^\s*(\w+)\s*\(?\s*(.*?)\)?\s*$/.exec(code);
@@ -494,7 +499,7 @@ function railsRoutesOf(text) {
     }
     const isBlock = /\bdo(\s*\|[^|]*\|)?$/.test(rest) || /^(if|unless|case|while|until|begin|def)$/.test(word);
     const found = routeLine(here, word, rest.replace(/\s*\bdo(\s*\|[^|]*\|)?$/, ""), at + 1);
-    routes.push(...found.routes);
+    routes.push(...found.routes.map((route) => (here.under && !route.under ? { ...route, under: here.under } : route)));
     if (found.draw) draws.push(found.draw);
     if (isBlock) stack.push(found.inside ?? here);
   });
@@ -511,7 +516,7 @@ function routeLine(here, word, rest, line) {
     const path = /^(['"])([^'"]*)\1/.exec(rest)?.[2] ?? optionOf(rest, "path") ?? "";
     return { routes: [], inside: { path: urlOfParts(here.path, path), module: joinFolders(here.module, optionOf(rest, "module") ?? ""), res: null } };
   }
-  if ((word === "member" || word === "collection") && here.res) return { routes: [], inside: { ...here, path: here.res[word] } };
+  if ((word === "member" || word === "collection") && here.res) return { routes: [], inside: { ...here, path: here.res[word], under: here.res.isAround ? word : here.under } };
   if (word === "resources" || word === "resource") return resourceRoutes(here, word === "resource", rest, line);
   if (word === "root") {
     const target = /^(?:(?:\bto:|:to\s*=>)\s*)?["']([\w/]+)#(\w+)["']/.exec(rest);
@@ -520,7 +525,7 @@ function routeLine(here, word, rest, line) {
   if (ROUTE_VERBS.has(word)) return { routes: verbRoutes(here, word, rest, line) };
   if (word === "draw") {
     const name = /^[:"']([\w/]+)/.exec(rest)?.[1];
-    return { routes: [], draw: name && { name, line, path: here.path, module: here.module } };
+    return { routes: [], draw: name && { name, line, path: here.path, module: here.module, res: here.res } };
   }
   if (word === "mount") {
     const at = /=>\s*["']([^"']*)["']/.exec(rest)?.[1] ?? optionOf(rest, "at");
@@ -567,7 +572,8 @@ function verbRoutes(here, word, rest, line) {
   if (!action) return [];
   const via = word === "match" ? listOf(optionOf(rest, "via", true)) ?? [] : [word];
   const methods = via.includes("all") ? ["ANY"] : via.map((one) => one.toUpperCase()).filter((one) => METHODS.includes(one));
-  return methods.map((m) => ({ m, p: urlOfParts(base, segment), line, controller, action }));
+  const marks = { ...(!target && here.res.isAround && { ofResource: true }), ...(here.res?.isAround && (on === "member" || on === "collection") && { under: on }) };
+  return methods.map((m) => ({ m, p: urlOfParts(base, segment), line, controller, action, ...marks }));
 }
 
 // An option's value as written after `key:` or `:key =>`: a symbol or string's text, or with
