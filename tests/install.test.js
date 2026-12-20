@@ -3,8 +3,6 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// A Herdr app home of its own: one layout with a tab bar, and keys the person set, one of them the
-// Chartroom's old binding.
 const home = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-app-")));
 const json = (path) => JSON.parse(readFileSync(join(home, path), "utf8"));
 const put = (path, value) => {
@@ -16,8 +14,6 @@ put("shared.json", { layout: "mine" });
 put("installed.json", {});
 put("keys.json", { global: { "cmd-alt-f": "layout.toggle:chartroom", "cmd-k": "app.palette" } });
 mkdirSync(join(home, "mods"));
-// A stand-in herdr-app that logs how it was run, so the install needs no Herdr app, and this
-// machine's own app is left alone.
 const bin = join(home, "bin");
 const herdrLog = join(home, "herdr-app.log");
 mkdirSync(bin);
@@ -66,9 +62,7 @@ describe("install.sh on a layout an earlier install set up", () => {
   });
 });
 
-// A fresh Herdr home of its own for each case below, with Herdr's own layout `main` (a tab bar in a
-// row) shown, and a stand-in herdr-app that answers as an open app or a closed one: layout.clone
-// writes the copy, as Herdr does.
+// Herdr's own layout `main` as it ships; Herdr's layout.clone writes the copy itself.
 const SHIPPED = { id: "root", type: "row", children: [{ id: "work", type: "column", children: [{ id: "tabs", type: "block", size: { px: 30 }, content: { mod: "tabs" } }] }] };
 const homes = [];
 afterAll(() => homes.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -104,8 +98,6 @@ esac
   return log;
 }
 
-// install.sh in a fresh home, with the stand-in on the PATH (or only in ~/.local/bin) and its log of
-// this run alone. The PATH keeps only folders that hold neither a real herdr-app nor claude.
 function installFresh(dir, { isOpen = true, isLocalBin = false } = {}) {
   const bare = process.env.PATH.split(":").filter((folder) => !existsSync(join(folder, "herdr-app")) && !existsSync(join(folder, "claude")));
   const bin = join(dir, isLocalBin ? "home/.local/bin" : "bin");
@@ -172,8 +164,7 @@ describe("install.sh in a fresh Herdr home", () => {
   });
 });
 
-// Herdr's own terminals and win98 layouts have a column at their root, with the layout's settings on
-// it; terminals has its tab bar in a block called tabs, win98 none.
+// Herdr's own terminals and win98 layouts as they ship.
 const TERMINALS = {
   id: "root", type: "column", theme: "ink", titlebar: "none", traffic_lights: [14, 14], padding: 8, gap: 6, background: "surface",
   children: [{ id: "tabs", type: "block", size: { px: 38 }, window_drag: true, content: { mod: "terminals-bar" } }, { id: "main", type: "block", content: { tab: "active" } }],
@@ -217,7 +208,6 @@ describe("install.sh on a layout whose root is not a row", () => {
   });
 });
 
-// A layout of the person's own whose tab bar is not called tabs.
 const tabBar = (id, mod = "tabs") => ({ id, type: "block", size: { px: 30 }, content: { mod } });
 const ownLayout = (...bars) => ({ id: "root", type: "row", children: [{ id: "work", type: "column", children: [...bars, { id: "panes", type: "block", content: { tab: "active" } }] }] });
 const rowsOf = (layout) => JSON.stringify(layout).match(/"id":"tabs-row"/g)?.length ?? 0;

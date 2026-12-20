@@ -222,8 +222,6 @@ describe("isExplanationCurrent", () => {
 });
 
 describe("a big chart, in slices", () => {
-  // Ten parts of 2000 files each, every file using the next one in its part: 20,000 files and as many
-  // links, written as draw/build.js writes a chart.
   const graph = {
     schema: "chartroom/chart@1",
     project: { name: "Armada", summary: "A big app." },
@@ -256,9 +254,6 @@ describe("a big chart, in slices", () => {
   });
 });
 
-// The tide tables' links, which way each goes (a uses b):
-//   home.tsx, port.tsx  -import->  client.ts  -http->  tides.ts, ports.ts  -import->  db.ts  -> the db
-//   index.ts  -import->  tides.ts, ports.ts;  fetch.py  -http GET /tides/:port->  tides.ts;  fetch.py -import-> notify.py -> mail
 describe("impactOf", () => {
   const steps = (impact) => Object.fromEntries([...impact.affected].map(([ref, one]) => [ref, one.steps]));
   const chain = (impact, ref) => {

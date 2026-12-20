@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { levelOf, readChart } from "../mods/chartroom/model.js";
 
-// A small project of two folders, drawn with a fake claude that logs what it is asked.
 const work = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-draw-")));
 const project = join(work, "tide-tables");
 const claudeLog = join(work, "claude.log");
