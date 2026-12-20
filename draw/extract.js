@@ -1,12 +1,6 @@
-// What one file says about itself, read from its text with patterns rather than a parser: what it
-// imports, what it defines, the comment at its top, the endpoints it answers and the web requests
-// it makes, the programs it runs, and where its routes are mounted: a prefix for all of its own routes (`prefix`), and
-// the routers it mounts at a path (`mounts`, each the imported name of a router and its path). Patterns catch most of these, not all of them; Claude fills in what they miss.
-
 const JS = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "vue", "svelte", "astro"];
 const LANGS = { python: ["py"], go: ["go"], rust: ["rs"], jvm: ["java", "kt", "kts", "scala", "groovy"], ruby: ["rb"], php: ["php"], csharp: ["cs"], swift: ["swift"], elixir: ["ex", "exs"], dart: ["dart"], shell: ["sh", "bash", "zsh"], sql: ["sql"] };
 
-// The language a file is written in, by its extension, or null for a file that is not code.
 export function langOf(path) {
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
   if (JS.includes(ext)) return "js";
@@ -15,9 +9,7 @@ export function langOf(path) {
 }
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
-// The line an index of a text is on, by halving over where its lines start, which are counted once
-// per text and only when asked: counting the lines before each match instead grows with the square
-// of a big file's size.
+// Counting the lines before each match instead is quadratic in a big file's size.
 function lineFinder(text) {
   let starts = null;
   return (index) => {
@@ -44,19 +36,7 @@ export function extract(path, text) {
   return { lang, doc: docOf(text), prefix: "", mounts: [], ...found, tests: testsOf(lang, text), programs: programsOf(lang, text) };
 }
 
-// The programs a file runs, by the name written in the call, in order and at most MAX_PROGRAMS:
-// - JS/TS: spawn, execFile, execa and their Sync forms, Bun.spawn, and exec with the program and a
-//   list of arguments (`exec("git", [...])`); a bare exec or execSync with a command line, by its
-//   first word; Bun's and zx's $`...`. A dotted exec with one string (`db.exec("...")`) is a
-//   database's, not a program.
-// - Python subprocess and os.system, Go exec.Command, Rust Command::new, Java and Kotlin
-//   ProcessBuilder and Runtime exec, PHP shell_exec, exec, system, passthru, proc_open and popen.
-// Only a lowercase name counts, so SQL and variables do not, and a name that runs on into a path
-// (bin/console) does not either. A call in a comment is left out, and so are shells, language
-// runtimes and package managers (which run the project's own scripts) and the shell's everyday
-// tools.
 const MAX_PROGRAMS = 20;
-// Each pattern's group is the program's name, lowercase as a command is typed.
 const RUNS = {
   js: [
     /(?<![\w$])(?:spawn|spawnSync|execFile|execFileSync|execa|execaSync)\s*\(\s*\[?\s*['"`]([a-z][a-z0-9._+-]*)['"`]/g,
@@ -92,23 +72,12 @@ function programsOf(lang, text) {
   return programs;
 }
 
-// Whether what is at `index` is in a comment: on a line that opens with one (//, #, /*, or * inside
-// a block), or after // later in its line.
 function isInComment(text, index) {
   const before = text.slice(text.lastIndexOf("\n", index - 1) + 1, index);
   return /^\s*(?:\/\/|#|\/?\*)/.test(before) || /(?:^|\s)\/\/\s/.test(before);
 }
 
-// The titles of the tests a file holds, in order and at most MAX_TESTS, so a test file is described
-// by all it checks rather than by its first lines: JS/TS describe, it and test with their first
-// string (not a call such as /x/.test(…)); Python test_ functions and Test classes; Go Test
-// functions; Java and Kotlin methods under @Test; Rust functions under #[test]; Dart test, group
-// and testWidgets with their first string; C# methods under [Fact], [Theory], [Test], [TestCase] or
-// [TestMethod]; RSpec's describe, context and it with their first string (or the class a describe
-// names), and Minitest's test "…" and def test_…; ExUnit's test and describe with their string;
-// XCTest's func test… and Swift Testing's @Test functions, by the title given or else their name.
 const MAX_TESTS = 60;
-// Where a match's title is, for the patterns whose title is not in their first group or second.
 const TITLE_OF = {
   js: (m) => m[2],
   dart: (m) => m[2],
@@ -141,7 +110,6 @@ function testsOf(lang, text) {
   return titles;
 }
 
-// The comment a file opens with, as one short line.
 function docOf(text) {
   const head = text.replace(/^(#!.*\n|\s*["']use (strict|client|server)["'];?\s*\n|\s*package .*\n)+/, "").trimStart();
   const block = /^\/\*\*?([\s\S]*?)\*\//.exec(head) ?? /^("""|''')([\s\S]*?)\1/.exec(head);
@@ -150,9 +118,6 @@ function docOf(text) {
   return words.slice(0, 240);
 }
 
-// A URL as a path with its variable parts as :p, the host when it names one, or null when the
-// address is all variable. A host or port that is a variable (http://${host}/orders,
-// http://localhost:${PORT}/api) still leaves the path to match.
 export function urlOf(raw) {
   let url = raw.replace(/\$\{[^}]*\}|\{[^}]*\}/g, ":p").replace(/[?#].*$/, "").trim();
   let host = null;
@@ -182,8 +147,6 @@ function extractJs(path, text) {
   return { imports, defs: [...new Set(defs)], routes: jsRoutes(path, text), requests: jsRequests(text), mounts: jsMounts(text) };
 }
 
-// Routers mounted at a path: Express's app.use("/api", auth, router), Hono's app.route("/api", api),
-// Fastify's register(routes, { prefix: "/api" }). The router is the last plain name given.
 function jsMounts(text) {
   const mounts = [];
   const add = (prefix, name) => name && mounts.push({ prefix, name: name.split(".")[0] });
@@ -218,7 +181,7 @@ function jsRoutes(path, text) {
   return routes;
 }
 
-// A Next.js folder path as a URL: groups and slots left out, [id] as :id.
+// Next.js: (group) and @slot folders are left out of the URL, and [id] is a parameter.
 function nextPath(folders) {
   const parts = folders.split("/").filter((part) => part && !/^\(.*\)$/.test(part) && !part.startsWith("@"));
   return `/${parts.map((part) => part.replace(/^\[\.{3}(.+)\]$/, ":$1").replace(/^\[(.+)\]$/, ":$1")).join("/")}`.replace(/\/$/, "") || "/";
@@ -262,14 +225,12 @@ function extractPython(_path, text) {
     const url = urlOf(m[3]);
     if (url) requests.push({ m: m[1].toUpperCase(), ...url, line: lineAt(m.index) });
   }
-  // A FastAPI router's or a Flask blueprint's own prefix, and the routers mounted elsewhere.
   const prefix = /\b(?:APIRouter\([^)]*?\bprefix|Blueprint\([^)]*?\burl_prefix)\s*=\s*['"](\/[^'"]*)['"]/.exec(text)?.[1] ?? "";
   const mounts = all(/\.(?:include_router|register_blueprint)\(\s*([\w.]+)[^)]*?\b(?:url_)?prefix\s*=\s*['"](\/[^'"]*)['"]/g, text).map((m) => ({ prefix: m[2], name: m[1].split(".")[0] }));
   return { imports, defs: [...new Set(defs)], routes, requests, prefix, mounts };
 }
 
-// PHP: its `use` lines, its classes, and Symfony's #[Route] attributes or @Route annotations, a
-// class's own route being the start of its methods' routes.
+// Symfony: a class's own #[Route] or @Route is the prefix of its methods' routes.
 function extractPhp(_path, text) {
   const lineAt = lineFinder(text);
   const imports = all(/^use\s+([\w\\]+)(?:\s+as\s+\w+)?\s*;/gm, text).map((m) => ({ spec: m[1], names: [m[1].split("\\").pop()] }));
@@ -286,17 +247,11 @@ function extractPhp(_path, text) {
   return { imports, defs: [...new Set(defs)], routes, requests: [] };
 }
 
-// Java and Kotlin: the package a file declares (`namespace`, as its folder need not match it), its
-// imports, and what it defines at its top level, Kotlin's functions and values included, as it
-// imports those by name too. A static import or a class inside a class names more than a file;
-// the resolver tries the shorter names. `refs` are the names its code writes, for the types of its
-// own package that it uses with no import: capitalized names, and names written in full
-// (com.shop.billing.Invoice). Scala and Groovy are left out.
+// A Kotlin file's package need not match its folder.
 const JVM_NAME = /(?<![\w.:$])(?:[a-z]\w*\.)*[A-Z]\w*(?:\.[A-Z]\w*)*/g;
 const ANNOTATIONS = String.raw`(?:@[\w.:]+(?:\([^)\n]*\))?\s+)*`;
 const JAVA_TYPE = new RegExp(String.raw`^${ANNOTATIONS}(?:(?:public|abstract|final|sealed|non-sealed|strictfp)\s+)*(?:class|interface|enum|record|@interface)\s+(\w+)`, "gm");
 const KOTLIN_LEAD = String.raw`^${ANNOTATIONS}(?:(?:public|internal|protected|open|abstract|sealed|data|enum|annotation|inner|value|inline|suspend|operator|infix|tailrec|external|expect|actual|const|lateinit)\s+)*`;
-// Type parameters, one level of them nested (<T : Comparable<T>>), and the receiver of an extension.
 const KOTLIN_TYPE_PARAMS = String.raw`(?:<(?:[^<>]|<[^<>]*>)*>\s*)?`;
 const KOTLIN_TYPE = new RegExp(String.raw`${KOTLIN_LEAD}(?:class|interface|object|fun\s+interface)\s+(\w+)`, "gm");
 const KOTLIN_FUN = new RegExp(String.raw`${KOTLIN_LEAD}fun\s+(?!interface\b)${KOTLIN_TYPE_PARAMS}(?:[^(=\n]*\.)?(\w+)\s*\(`, "gm");
@@ -312,9 +267,7 @@ function extractJvm(path, text) {
   return { imports, defs: [...new Set(defs)], routes: [], requests: [], namespace, refs: namesWritten(text, JVM_NAME) };
 }
 
-// Rust: the modules a file declares in other files (`mod orders;`, read as `self::orders`), what it
-// uses, and its public items. Only the lines at the file's top level count: a `use super::*` in an
-// inline `mod tests { }` means the file itself, not the module above it.
+// Rust: a `use super::*` in an inline `mod tests { }` means the file itself, not the module above it.
 const RUST_LEAD = String.raw`^(?:#\[[^\]\n]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?`;
 const RUST_ITEM = new RegExp(String.raw`^(?:#\[[^\]\n]*\]\s*)*pub(?:\([^)]*\))?\s+(?:(?:async|const|unsafe|extern\s+"[^"]*")\s+)*(?:fn|struct|enum|trait|type|const|static|mod|union)\s+(\w+)`, "gm");
 
@@ -328,11 +281,9 @@ function extractRust(_path, text) {
   return { imports, defs: [...new Set(all(RUST_ITEM, text).map((m) => m[1]))], routes: [], requests: [] };
 }
 
-// Whether text after `use` is a use tree, and not a line of prose in a string that starts with it:
-// names, ::, braces, commas and *, with no two words side by side but for `as`.
 const isUseTree = (tree) => /^[\w:{},*\s]+$/.test(tree) && !/\w\s+\w/.test(tree.replace(/\s+as\s+\w+/g, ""));
 
-// A use tree as the paths it names: `a::{b, c::{self, d}} as e` is a::b, a::c and a::c::d.
+// Rust: `a::{b, c::{self, d}} as e` names a::b, a::c and a::c::d.
 function usePaths(tree) {
   const plain = tree.replace(/\s+as\s+\w+/g, "").replace(/\s+/g, "").replace(/^::/, "");
   const open = plain.indexOf("{");
@@ -353,13 +304,8 @@ function usePaths(tree) {
   return parts.flatMap(usePaths).map((path) => (path === "self" ? prefix.replace(/::$/, "") : `${prefix}${path}`)).filter(Boolean);
 }
 
-// Dart: the URIs a file imports, exports or holds as a part (`part of` names the library, not a
-// file), with the names a `show` gives, and what it defines at its top level, private names (_x)
-// left out. Only lines at the file's top level count, as Dart allows no statements there: a line
-// that starts unindented with a name and its parameters is a function.
+// Dart: `part of` names the library, not a file; Dart allows no top-level statements, so an unindented line with a name and parameters is a function.
 const DART_TYPE = /^(?:@[\w.]+(?:\([^)\n]*\))?\s+)*(?:(?:abstract|sealed|base|final|interface|mixin)\s+)*(?:class|mixin|enum|typedef|extension(?:\s+type)?)\s+(?!on\b)([A-Za-z]\w*)/gm;
-// What a top-level line holds before its first parenthesis, read in one pass: the function's name
-// is its last word, after a return type (and before type parameters) if it has them.
 const DART_FUNCTION = /^(?!(?:import|export|part|library|class|mixin|enum|typedef|extension|abstract|sealed|base|final|interface|const|var|late|return|if|for|while|switch)\b)(?=[A-Za-z_])([^\n(=;{}"'/]*)\(/gm;
 
 function extractDart(_path, text) {
@@ -370,8 +316,6 @@ function extractDart(_path, text) {
   return { imports, defs: [...new Set(defs)], routes: [], requests: [] };
 }
 
-// The name of a function from what comes before its parameters (`Future<List<Order>> load`, `T
-// first<T>`), or null when that is not a return type and a public name.
 function dartFunctionName(head) {
   let rest = head.trimEnd();
   if (rest.endsWith(">")) {
@@ -388,10 +332,7 @@ function dartFunctionName(head) {
   return /^[A-Za-z]\w*$/.test(name) && /^[\w<>?,.[\] \t]*$/.test(rest.slice(0, cut + 1)) ? name : null;
 }
 
-// C#: the namespaces a file declares, file-scoped or in blocks, its usings, the types it defines,
-// and the names it writes. A C# file mostly names types without a line per file, so its links
-// come from those names (`refs`), looked up under the namespaces in its scope. Each type is also
-// kept by its full name (`declares`), under the namespace declared last above it.
+// A C# file uses types by name with no import per file, so its links come from the names it writes.
 const CSHARP_TYPE = /^[ \t]*(?:\[[^\]\n]*\]\s*)*(?:(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|file|unsafe|new|ref)\s+)*(?:class|interface|struct|enum|record(?:\s+(?:class|struct))?|delegate\s+[\w<>?,.[\]]+)\s+([A-Za-z_]\w*)/gm;
 
 function extractCsharp(_path, text) {
@@ -411,13 +352,6 @@ function extractCsharp(_path, text) {
   };
 }
 
-// Ruby: what a file requires (a require_relative as a path from its folder, "./x"), and the classes
-// and modules it opens, by their full names with their nesting (`module Orders` around `class
-// Checkout` is Orders::Checkout), read from how far each line is indented. `opens` holds them
-// innermost first, the scopes its names are looked up in; `refs` the names its code writes, other
-// than those it opens, and the classes its Rails associations name (has_many :orders is Order).
-// A config/routes.rb, or a file under config/routes/, holds its routes, each with the controller and
-// action that answer it, and the files it draws; a controller its actions, each a `def` with its line.
 function extractRuby(path, text) {
   const imports = [];
   for (const m of all(/^[ \t]*require(_relative)?\s*(?:\(\s*)?['"]([^'"]+)['"]/gm, text)) imports.push({ spec: m[1] && !m[2].startsWith(".") ? `./${m[2]}` : m[2], names: [] });
@@ -442,15 +376,12 @@ function extractRuby(path, text) {
     ...(/_controller\.rb$/.test(path) && { actions: all(/^[ \t]*def\s+(\w+[?!]?)/gm, text).map((m) => ({ name: m[1], line: lineAt(m.index) })) }),
     declares: names,
     opens: [...names].sort((a, b) => b.split("::").length - a.split("::").length),
-    // Opening a class or module again is no use of it: a file under `module Admin` writes Admin
-    // without needing any other file that opens it. Its superclass after < still counts.
+    // Ruby: reopening a class or module is no use of it; its superclass after < still is.
     refs: [...new Set([...namesWritten(text.replace(/^([ \t]*(?:class|module)\s+)(?:::)?[A-Z][\w:]*/gm, "$1")), ...associationsOf(text)])],
   };
 }
 
-// A Rails model's associations, as the class each names: `class_name:` when given, else the symbol
-// camelized, singularized first for has_many and has_and_belongs_to_many (:line_items is LineItem).
-// A polymorphic one names no class. Only lines of code count, as each call starts its line.
+// Rails: an association names `class_name:` or its symbol camelized, singularized for has_many and has_and_belongs_to_many; a polymorphic one names no class.
 const ASSOCIATION = /^[ \t]*(has_many|has_one|belongs_to|has_and_belongs_to_many)\s*(?:\(\s*)?:(\w+)([^\n]*)/gm;
 
 function associationsOf(text) {
@@ -464,19 +395,7 @@ function associationsOf(text) {
   return classes;
 }
 
-// Rails' routes, read line by line with the blocks around each line: `namespace` and `scope` put a
-// path before their routes and a folder before their controllers; `resources` and `resource` stand
-// for their actions' routes, and in their block routes go under the record (`/orders/:order_id`),
-// or under `member` or `collection`. Each route is { m, p, line, controller, action }, the controller
-// by its path under app/controllers (admin/reports). A mounted engine or Rack app (`mount
-// Sidekiq::Web => "/sidekiq"`, `mount Blog::Engine, at: "/blog"`) is { m: "ANY", p, line, isMount },
-// answering every path under its own. A `draw` (`draw(:admin)`, `draw "admin/billing"`) is
-// { name, line, path, module, res }: the file config/routes/<name>.rb, read in its place with the
-// path, controller folder and resource (`res`: its controller, member and collection paths) around
-// it. A file under config/routes/ is read as if a resource (AROUND) may stand around its draw: a
-// route that needs it is left marked, `under` its "member" or "collection" path, or `ofResource`
-// for its controller, for the draw to fill in. `concern` and `constraints` options are not read; a block the
-// reader does not know keeps the one around it.
+// Rails: `namespace` and `scope` prefix a path and a controller folder; routes in a `resources` block nest under /orders/:order_id; `draw(:admin)` loads config/routes/admin.rb in place.
 const RESOURCE_ROUTES = [["GET", false, "", "index"], ["GET", false, "/new", "new"], ["POST", false, "", "create"], ["GET", true, "", "show"], ["GET", true, "/edit", "edit"], ["PATCH", true, "", "update"], ["PUT", true, "", "update"], ["DELETE", true, "", "destroy"]];
 const ROUTE_VERBS = new Set(["get", "post", "put", "patch", "delete", "match"]);
 const urlOfParts = (...parts) => `/${parts.join("/").replace(/\([^)]*\)/g, "").split("/").filter(Boolean).join("/")}`;
@@ -506,7 +425,6 @@ function railsRoutesOf(text, isDrawn) {
   return { routes, draws };
 }
 
-// The routes one line declares, and what a block it opens puts around the lines in it.
 function routeLine(here, word, rest, line) {
   if (word === "namespace") {
     const name = valueOf(rest.split(",")[0]);
@@ -534,9 +452,7 @@ function routeLine(here, word, rest, line) {
   return { routes: [] };
 }
 
-// `resources :orders` (and `:orders, :items`) as its seven actions, `resource :profile` as its six
-// (no index, no :id, ProfilesController), narrowed by only: and except:, renamed by controller:,
-// path: and param:. Its block goes under the first one named.
+// Rails: `resources` stands for seven actions, `resource` for six (no index, no :id, plural controller name).
 function resourceRoutes(here, isSingular, rest, line) {
   const names = all(/:(\w+)/g, rest.split(/(?:^|,)\s*(?:\w+:(?!:)|:\w+\s*=>)/)[0]).map((m) => m[1]);
   const only = listOf(optionOf(rest, "only", true));
@@ -557,9 +473,7 @@ function resourceRoutes(here, isSingular, rest, line) {
   return { routes, inside };
 }
 
-// get, post, put, patch, delete and match (with via:): to a "controller#action" given by to: or =>,
-// or in a resource's block to an action of its controller by name (`post :refund`), on: putting it
-// under the record or its collection.
+// Rails: `to:` or `=>` names "controller#action"; in a resource's block `post :refund` names an action, and `on:` puts it under the member or collection.
 function verbRoutes(here, word, rest, line) {
   const target = /(?:\bto:\s*|:to\s*=>\s*|=>\s*)["']([\w/]+)#(\w+)["']/.exec(rest);
   const first = /^(['"])([^'"]*)\1|^:(\w+)/.exec(rest);
@@ -576,8 +490,6 @@ function verbRoutes(here, word, rest, line) {
   return methods.map((m) => ({ m, p: urlOfParts(base, segment), line, controller, action, ...marks }));
 }
 
-// An option's value as written after `key:` or `:key =>`: a symbol or string's text, or with
-// `isRaw` the text of a list as well.
 function optionOf(rest, key, isRaw = false) {
   const raw = new RegExp(`(?:\\b${key}:\\s*|:${key}\\s*=>\\s*)(\\[[^\\]]*\\]|%[iw]\\[[^\\]]*\\]|:\\w+|"[^"]*"|'[^']*')`).exec(rest)?.[1];
   if (raw === undefined) return null;
@@ -591,9 +503,7 @@ const pluralOf = (word) => (/[^aeiou]y$/.test(word) ? `${word.slice(0, -1)}ies` 
 
 const camelize = (word) => word.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("");
 
-// A plural English word made singular, as Rails' own inflections do for the usual model names: a
-// few irregular and uncountable words, then the common endings. Only the last word of line_items
-// changes.
+// Approximates Rails' inflections for common model names; only the last word of line_items changes.
 const IRREGULAR = { people: "person", men: "man", women: "woman", children: "child", mice: "mouse", geese: "goose", oxen: "ox", teeth: "tooth", feet: "foot", criteria: "criterion", data: "datum", media: "medium", indices: "index", matrices: "matrix", vertices: "vertex", analyses: "analysis", crises: "crisis", theses: "thesis", shoes: "shoe", movies: "movie" };
 const UNCOUNTABLE = new Set(["equipment", "information", "rice", "money", "species", "series", "fish", "sheep", "news", "jeans", "police", "metadata", "feedback", "staff"]);
 const SINGULAR_ENDINGS = [
@@ -617,13 +527,7 @@ export function singularOf(plural) {
   return plural.slice(0, at) + (IRREGULAR[last] ?? (ending ? last.replace(...ending) : last));
 }
 
-// Elixir: the modules a file defines, nested ones by their full name (read from indentation), and
-// what it aliases, imports, uses and requires (`alias A.B.{C, D}` is A.B.C and A.B.D). Names are
-// written in full or short after an alias, so `aliases` holds each short name with its full one: an
-// alias's last part or its `as:`, and a nested module's first part, which Elixir aliases inside the
-// module around it. `prefixes` are the modules a Phoenix router's scopes put before the controllers
-// they name (`scope "/", ShopWeb do`). `refs` are the names its code writes, its alias lines, module
-// lines and @moduledoc and @doc text left out.
+// Elixir aliases a nested module's first part inside the module around it; a Phoenix `scope "/", ShopWeb do` prefixes the controllers it names.
 function extractElixir(_path, text) {
   const modules = [];
   const open = [];
@@ -666,10 +570,7 @@ function extractElixir(_path, text) {
   };
 }
 
-// Swift: the modules a file imports, the types and functions it defines at its top level (`types`
-// holds those other files can see, private and fileprivate ones left out), and the names it writes.
-// `extension Order` uses Order; it does not define it. A Swift file sees the types of its own module
-// and of the modules it imports, so the resolver keeps each type under its module's name.
+// Swift: a file sees its own module's types and those of modules it imports; `extension Order` uses Order, it does not define it.
 const SWIFT_DEF = /^(?:@\w+(?:\([^)\n]*\))?\s+)*((?:(?:public|package|internal|private|fileprivate|open|final|indirect|nonisolated|distributed)\s+)*)(?:class|struct|enum|protocol|actor|typealias|func)\s+([A-Za-z_]\w*)/gm;
 
 function extractSwift(_path, text) {
@@ -680,10 +581,6 @@ function extractSwift(_path, text) {
   return { imports, defs, routes: [], requests: [], types, refs: namesWritten(text) };
 }
 
-// The capitalized names a file's code writes, dotted or :: names whole (Orders.Checkout,
-// Orders::Checkout), each once, with those on comment lines and on its using, namespace and import
-// lines left out.
-// `pattern` may widen what counts as a name, as Java and Kotlin's names written in full do.
 const NAME = /(?<![\w.:$])[A-Z]\w*(?:(?:\.|::)[A-Z]\w*)*/g;
 export function namesWritten(text, pattern = NAME) {
   const names = new Set();

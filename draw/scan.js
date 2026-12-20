@@ -1,13 +1,8 @@
-// Reads a project: its repos (the folder's own, or the repos side by side in it), every code file
-// git knows in them, and what each file imports, defines, answers and asks for. Mechanical work,
-// with no Claude in it.
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 import { extract, langOf } from "./extract.js";
 import { aliasesOf, cargoCrateOf, csprojOf, dartPackageOf, dirOf, endpointFor, goModuleOf, joinPath, psr4Of, resolverFor } from "./resolve.js";
 
-// Folders whose files are installed, built or charted, never written: left out even where git
-// keeps them. In a folder git does not know, the usual build and cache folders are left out too.
 const SKIPPED = new Set(["node_modules", "vendor", "dist", ".next", ".nuxt", ".svelte-kit", "__pycache__", ".chartroom", ".git"]);
 const SKIPPED_WITHOUT_GIT = new Set(["build", "out", "target", "coverage", ".turbo", ".cache", ".venv", "venv"]);
 const READ_AT_ONCE = 64;
@@ -20,8 +15,6 @@ async function git(dir, args) {
 
 const isSkipped = (path, isPlain) => path.split("/").some((part) => SKIPPED.has(part) || (isPlain && SKIPPED_WITHOUT_GIT.has(part))) || /\.(min\.js|map)$/.test(path) || /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/.test(path);
 
-// The repos to read: the one the folder is in (only the part under the folder), else each repo in
-// a folder up to two levels down. A folder with neither is read as plain files.
 async function reposOf(root) {
   const top = await git(root, ["rev-parse", "--show-toplevel"]);
   if (top.ok) return [{ path: "", dir: root }];
@@ -39,7 +32,6 @@ async function reposOf(root) {
 
 const isRepo = (dir) => stat(join(dir, ".git")).then(() => true, () => false);
 
-// Every path in a repo that git tracks or would track, relative to the repo's folder.
 async function pathsIn(repo) {
   if (repo.isPlain) return walk(repo.dir, "");
   const listed = await git(repo.dir, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
@@ -58,7 +50,6 @@ async function walk(dir, prefix) {
   return out;
 }
 
-// A file's text, however big; null for what is not a file, or not text.
 async function readText(path) {
   const info = await stat(path).catch(() => null);
   if (!info?.isFile()) return null;
@@ -72,9 +63,6 @@ async function inBatches(items, work) {
   return out;
 }
 
-// The project read: its repos, its code files with what each says, the endpoints, and the links
-// between files (imports, and requests matched to the endpoint that answers them), plus the
-// packages and outside hosts each file uses. `onFile` hears how far reading has got.
 export async function scan(folder, { onFile = () => {} } = {}) {
   const root = await realpath(folder);
   const repos = await reposOf(root);
@@ -91,7 +79,6 @@ export async function scan(folder, { onFile = () => {} } = {}) {
   listed.sort((a, b) => a.path.localeCompare(b.path));
   let read = 0;
   const files = (await inBatches(listed, async (file) => {
-    // A file that cannot be read (gone since git listed it, or not ours to read) is left out alone.
     const text = await readText(join(root, file.path)).catch((error) => {
       console.log(`chartroom: ${file.path} was left out: ${error.message}`);
       return null;
@@ -141,8 +128,6 @@ async function repoFacts(repos) {
 
 const joinUrl = (...parts) => `/${parts.join("/").split("/").filter(Boolean).join("/")}`;
 
-// Where each file's routes are mounted: the path a router is mounted at in the file that imports
-// it, after the path that file is mounted at itself, followed a few files deep.
 function prefixesOf(files, resolve) {
   const mounted = [];
   for (const file of files) {
@@ -157,11 +142,6 @@ function prefixesOf(files, resolve) {
   return prefixOf;
 }
 
-// Where a file's own routes are answered, each with the file that declares it (`from`): in the file
-// itself, except in a Rails app's config/routes.rb (beside a config/application.rb), whose routes
-// and those of the files it draws (see drawRoutes) each go to the controller that answers them.
-// `drawn` holds each file drawn, by the file that draws it. A config/routes.rb outside a Rails app,
-// and a file under config/routes/, has no routes of its own: a drawn file's come with the draw.
 function routesAnswered(file, byPath) {
   if (file.lang !== "ruby" || !/(^|\/)config\/routes(\.rb$|\/)/.test(file.path)) return { routes: file.routes.map((route) => ({ ...route, file: file.path, from: file.path })), drawn: [] };
   const app = dirOf(dirOf(file.path));
@@ -170,10 +150,6 @@ function routesAnswered(file, byPath) {
   return out;
 }
 
-// A routes file's routes under the path, controller folder and resource around it, then those of
-// each file it draws, config/routes/<name>.rb of the app as Rails reads it, under the path, folder
-// and resource around the draw. A route that needs a resource where there is none is left out, and a
-// draw of a missing file, or of one already being drawn, adds nothing.
 function drawRoutes(file, around, out) {
   for (const { under, ofResource, ...route } of file.routes) {
     const base = under ? around.res?.[under] : around.path;
@@ -189,17 +165,12 @@ function drawRoutes(file, around, out) {
   }
 }
 
-// The resource a draw stands in, its paths and controller under those around the drawing file; the
-// one around that file when the draw is at its top.
 function resourceAround(res, around) {
   if (!res) return null;
   if (res.isAround) return around.res ?? null;
   return { controller: joinPath(around.module, res.controller), member: joinUrl(around.path, res.member), collection: joinUrl(around.path, res.collection) };
 }
 
-// A Rails route on the controller that answers it, at its action's `def` (its first line when it
-// has none, as for an action a parent or concern defines), with the class it names; or on the file
-// that declares it when the controller has no file, as a mount is.
 function routeAnsweredIn(file, { controller, action, ...route }, { app, byPath }) {
   const answerer = controller && byPath.get(joinPath(app, `app/controllers/${controller}_controller.rb`));
   if (!answerer) return { ...route, file: file.path, from: file.path };
@@ -208,8 +179,6 @@ function routeAnsweredIn(file, { controller, action, ...route }, { app, byPath }
   return { ...route, line, file: answerer.path, from: file.path, className };
 }
 
-// The files with their imports resolved, the endpoints, and the links: one per pair of files and
-// kind, with how many imports or requests it stands for.
 export function connect(files, resolve) {
   const links = new Map();
   const link = (a, b, kind, label) => {

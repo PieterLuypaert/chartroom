@@ -1,17 +1,8 @@
-// Finding a card by name: every part, outside service, file and endpoint of a chart, and those a
-// query matches, best first, each with the level it sits on. Plain functions over the chart
-// (model.js), so bun tests them without the app. The index is made once per chart: a search runs
-// on every key typed, and a 6000-file chart must stay quick to search.
 import { inSlices, sliceClock, straight, trailOf } from "./model.js";
 
 const MAX_FOUND = 20;
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 
-// Every card to find: what it is (`ref`, `kind`, `label`), the level it sits on (`focus`) and
-// where that is in words (`where`), an endpoint's method and path (`route`), and the words it is
-// found by, lowercased once: its name, its path or route, and what it does. In slices, for the
-// panel to make it ahead of the first key typed, as on a big chart it takes longer than Herdr lets
-// a key wait.
 export const searchIndexOf = (chart) => straight(indexSteps(chart));
 export const searchIndexInSlices = (chart, pause) => inSlices(indexSteps(chart), pause);
 
@@ -41,7 +32,6 @@ function* indexSteps(chart) {
   return index;
 }
 
-// The parts a level is inside, in words ("Server › Orders"), or the app's name for the top level.
 function placesOf(chart) {
   const places = new Map();
   return (focus) => {
@@ -50,11 +40,6 @@ function placesOf(chart) {
   };
 }
 
-// The cards a query matches, best first and at most MAX_FOUND: every word of it found in a card's
-// name, path or route, or what it does. Those whose name starts with the query come first, then
-// those whose name holds it, then path or route, then the rest; parts before files and endpoints,
-// shorter names first. Only the best are kept while looking, as one letter can match thousands of
-// cards and sorting them all takes longer than Herdr lets a view wait.
 export function searchChart(index, query) {
   const asked = query.trim().toLowerCase();
   if (!asked) return [];
@@ -72,8 +57,6 @@ export function searchChart(index, query) {
   return best.map(({ one }) => one);
 }
 
-// How good a match is, as one number: where the query is found, then parts before the rest, then
-// shorter names. Names alike in all three go in the order of their letters.
 const orderOf = (one, asked) => rankOf(one, asked) * 2048 + (one.ref.startsWith("n:") ? 0 : 1024) + Math.min(one.label.length, 1023);
 const isBefore = (a, b) => a.order < b.order || (a.order === b.order && a.one.label < b.one.label);
 

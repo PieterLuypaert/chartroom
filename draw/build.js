@@ -1,19 +1,12 @@
-// The chart the panel reads (.chartroom/chart.json): the parts and outside services as nodes, the
-// files and endpoints with their names, and every link, by file and by part.
 import { routeKey } from "./describe.js";
 import { OTHER_ID } from "./parts.js";
 
 export const CHART_SCHEMA = "chartroom/chart@1";
-// The part for files no part's patterns match.
 const OTHER = { id: OTHER_ID, parent: null, label: "Other files", kind: "misc", summary: "Files no part claims yet.", paths: [] };
 
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 const nameFromPath = (path) => baseName(path).replace(/\.[^.]+$/, "").replace(/[-_.]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (char) => char.toUpperCase());
 
-// The chart as .chartroom/chart.json holds it: JSON in ASCII alone, every other character written
-// as \uXXXX, and each part, file, endpoint and link on a line of its own after the rest. The panel
-// reads a big chart in parts by the byte, which must not end inside a character, and parses it a
-// line at a time (mods/chartroom/model.js), so no one slice of its work parses all of it.
 const ascii = (text) => text.replace(/[\u007f-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 export function chartText(chart) {
@@ -58,14 +51,9 @@ export function buildChart({ scan, parts, owner, described, generatedAt = new Da
   };
 }
 
-// What a card's explanation is written from, as a fingerprint (`rev`), so the explanation is kept
-// until that changes: a part's name and summary, the path and hash of every file in it or its
-// parts, and the other end of every link across its edge; a file's name, description and hash, and
-// the other end of each of its links; an outside service's name, summary and links.
 function revsOf({ nodes, files, links, hashOf }) {
   const parentOf = new Map(nodes.map((node) => [node.id, node.parent ?? null]));
   const ownerOf = new Map(files.map((file) => [file.p, file.n]));
-  // The cards a link's end is on: its file, if it is one, then each part it sits in.
   const cardsOf = (ref) => {
     const cards = ref.startsWith("f:") ? [ref] : [];
     let id = ref.startsWith("f:") ? ownerOf.get(ref.slice(2)) : ref.slice(2);
@@ -84,7 +72,6 @@ function revsOf({ nodes, files, links, hashOf }) {
   return new Map([...seen].map(([ref, entries]) => [ref, Bun.hash(JSON.stringify([...about.get(ref), ...entries.sort()])).toString(16)]));
 }
 
-// Each part's files and lines, its parts' included.
 function statsOf(files, parts, ownerOf) {
   const parentOf = new Map(parts.map((part) => [part.id, part.parent]));
   const stats = new Map(parts.map((part) => [part.id, { files: 0, loc: 0 }]));
@@ -97,9 +84,6 @@ function statsOf(files, parts, ownerOf) {
   return stats;
 }
 
-// The scan's links between files, a link from each file to the outside services its packages,
-// addresses and programs are theirs, and the links Claude named between parts. A service named
-// before programs were read has none.
 function linksOf(scan, parts) {
   const links = scan.links.map((link) => ({ a: `f:${link.a}`, b: `f:${link.b}`, k: link.k, w: link.w, labels: link.labels }));
   for (const file of scan.files) {

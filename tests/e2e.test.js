@@ -6,10 +6,6 @@ import { asksFor, asksFrom, CHANGED, explainKey, FIND_ASKS, FIND_EXPLAIN, FIND_M
 import { cardIdOn, isExplanationCurrent, levelOf, readChart } from "../mods/chartroom/model.js";
 import { elkLevel, fromElk } from "../mods/chartroom/layout.js";
 
-// The whole way the panel takes, end to end: the same shell snippets it runs, the real draw/
-// scripts in the background, and a fake claude in place of the real one. A project in a home of
-// its own is drawn, its levels laid out by ELK, asked about per card and per level, explained,
-// and brought up to date after a commit.
 const root = join(import.meta.dir, "..");
 const script = (name) => join(root, "draw", name);
 const work = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-e2e-")));
@@ -42,7 +38,6 @@ const until = async (what, isDone, ms = 20000) => {
   throw new Error(`timed out after ${ms} ms waiting for ${what}`);
 };
 const map = () => mapFrom(sh(FIND_MAP, join(project, "web", "src")).stdout);
-// A drawing that ended after `since` (the start of the one before it).
 const drawn = (since = "") => until(map, (found) => !found.isDrawing && ["done", "failed"].includes(found.progress?.step) && found.progress.startedAt > since);
 const asked = () => readFileSync(claudeLog, "utf8").trim().split("\n");
 const asks = () => asksFrom(sh(FIND_ASKS, project).stdout);
@@ -84,7 +79,6 @@ describe("a project drawn, explored, asked about and updated", () => {
     const run = Bun.spawnSync(["bun", script("lay.js"), payload], { env });
     expect(run.exitCode).toBe(0);
     const { layouts } = JSON.parse(run.stdout.toString());
-    // As the panel does: ELK's places, with the direction they were asked in.
     const placed = (key, level, direction) => fromElk(level, { ...layouts[key], direction }, { zoom: 1, viewWidth: 1200, insideLabel: level.focus === null ? "Parts" : "Inside" });
     for (const [key, level, direction] of [["top:RIGHT", top, "RIGHT"], ["api:DOWN", api, "DOWN"]]) {
       expect(layouts[key].error).toBeUndefined();

@@ -1,13 +1,4 @@
 #!/bin/sh
-# Puts the Chartroom into the Herdr app: links the mod into ~/.config/herdr-app/mods, binds
-# cmd-alt-f (full size) and cmd-alt-shift-f (the panel) in keys.json, and adds the panel and the
-# tab bar's button to a layout of your own.
-# Herdr replaces its own layouts (main, terminals, win98) on every start, so for one of those the
-# Chartroom goes into a copy, <name>-chart, which it makes and shows while the app is open. Run it
-# again any time, after a pull too: the mod is linked anew (from whichever chartroom checkout runs
-# it), keys and layouts already set are left alone, and every file it changes is kept beside it
-# first.
-#
 #   ./install.sh [layout]     the layout to add the panel to; default: the one shown now
 set -eu
 
@@ -17,8 +8,7 @@ stamp=$(date +%Y%m%d-%H%M%S)
 
 fail() { echo "install: $*" >&2; exit 1; }
 
-# herdr-app, the Herdr app's command line: from the PATH, else from ~/.local/bin, which a new
-# terminal on macOS does not search.
+# A new terminal on macOS does not search ~/.local/bin.
 herdr=$(command -v herdr-app 2>/dev/null || true)
 if [ -z "$herdr" ] && [ -x "$HOME/.local/bin/herdr-app" ]; then herdr="$HOME/.local/bin/herdr-app"; fi
 [ -n "$herdr" ] || fail "needs herdr-app, the Herdr app's command line, on the PATH or in ~/.local/bin"
@@ -34,9 +24,7 @@ is_chartroom_link() {
   esac
 }
 
-# The app does not see edits behind the link, so linking again is what makes it load the mod anew
-# (after a pull, say). A link to another chartroom checkout points here instead; anything else at
-# that place is left alone.
+# The app does not see edits behind the link: linking again reloads the mod.
 link_mod() {
   src="$here/mods/chartroom" dest="$app_home/mods/chartroom"
   if [ -L "$dest" ] && is_chartroom_link "$dest"; then
@@ -50,10 +38,6 @@ link_mod() {
   echo "mod: linked $dest"
 }
 
-# Each key in keys.json: added when free, and moved to its new action when it still does one the
-# Chartroom gave it before (layout.toggle:chartroom or a chartroom.* command). A key the person
-# bound to something else is left alone. keys.json is kept beside it once before the first change,
-# unless this makes it.
 add_keys() {
   keys="$app_home/keys.json" ours="$here/keys.json" kept=""
   if [ ! -f "$keys" ]; then echo '{}' >"$keys" && kept=new; fi
@@ -66,7 +50,6 @@ add_keys() {
       *) echo "key: $key does $bound; bind $action to a free key in $keys yourself" >&2; continue ;;
     esac
     if [ -z "$kept" ]; then cp "$keys" "$keys.backup-$stamp" && kept=yes; fi
-    # Written beside it first, so a failing jq leaves keys.json as it was.
     jq --arg k "$key" --arg a "$action" '.global[$k] = $a' "$keys" >"$keys.tmp" || { rm -f "$keys.tmp"; fail "could not set $key in $keys"; }
     mv "$keys.tmp" "$keys"
     echo "key: $key does $action${bound:+ (it did $bound)}"
@@ -78,8 +61,6 @@ shown_layout() {
   jq -r '.layout // "main"' "$app_home/shared.json" 2>/dev/null || echo main
 }
 
-# A panel an earlier install let grow to 960 px is kept to 600, so a laptop keeps room for the
-# terminals; full size is the Chartroom's own tab.
 narrow_panel() {
   name=$1 file=$2
   if ! jq -e '[.. | objects | select(.id? == "chartroom" and (.max // 0) > 600)] | length > 0' "$file" >/dev/null; then echo "layout: $name has the panel already"; return; fi
@@ -89,10 +70,6 @@ narrow_panel() {
   echo "layout: the panel in $name is at most 600 px wide now ($name.json was kept as $name.json.old-$stamp)"
 }
 
-# The layout the Chartroom goes into, in $layout. It is tried first, so a layout that cannot take
-# the Chartroom changes nothing. One of Herdr's own is replaced on every start, so it goes into a
-# copy, <name>-chart: made with layout.clone, which also shows it, or shown when an earlier install
-# made it. Both need the app open; with it closed, nothing is changed.
 own_layout() {
   layout=$1
   [ -f "$app_home/layouts/$layout.json" ] || fail "there is no layout $app_home/layouts/$layout.json"
@@ -129,7 +106,6 @@ add_blocks() {
   echo "layout: added the panel and the button to $name ($name.json was kept as $name.json.old-$stamp)"
 }
 
-# ELK (elkjs), which lays the charts out; without it they get the plain layout.
 install_packages() {
   if (cd "$here" && bun install --frozen-lockfile >/dev/null 2>&1); then echo "packages: installed"
   else echo "packages: bun install failed, so the charts get the plain layout until it works" >&2; fi

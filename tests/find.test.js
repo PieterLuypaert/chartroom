@@ -4,8 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asksFor, asksFrom, CHANGED, chartedFrom, chartInParts, FIND_ASKS, FIND_CHARTS, FIND_MAP, fromScratchWords, INLINE_BYTES, mapFrom, START_ASK, START_DRAW, STOP_ASK, STOP_DRAW } from "../mods/chartroom/find.js";
 
-// A home with projects in it, and stand-ins for draw/draw.js: one that sleeps, one that records how
-// it was started.
 const home = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-")));
 const write = (path, text) => {
   mkdirSync(join(path, ".."), { recursive: true });
@@ -35,12 +33,9 @@ const drawing = project("harbour", {
   ".chartroom/draw.log": "scanning\n"
 });
 const failed = project("lighthouse", { ".chartroom/progress.json": '{"step":"failed","error":"no claude"}', ".chartroom/draw.log": "line one\nNot logged in\n" });
-// A pid that runs, but is no drawing: this test's own.
 const stale = project("pier", { ".chartroom/chart.json": '{"schema":"chartroom/chart@1"}', ".chartroom/pid": String(process.pid) });
 const bare = project("dock", {});
-// A drawing that failed in a folder of projects: the projects below it are not its.
 write(join(home, "code", ".chartroom", "progress.json"), '{"step":"failed"}');
-// A map in home itself is no project's.
 write(join(home, ".chartroom", "chart.json"), '{"schema":"chartroom/chart@1"}');
 
 const sh = (script, ...args) => {
@@ -72,7 +67,7 @@ describe("FIND_MAP", () => {
 });
 
 describe("a chart bigger than one exec hands back", () => {
-  // A program run through Herdr hands back at most 8 MiB, so a bigger chart comes in parts.
+  // Herdr hands back at most 8 MiB of a program's output.
   const text = `{"schema":"chartroom/chart@1","files":[${Array.from({ length: 400000 }, (_, index) => `{"p":"src/file-${index}.ts","d":"What file ${index} does."}`).join(",")}]}`;
   const big = project("armada", { ".chartroom/chart.json": text });
   const runHere = async (args) => {

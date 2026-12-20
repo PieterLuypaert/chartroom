@@ -1,5 +1,3 @@
-// A stand-in for `claude -p` in the drawer's tests: it answers in the shape of the JSON schema it is
-// given, from what the prompt lists, and logs what it was asked to FAKE_CLAUDE_LOG.
 import { appendFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
@@ -36,8 +34,6 @@ function described() {
   };
 }
 
-// A question: an answer naming the first two cards listed, and one the chart does not have. The log
-// says which model it was asked on ("default" with no --model).
 function answered() {
   const cards = [...prompt.matchAll(/^CARD (\S+)/gm)].map((m) => m[1]);
   const model = args.includes("--model") ? args[args.indexOf("--model") + 1] : "default";

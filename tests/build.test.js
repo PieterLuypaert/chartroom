@@ -3,8 +3,6 @@ import { readFileSync } from "node:fs";
 import { levelOf, readChart } from "../mods/chartroom/model.js";
 import { buildChart, chartText } from "../draw/build.js";
 
-// A shop: a website, a server with an orders part inside it, and a mail service. The website's
-// page asks the orders part for its list.
 const PARTS = {
   project: { name: "Shop", summary: "Sells things." },
   parts: [
@@ -27,7 +25,6 @@ function drawn({ hashes = HASHES, links = [PAGE_TO_LIST], generatedAt = "2026-11
   return Object.fromEntries([...chart.nodes.map((node) => [`n:${node.id}`, node.rev]), ...chart.files.map((file) => [`f:${file.p}`, file.rev])]);
 }
 
-// The cards whose rev differs between two drawings.
 const changed = (before, after) => Object.keys(before).filter((ref) => before[ref] !== after[ref]).sort();
 
 describe("buildChart's rev", () => {
