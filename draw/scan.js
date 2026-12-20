@@ -157,22 +157,41 @@ function prefixesOf(files, resolve) {
   return prefixOf;
 }
 
-// Where a file's own routes are answered: in the file itself, except in a Rails app's
-// config/routes.rb (beside a config/application.rb), whose routes each go to the controller that
-// answers them, at its action's `def` (its first line when it has none, as for an action a parent
-// or concern defines), or stay in config/routes.rb when the controller has no file, as a mount does. Elsewhere a
-// config/routes.rb has no routes. Each route a controller answers carries the class it names.
+// Where a file's own routes are answered, each with the file that declares it (`from`): in the file
+// itself, except in a Rails app's config/routes.rb (beside a config/application.rb), whose routes
+// and those of the files it draws (see drawRoutes) each go to the controller that answers them.
+// `drawn` holds each file drawn, by the file that draws it. A config/routes.rb outside a Rails app,
+// and a file under config/routes/, has no routes of its own: a drawn file's come with the draw.
 function routesAnswered(file, byPath) {
-  if (file.lang !== "ruby" || !/(^|\/)config\/routes\.rb$/.test(file.path)) return file.routes.map((route) => ({ ...route, file: file.path }));
+  if (file.lang !== "ruby" || !/(^|\/)config\/routes(\.rb$|\/)/.test(file.path)) return { routes: file.routes.map((route) => ({ ...route, file: file.path, from: file.path })), drawn: [] };
   const app = dirOf(dirOf(file.path));
-  if (!byPath.has(joinPath(app, "config/application.rb"))) return [];
-  return file.routes.map(({ controller, action, ...route }) => {
-    const answerer = controller && byPath.get(joinPath(app, `app/controllers/${controller}_controller.rb`));
-    if (!answerer) return { ...route, file: file.path };
-    const line = answerer.actions?.find((one) => one.name === action)?.line ?? 1;
-    const className = `${controller.split("/").map((part) => part.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join("")).join("::")}Controller`;
-    return { ...route, line, file: answerer.path, className };
-  });
+  const out = { routes: [], drawn: [] };
+  if (file.path === joinPath(app, "config/routes.rb") && byPath.has(joinPath(app, "config/application.rb"))) drawRoutes(file, { app, byPath, path: "", module: "", seen: [file.path] }, out);
+  return out;
+}
+
+// A routes file's routes under the path and controller folder around it, then those of each file it
+// draws, config/routes/<name>.rb of the app as Rails reads it, under the path and folder around the
+// draw. A draw of a missing file, or of one already being drawn, adds nothing.
+function drawRoutes(file, around, out) {
+  for (const route of file.routes) out.routes.push(routeAnsweredIn(file, { ...route, p: joinUrl(around.path, route.p), controller: route.controller && joinPath(around.module, route.controller) }, around));
+  for (const draw of file.draws ?? []) {
+    const drawn = around.byPath.get(joinPath(around.app, `config/routes/${draw.name}.rb`));
+    if (!drawn || around.seen.includes(drawn.path)) continue;
+    out.drawn.push({ from: file.path, to: drawn.path, name: draw.name });
+    drawRoutes(drawn, { ...around, path: joinUrl(around.path, draw.path), module: joinPath(around.module, draw.module), seen: [...around.seen, drawn.path] }, out);
+  }
+}
+
+// A Rails route on the controller that answers it, at its action's `def` (its first line when it
+// has none, as for an action a parent or concern defines), with the class it names; or on the file
+// that declares it when the controller has no file, as a mount is.
+function routeAnsweredIn(file, { controller, action, ...route }, { app, byPath }) {
+  const answerer = controller && byPath.get(joinPath(app, `app/controllers/${controller}_controller.rb`));
+  if (!answerer) return { ...route, file: file.path, from: file.path };
+  const line = answerer.actions?.find((one) => one.name === action)?.line ?? 1;
+  const className = `${controller.split("/").map((part) => part.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join("")).join("::")}Controller`;
+  return { ...route, line, file: answerer.path, from: file.path, className };
 }
 
 // The files with their imports resolved, the endpoints, and the links: one per pair of files and
@@ -191,11 +210,14 @@ export function connect(files, resolve) {
   const byPath = new Map(files.map((file) => [file.path, file]));
   const routes = [];
   for (const file of files) {
+    const answered = routesAnswered(file, byPath);
+    for (const one of answered.drawn) link(one.from, one.to, "import", one.name);
     const linked = new Set();
-    for (const { className, ...route } of routesAnswered(file, byPath)) {
+    for (const { className, from, ...route } of answered.routes) {
       routes.push({ ...route, p: joinUrl(prefixOf.get(file.path) ?? "", file.prefix ?? "", route.p) });
-      if (className && !linked.has(route.file)) link(file.path, route.file, "import", className);
-      if (className) linked.add(route.file);
+      if (!className || linked.has(`${from}>${route.file}`)) continue;
+      link(from, route.file, "import", className);
+      linked.add(`${from}>${route.file}`);
     }
   }
   const out = files.map((file) => {
@@ -213,7 +235,7 @@ export function connect(files, resolve) {
       const route = request.host && !/^(localhost|127\.0\.0\.1)$/.test(request.host) ? null : endpointFor({ ...request, file: file.path }, routes);
       if (route) link(file.path, route.file, "http", `${route.m === "ANY" ? request.m : route.m} ${route.p}`);
     }
-    const { imports, requests, mounts, prefix, refs, actions, usings, declares, opens, aliases, prefixes, types, ...kept } = file;
+    const { imports, requests, mounts, prefix, refs, actions, draws, usings, declares, opens, aliases, prefixes, types, ...kept } = file;
     return { ...kept, packages: [...packages], hosts: [...hosts], requestCount: requests.length };
   });
   return { files: out, routes, links: [...links.values()] };
