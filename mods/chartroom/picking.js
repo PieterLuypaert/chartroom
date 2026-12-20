@@ -1,0 +1,103 @@
+import { exec, focused, notify, pickFolder, run, spaces } from "herdr";
+import { pickerItems, projectsOf } from "./model.js";
+import { chartedFrom, FIND_CHARTS } from "./find.js";
+import { pickerRows } from "./projects.js";
+import { BLOCK, MOD, PINNED, PICKED, baseName, store } from "./shared.js";
+
+const MAX_PICKED = 8;
+
+export class Picking {
+  projects() {
+    return projectsOf(spaces(), this.picked);
+  }
+
+  togglePicker(cx) {
+    this.isPicking = !this.isPicking;
+    this.isSearching = false;
+    if (this.isPicking) {
+      const rows = pickerRows(this.projects());
+      const current = rows.findIndex((row) => (row.kind === "follow" ? !this.pinned : row.kind === "project" && row.project.folder === this.pinned?.folder && row.project.on === (this.pinned.on ?? null)));
+      this.cursor = Math.max(0, current);
+      this.showPicked();
+      this.checkCharts(cx);
+    }
+    cx.notify();
+  }
+
+  showPicked() {
+    const item = pickerItems(this.projects()).findIndex((one) => one.row === this.cursor);
+    if (item >= 0) this.projectScroll.scroll_to_item(item);
+  }
+
+  checkCharts(cx) {
+    const byMachine = new Map();
+    for (const project of this.projects()) {
+      if (!byMachine.has(project.on)) byMachine.set(project.on, []);
+      byMachine.get(project.on).push(project);
+    }
+    for (const [on, projects] of byMachine) {
+      cx.spawn(async (cx) => {
+        try {
+          const result = await exec("sh", ["-c", FIND_CHARTS, "find", ...projects.map((project) => project.folder)], { on });
+          if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for charts ended with ${result.code}`);
+          const found = chartedFrom(result.stdout);
+          for (const project of projects) this.charted.set(project.key, { map: found.get(project.folder) ?? null, error: null });
+        } catch (error) {
+          for (const project of projects) this.charted.set(project.key, { map: null, error: `${on ?? "This computer"} did not answer: ${error.message ?? error}` });
+        }
+        cx.notify();
+      });
+    }
+  }
+
+  onRow(row, cx) {
+    if (row.kind === "follow") this.pin(null, cx);
+    else if (row.kind === "project") this.pin({ folder: row.project.folder, on: row.project.on, label: row.project.label }, cx);
+    else this.chooseFolder(cx);
+  }
+
+  pin(project, cx) {
+    this.pinned = project;
+    store(PINNED, project);
+    this.isPicking = false;
+    this.refresh(cx);
+    this.enter(cx);
+    cx.notify();
+  }
+
+  chooseFolder(cx) {
+    cx.spawn(async (cx) => {
+      try {
+        const folder = await pickFolder({ prompt: "Chart" });
+        if (!folder) return;
+        this.picked = [folder, ...this.picked.filter((one) => one !== folder)].slice(0, MAX_PICKED);
+        store(PICKED, this.picked);
+        this.pin({ folder, on: null, label: baseName(folder) }, cx);
+      } catch (error) {
+        notify({ title: "Chartroom", body: `The folder picker did not open: ${error.message ?? error}`, level: "error" });
+      }
+    });
+  }
+
+  spaceFor(place) {
+    const list = spaces();
+    return place.space ?? list.find((one) => one.folder === place.cwd && (one.machine ?? null) === place.on)?.id ?? list.find((one) => one.active)?.id ?? null;
+  }
+
+  openFullSize() {
+    const place = this.place;
+    if (!place?.cwd) return;
+    const space = spaces().find((one) => one.active);
+    const ours = space ? this.fullSizeTab(space) : null;
+    if (ours) return run("tab.select", { id: ours });
+    const folder = this.folder ?? place.cwd;
+    const project = this.pinned ?? { folder, on: place.on, label: this.chart?.name ?? baseName(folder) };
+    run("tab.new", { space: this.spaceFor(place), name: "Chartroom", mod: MOD, props: { tab: true, project, focus: this.focus, selected: this.selected } });
+  }
+
+  hide() {
+    const pane = focused()?.pane;
+    run("layout.hide", { id: BLOCK });
+    if (pane) run("pane.focus", { pane });
+  }
+}

@@ -1,0 +1,159 @@
+import { settings } from "herdr";
+
+const ENTER_MS = 30;
+const MOVE_MS = 260;
+const MIN_ZOOM = 0.6;
+const MAX_ZOOM = 1.6;
+const DRAG_STEP = 4;
+const KEEP_IN_VIEW = 120;
+const WHEEL_REST_MS = 160;
+const HEADING_HEIGHT = 130;
+
+export class Viewport {
+  enter(cx) {
+    const count = ++this.levelCount;
+    this.zoom = null;
+    this.pan = { x: 0, y: 0 };
+    this.isEntering = true;
+    cx.timer.after(ENTER_MS, (cx) => {
+      if (this.levelCount !== count) return;
+      this.isEntering = false;
+      cx.notify();
+    });
+  }
+
+  light(cx) {
+    const count = ++this.litCount;
+    this.isLitEntering = true;
+    cx.timer.after(ENTER_MS, (cx) => {
+      if (this.litCount !== count) return;
+      this.isLitEntering = false;
+      cx.notify();
+    });
+  }
+
+  // The app reports sizes without its zoom applied.
+  unzoomed(size) {
+    const zoom = Number(settings()?.zoom) || 1;
+    return { width: size.width / zoom, height: size.height / zoom };
+  }
+
+  resized(reported, cx) {
+    const size = this.unzoomed(reported);
+    const isChange = this.hasSize && Math.round(size.width) !== Math.round(this.size.width);
+    this.size = size;
+    this.hasSize = true;
+    if (isChange && this.chart) this.moving(cx);
+    cx.notify();
+  }
+
+  moving(cx) {
+    const count = ++this.moveCount;
+    this.isMoving = true;
+    cx.timer.after(MOVE_MS, (cx) => {
+      if (this.moveCount !== count) return;
+      this.isMoving = false;
+      cx.notify();
+    });
+  }
+
+  zoomTo(next, cx, around = null) {
+    const before = this.zoomNow();
+    this.zoom = next === null ? null : Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
+    if (next === null) this.pan = { x: 0, y: 0 };
+    else if (around) {
+      const scale = this.zoom / before;
+      this.panTo((this.pan.x + around.x) * scale - around.x, (this.pan.y + around.y) * scale - around.y);
+    }
+    this.moving(cx);
+    cx.notify();
+  }
+
+  wheelZoom(next, around, cx) {
+    const before = this.zoomNow();
+    this.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
+    if (around) {
+      const scale = this.zoom / before;
+      this.panTo((this.pan.x + around.x) * scale - around.x, (this.pan.y + around.y) * scale - around.y);
+    }
+    const count = ++this.wheelCount;
+    this.isWheeling = true;
+    cx.timer.after(WHEEL_REST_MS, (cx) => {
+      if (count !== this.wheelCount) return;
+      this.isWheeling = false;
+      cx.notify();
+    });
+    cx.notify();
+  }
+
+  panTo(x, y) {
+    const laid = this.memo?.laid;
+    const view = this.visible();
+    const width = Math.max(laid?.width ?? 0, KEEP_IN_VIEW);
+    const height = Math.max((laid?.height ?? 0) + (this.isWide() ? this.headingNow() : 0), KEEP_IN_VIEW);
+    const between = (value, low, high) => Math.min(high, Math.max(low, value));
+    this.pan = { x: between(x, KEEP_IN_VIEW - view.width, width - KEEP_IN_VIEW), y: between(y, KEEP_IN_VIEW - view.height, height - KEEP_IN_VIEW) };
+  }
+
+  pressed(e) {
+    this.drag = { x: e.position.x, y: e.position.y, pan: { ...this.pan } };
+    this.didDrag = false;
+    this.isCardClick = false;
+  }
+
+  dragged(e, cx) {
+    if (!this.drag) return;
+    const dx = e.position.x - this.drag.x;
+    const dy = e.position.y - this.drag.y;
+    if (!this.didDrag && Math.hypot(dx, dy) < DRAG_STEP) return;
+    this.didDrag = true;
+    this.panTo(this.drag.pan.x - dx, this.drag.pan.y - dy);
+    cx.notify();
+  }
+
+  released(cx) {
+    if (!this.drag) return;
+    this.drag = null;
+    cx.notify();
+  }
+
+  visible() {
+    return this.viewSize ?? { width: this.chartWidth(), height: this.size.height };
+  }
+
+  headingSized(size, cx) {
+    const height = this.unzoomed(size).height;
+    if (Math.round(height) === Math.round(this.headingHeight ?? -1)) return;
+    this.headingHeight = height;
+    cx.notify();
+  }
+
+  zoomNow() {
+    return this.memo?.laid?.zoom ?? 1;
+  }
+
+  headingNow() {
+    return this.headingHeight ?? HEADING_HEIGHT * this.zoomNow();
+  }
+
+  hover(id, isHovered, cx) {
+    const next = isHovered ? id : this.hovered === id ? null : this.hovered;
+    if (next === this.hovered) return;
+    this.hovered = next;
+    cx.notify();
+  }
+
+  wheel(e, cx) {
+    if (!this.memo?.laid || this.isSearching || this.isPicking) return;
+    const m = e.modifiers ?? {};
+    const dx = e.delta?.x ?? 0;
+    const dy = e.delta?.y ?? 0;
+    if (!(m.shift || m.platform) && this.memo.laid.lines) {
+      if (Math.abs(dy) >= 0.5) this.wheelZoom(this.zoomNow() * Math.pow(1.0025, dy), e.local_position ?? null, cx);
+    } else {
+      this.panTo(this.pan.x - dx, this.pan.y - dy);
+      cx.notify();
+    }
+    cx.stop_propagation();
+  }
+}
