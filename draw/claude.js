@@ -1,15 +1,8 @@
-// The person's own Claude, headless: `claude -p` in the project's folder, on their own login, with
-// at most the tools that read (never the ones that write or run commands), and its answer checked
-// against a JSON schema by Claude Code itself.
-
-// Another claude for tests: CHARTROOM_CLAUDE names the program to run instead.
 const CLAUDE = process.env.CHARTROOM_CLAUDE || "claude";
-// A call that has not answered in this long is stopped.
 const CALL_MS = 15 * 60 * 1000;
 const running = new Set();
 let isStopping = false;
 
-// Stops every call still running, and any asked after, as the drawing does when it is stopped.
 export function stopAll() {
   isStopping = true;
   for (const child of running) child.kill();
@@ -27,6 +20,7 @@ export async function askClaude({ cwd, prompt, schema, model = null, tools = [] 
 
 async function callOnce({ cwd, prompt, schema, model, tools }) {
   if (isStopping) throw Object.assign(new Error("the drawing was stopped"), { isFinal: true });
+  // claude -p checks the answer against --json-schema itself.
   const args = ["-p", "--output-format", "json", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "", "--tools", tools.join(","), "--json-schema", JSON.stringify(schema)];
   if (tools.length) args.push("--allowedTools", ...tools);
   if (model) args.push("--model", model);

@@ -1,13 +1,3 @@
-// Draws a project's chart with the person's own Claude:
-//
-//   bun draw/draw.js <folder> [--update]
-//
-// The Chartroom panel runs it in the background. It reads the code, asks Claude for the app's parts,
-// then for a name and a description of every file and endpoint, and writes the chart to
-// <folder>/.chartroom/chart.json. While it works, .chartroom/progress.json says how far it is and
-// .chartroom/pid which process to stop. An update asks only about what changed since the last
-// chart, and for the parts again only when many files fit none of them. One drawing at a time:
-// the pid file is the lock, and a second drawing of the same folder leaves without a word written.
 import { mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +7,6 @@ import { batchesOf, describeAll, routeKey } from "./describe.js";
 import { buildChart, chartText } from "./build.js";
 import { scan } from "./scan.js";
 
-// More than this share of files in no part asks Claude for the parts again on an update.
 const UNASSIGNED_SHARE = 0.15;
 const PARTS_TOOLS = ["Read", "Grep", "Glob"];
 
@@ -26,14 +15,11 @@ const isUpdate = process.argv.includes("--update");
 const out = join(folder ?? ".", ".chartroom");
 const progress = { pid: process.pid, step: "scan", isUpdate, startedAt: new Date().toISOString(), done: 0, total: 0, note: "", error: null };
 
-// Written whole and then moved into place, so the panel never reads half of one.
 async function writeWhole(path, text) {
   await writeFile(`${path}.tmp`, text);
   await rename(`${path}.tmp`, path);
 }
 
-// One write at a time, in order: the describing batches report at once. A failed write still
-// rejects for its caller, and the next one goes ahead.
 let writing = Promise.resolve();
 function report(patch) {
   Object.assign(progress, patch, { updatedAt: new Date().toISOString() });
@@ -53,7 +39,6 @@ async function readJson(name) {
   }
 }
 
-// The parts from the last chart, or Claude's when there were none or many files fit none of them.
 async function partsFor(scanned, earlier) {
   if (earlier?.parts) {
     const owner = assign(scanned.files, earlier.parts.parts);
@@ -66,7 +51,6 @@ async function partsFor(scanned, earlier) {
   return { parts, owner: assign(scanned.files, parts.parts) };
 }
 
-// The names and descriptions: the last chart's for files that did not change, Claude's for the rest.
 async function describedFor(scanned, parts, owner, earlier) {
   const files = { ...earlier?.files };
   const endpoints = { ...earlier?.endpoints };
@@ -107,15 +91,12 @@ async function stop() {
   process.exit(1);
 }
 
-// Whether a process runs and is a drawing, so a pid a dead drawing left, and another program took
-// since, does not count.
 function isDrawing(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   const run = Bun.spawnSync(["ps", "-p", String(pid), "-o", "command="]);
   return run.exitCode === 0 && run.stdout.toString().includes("draw/draw.js");
 }
 
-// The lock: the pid file, made only when there is none. One a dead drawing left is taken over.
 async function takeLock() {
   const path = join(out, "pid");
   for (let tries = 0; tries < 2; tries += 1) {
@@ -132,7 +113,6 @@ async function takeLock() {
   return false;
 }
 
-// Gives the lock back, unless another drawing holds it by now.
 async function letGo() {
   const holder = Number(await readFile(join(out, "pid"), "utf8").catch(() => ""));
   if (holder === process.pid) await rm(join(out, "pid"), { force: true });
@@ -142,7 +122,6 @@ async function main() {
   if (!folder) throw new Error("usage: bun draw/draw.js <folder> [--update]");
   if ((await realpath(folder)) === (await realpath(homedir()))) throw new Error("the home folder is not a project: pick one");
   await mkdir(out, { recursive: true });
-  // The folder keeps itself out of git, and nothing else in the project is touched.
   await writeFile(join(out, ".gitignore"), "*\n");
   if (!(await takeLock())) {
     console.error("chartroom: a drawing of this folder runs already, so this one leaves it be");

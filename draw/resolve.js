@@ -1,9 +1,4 @@
-// Where each import leads, and which endpoint answers each web request. Paths are relative to the
-// project's folder, with "/" between folders; a repo is the folder its files sit under ("" for a
-// project that is one repo).
-
-// Adds a value to the list a map keeps under a key, in place: copying the list for each value grows
-// with the square of a big project's size.
+// In place: copying the list for each value is quadratic in a big project's size.
 const push = (map, key, value) => {
   if (!map.has(key)) map.set(key, []);
   map.get(key).push(value);
@@ -11,19 +6,14 @@ const push = (map, key, value) => {
 
 const JS_EXTS = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "vue", "svelte", "astro"];
 const NODE_BUILTINS = new Set(["assert", "async_hooks", "buffer", "child_process", "cluster", "crypto", "dns", "events", "fs", "http", "http2", "https", "module", "net", "os", "path", "perf_hooks", "process", "querystring", "readline", "stream", "string_decoder", "timers", "tls", "url", "util", "v8", "vm", "worker_threads", "zlib"]);
-// The packages Java, Kotlin and Android come with, which name no outside package.
 const JVM_PLATFORM = new Set(["java", "javax", "kotlin", "jdk", "android"]);
-// Rust's own crates, and the words a path starts with inside a crate.
 const RUST_OWN = new Set(["std", "core", "alloc", "proc_macro", "test", "crate", "self", "super"]);
 const PYTHON_STDLIB = new Set(["abc", "argparse", "asyncio", "base64", "collections", "contextlib", "copy", "csv", "dataclasses", "datetime", "decimal", "email", "enum", "functools", "glob", "hashlib", "hmac", "http", "importlib", "inspect", "io", "itertools", "json", "logging", "math", "operator", "os", "pathlib", "pickle", "random", "re", "secrets", "shutil", "signal", "socket", "sqlite3", "string", "subprocess", "sys", "tempfile", "textwrap", "threading", "time", "traceback", "typing", "unittest", "urllib", "uuid", "warnings", "zoneinfo", "__future__"]);
 
-// The libraries Ruby comes with, by the first part of what is required (net/http is net).
 const RUBY_STDLIB = new Set(["json", "set", "net", "uri", "yaml", "psych", "csv", "time", "date", "fileutils", "securerandom", "digest", "logger", "open3", "optparse", "pathname", "tempfile", "tmpdir", "erb", "bigdecimal", "benchmark", "English", "socket", "stringio", "timeout", "openssl", "base64", "pp", "forwardable", "singleton", "ostruct", "shellwords", "monitor", "observer", "zlib", "open-uri", "etc", "io", "ripper", "coverage", "objspace", "weakref", "delegate", "abbrev", "find", "prettyprint", "rbconfig", "resolv", "strscan", "syslog", "thread", "matrix", "prime", "rubygems", "bundler"]);
 
-// The modules Elixir and Erlang/OTP's Elixir side come with, which name no outside package.
 const ELIXIR_OWN = new Set(["Kernel", "Enum", "Stream", "List", "Map", "MapSet", "Keyword", "String", "Integer", "Float", "Tuple", "Range", "Atom", "Function", "IO", "File", "Path", "System", "Process", "Port", "Node", "Code", "Module", "Macro", "Access", "Agent", "Task", "GenServer", "Supervisor", "DynamicSupervisor", "Registry", "Application", "Logger", "Date", "DateTime", "NaiveDateTime", "Time", "Calendar", "URI", "Base", "Regex", "Exception", "Inspect", "Protocol", "Record", "Bitwise", "Version", "Config", "ExUnit", "Mix", "IEx", "EEx"]);
 
-// The modules Apple's platforms and Swift itself come with, which name no outside package.
 const SWIFT_OWN = new Set(["Swift", "Foundation", "FoundationNetworking", "Dispatch", "Darwin", "Glibc", "os", "OSLog", "Observation", "SwiftUI", "SwiftUICore", "UIKit", "AppKit", "WatchKit", "Combine", "SwiftData", "CoreData", "CoreGraphics", "CoreImage", "CoreLocation", "CoreML", "CoreMotion", "CoreBluetooth", "CoreText", "CoreAnimation", "QuartzCore", "MapKit", "AVFoundation", "AVKit", "Photos", "PhotosUI", "WebKit", "Charts", "WidgetKit", "StoreKit", "CloudKit", "Security", "CryptoKit", "Network", "UserNotifications", "Vision", "NaturalLanguage", "Speech", "ARKit", "RealityKit", "SceneKit", "SpriteKit", "GameKit", "HealthKit", "Contacts", "EventKit", "LocalAuthentication", "AuthenticationServices", "Metal", "MetalKit", "Accelerate", "simd", "XCTest", "Testing", "PackageDescription"]);
 
 export const dirOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
@@ -39,7 +29,6 @@ function normalize(path) {
   return out.join("/");
 }
 
-// The package an import names, as npm or PyPI knows it, or null for one of the language's own.
 export function packageOf(spec, lang) {
   if (lang === "js") {
     if (spec.startsWith("node:") || spec.startsWith("bun:")) return null;
@@ -53,7 +42,6 @@ export function packageOf(spec, lang) {
   if (lang === "go") return spec.includes(".") ? spec.split("/").slice(0, 3).join("/") : null;
   if (lang === "php") return spec.includes("\\") && !spec.startsWith("App\\") ? spec.split("\\")[0] : null;
   if (lang === "jvm") {
-    // The package's own parts are those before its first class (dagger.Module is dagger's).
     const parts = spec.replace(/\.\*$/, "").split(".");
     const firstClass = parts.findIndex((part) => /^[A-Z]/.test(part));
     const folders = firstClass > 0 ? parts.slice(0, firstClass) : parts;
@@ -77,15 +65,6 @@ export function packageOf(spec, lang) {
   return null;
 }
 
-// The resolver for a project: given a file and one of its imports, the files it leads to, or the
-// package it names. `aliases` are the TypeScript paths of each folder with a tsconfig, `goModules`
-// the module of each folder with a go.mod, `crates` the Rust crate of each folder with a Cargo.toml;
-// a file uses those of the folders it is in, nearest first. `dartPackages` are the Dart package of
-// each folder with a pubspec.yaml, which any file of the project may import by name. `csprojs` are
-// the folder of each .csproj and the usings it adds for all of that folder's files.
-//
-// The resolver's `inScope(file, name)` gives the files a name the file writes leads to, for the
-// languages whose files see types by name rather than by importing a file.
 export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], crates = [], dartPackages = [], csprojs = [] } = {}) {
   const paths = new Set(files.map((file) => file.path));
   const pythonModules = pythonIndex(files);
@@ -101,7 +80,7 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
     if (paths.has(base)) return base;
     for (const ext of JS_EXTS) if (paths.has(`${base}.${ext}`)) return `${base}.${ext}`;
     for (const ext of JS_EXTS) if (paths.has(`${base}/index.${ext}`)) return `${base}/index.${ext}`;
-    // A project's own declarations, only where no code file answers: types/index.d.ts for "../types".
+    // TypeScript falls back to declarations (types/index.d.ts for "../types") only where no code file answers.
     for (const declared of [`${base}.d.ts`, `${base}/index.d.ts`]) if (paths.has(declared)) return declared;
     const stripped = base.replace(/\.(js|jsx|mjs|cjs)$/, "");
     return stripped !== base ? jsFile(stripped) : null;
@@ -136,11 +115,6 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
   return resolve;
 }
 
-// Names in scope. Every type or module the project defines, by its full name (`declares`, with
-// the language's own separator), with the files that define it: a C# partial class or a Swift
-// type spread over extensions has several. `moreOf` gives the names a file defines beyond those it
-// declares, as Rails gives a file the name of its path. `words` holds every part of those names, so
-// a name whose first part is none of them (most names a file writes) is passed over at once.
 function namesIndex(files, moreOf = () => []) {
   const index = new Map();
   const words = new Set();
@@ -153,10 +127,6 @@ function namesIndex(files, moreOf = () => []) {
   return { index, words };
 }
 
-// The files a name leads to: the name, or else its longest leading part that is defined
-// (Order.Create is the type Order), under the first of `scopes` that defines it, other than the
-// file itself. A name the file defines itself leads nowhere.
-// With `isExact`, only the whole name is looked up, for a language whose names name no members.
 function lookUp({ index, words }, file, name, scopes, separator, isExact = false) {
   const parts = name.split(/\.|::/);
   if (!words.has(parts[0])) return [];
@@ -170,8 +140,7 @@ function lookUp({ index, words }, file, name, scopes, separator, isExact = false
   return [];
 }
 
-// C#: the namespaces the project declares, and the global usings of each group of files: those
-// under one .csproj's folder (the nearest), or of one repo where there is none.
+// C# global usings apply to every file of their .csproj.
 function csharpScopes(files, csprojs) {
   const own = new Set();
   const globals = new Map();
@@ -185,9 +154,7 @@ function csharpScopes(files, csprojs) {
   return { own: [...own], globals, groupOf, scopesOf: new Map() };
 }
 
-// The scopes a C# file's names are looked up in, in order: its own namespaces and those they are
-// inside (A.B, then A), its usings (a using static's type too), the global usings of its group,
-// and the global namespace.
+// C# looks a name up in its namespace and those around it, then its usings, then global usings, then the global namespace.
 function csharpScopesOf(file, { globals, groupOf, scopesOf }) {
   if (scopesOf.has(file.path)) return scopesOf.get(file.path);
   const scopes = [];
@@ -208,8 +175,6 @@ function csharpName(file, name, index, scopes) {
   return lookUp(index, file, name, csharpScopesOf(file, scopes), ".");
 }
 
-// A using static leads to the type it names. A using of no namespace of the project names a
-// package, by its first two parts (Stripe, Newtonsoft.Json); System and what is under it are C#'s own.
 function resolveCsharp(file, spec, index, { own }) {
   const using = (file.usings ?? []).find((one) => one.name === spec);
   const files = using?.isStatic ? lookUp(index, file, spec, [""], ".") : [];
@@ -217,9 +182,7 @@ function resolveCsharp(file, spec, index, { own }) {
   return { files, pkg: isOwn ? null : packageOf(spec, "csharp") };
 }
 
-// Elixir: a name is written in full (Shop.Orders, %Shop.Orders.Order{}), or short after an alias,
-// whose full name it then is; a controller a Phoenix router names is also looked up under each
-// module its scopes put before it. Only whole module names count: a function's name is lowercase.
+// Elixir module names are capitalized; a function's name is lowercase.
 function elixirName(file, name, index) {
   const [first, ...rest] = name.split(".");
   const alias = (file.aliases ?? []).findLast((one) => one.short === first);
@@ -227,19 +190,13 @@ function elixirName(file, name, index) {
   return lookUp(index, file, name, ["", ...(file.prefixes ?? [])], ".", true);
 }
 
-// An alias, import, use or require leads to the file that defines the module. One of a module the
-// project does not define names a package by its first part (Ecto, Phoenix, Oban), or none for
-// Elixir's own; a module under one of the project's own first parts (Shop.Generated) names none.
 function resolveElixir(file, spec, index, roots) {
   const files = lookUp(index, file, spec, [""], ".", true);
   if (files.length || index.index.has(`elixir|${spec}`)) return { files, pkg: null };
   return { files: [], pkg: roots.has(spec.split(".")[0]) ? null : packageOf(spec, "elixir") };
 }
 
-// Swift: where a Package.swift is, each folder right under its Sources/ and Tests/ is a module,
-// named after the folder; elsewhere a repo is one module, as an Xcode app is. A file's types are
-// kept under its module (ShopCore.Order). Its names are looked up in its own module, then in each
-// module of the project it imports, then as written (ShopCore.Order in full).
+// SwiftPM: each folder right under Sources/ and Tests/ is a module named after it; an Xcode app is one module.
 function swiftModules(files) {
   const packages = files.filter((file) => file.lang === "swift" && /(^|\/)Package\.swift$/.test(file.path)).map((file) => dirOf(file.path)).sort((a, b) => b.length - a.length);
   const names = new Set();
@@ -260,16 +217,11 @@ function swiftName(file, name, index, { names, moduleOf }) {
   return lookUp(index, file, name, [moduleOf.get(file.path), ...imported, ""], ".");
 }
 
-// An import of no module of the project and none of Apple's names the package of that module.
 function resolveSwift(spec, { names }) {
   return { files: [], pkg: names.has(spec) ? null : packageOf(spec, "swift") };
 }
 
-// Ruby: the files a require can reach, by their path below a lib/ (or, as RSpec and Minitest load
-// them, a spec/ or test/) of their repo; and the Rails apps, each the folder that holds a
-// config/application.rb. In a Rails app classes are loaded by name with no require: each folder right
-// under app/ is a root (and its concerns/), as is lib/, and a file defines the name of its path below
-// its root, camelized (app/services/orders/checkout_service.rb is Orders::CheckoutService).
+// RSpec and Minitest put spec/ and test/ on the load path. Rails autoloads by name: each folder under app/ (and its concerns/) and lib/ is a root, and a path below it camelized is the constant it defines.
 function rubyIndex(files) {
   const required = new Map();
   const apps = [];
@@ -294,9 +246,7 @@ function rubyIndex(files) {
   return { required, appOf, loadedAs };
 }
 
-// A require_relative ("./x") leads from the file's folder, .rb added; a require to the file below a
-// lib/ of the repo, else it names a package by its first part (stripe, aws-sdk-s3), or none for
-// Ruby's own.
+// Ruby: require_relative resolves from the file's own folder.
 function resolveRuby(file, spec, paths, { required }) {
   if (spec.startsWith(".")) {
     const path = joinPath(dirOf(file.path), spec.endsWith(".rb") ? spec : `${spec}.rb`);
@@ -306,13 +256,12 @@ function resolveRuby(file, spec, paths, { required }) {
   return found ? { files: [found], pkg: null } : { files: [], pkg: packageOf(spec, "ruby") };
 }
 
-// A .csproj's folder, and the usings it adds to every file under it (<Using Include="A.B" />).
+// A <Using Include="A.B" /> in a .csproj is a global using for its files.
 export function csprojOf(csprojText, dir) {
   const usings = [...csprojText.matchAll(/<Using\s+Include="([\w.]+)"(?![^>]*\bAlias=)(?![^>]*\bStatic="true")/g)].map((m) => m[1]);
   return { dir, usings };
 }
 
-// The entries of the folders a path is in, the nearest folder's first.
 const around = (entries, path) => entries.filter((entry) => !entry.dir || path.startsWith(`${entry.dir}/`)).sort((a, b) => b.dir.length - a.dir.length);
 
 function resolveJs(file, spec, jsFile, aliases) {
@@ -345,7 +294,6 @@ function resolvePhp(spec, paths, roots) {
   return { files: [], pkg: packageOf(spec, "php") };
 }
 
-// composer.json's PSR-4 roots: each namespace and the folder its classes are in.
 export function psr4Of(composerText, dir) {
   let composer;
   try {
@@ -358,17 +306,12 @@ export function psr4Of(composerText, dir) {
   return Object.entries(roots).flatMap(([prefix, targets]) => [targets].flat().map((target) => ({ dir, prefix, target: joinPath(dir, target) })));
 }
 
-// The module a go.mod names, for the files in `dir`.
 export function goModuleOf(goModText, dir) {
   const module = /^module\s+(\S+)/m.exec(goModText)?.[1];
   return module ? { dir, module } : null;
 }
 
-// Every Python module by its dotted name, from the repo's top and from a src folder.
-// Every Python module by the dotted names it can be imported by. A project's code often runs from
-// a folder below the repo's top (backend/, src/), so a module is known by the end of its dotted
-// path too: two parts or more, and one alone only for a module at the top of a folder that is no
-// package (no __init__.py), as a script's own folder is. The first file to claim a name keeps it.
+// Python puts a script's own folder (no __init__.py) on sys.path, so its modules import by their bare name.
 function pythonIndex(files) {
   const modules = new Map();
   const packages = new Set(files.filter((file) => file.path.endsWith("/__init__.py")).map((file) => dirOf(file.path)));
@@ -386,7 +329,7 @@ function pythonIndex(files) {
   return modules;
 }
 
-// `from . import users` names a module too: each name is tried as one before the package itself.
+// Python: `from . import users` may name a module, not only a name in the package.
 function resolvePython(file, spec, modules, names) {
   const lookup = (name) => modules.get(`${file.repo}|${name}`) ?? modules.get(`${file.repo}|${name.replace(/^src\./, "")}`);
   if (spec.startsWith(".")) {
@@ -406,11 +349,6 @@ function resolvePython(file, spec, modules, names) {
   return { files: [], pkg: packageOf(spec, "python") };
 }
 
-// Java and Kotlin: every file by the names it can be imported by (its package with its own name, or
-// with a name it defines at its top level), and the files of each package. The first file to claim
-// a name keeps it. `roots` are the first three parts of the project's own packages, so an import of
-// its own code that leads to no file (generated code) names no outside package, while one of the
-// company whose packages the project's sit under (org.springframework.samples) still does.
 function jvmIndex(files) {
   const names = new Map();
   const packages = new Map();
@@ -425,13 +363,9 @@ function jvmIndex(files) {
   return { names, packages, roots: [...roots] };
 }
 
-// Java and Kotlin's types by their full names, for names in scope: the capitalized names a file
-// defines at its top level, under its package.
 const jvmTypesOf = (file) => (file.lang === "jvm" ? (file.defs ?? []).filter((name) => /^[A-Z]/.test(name)).map((name) => (file.namespace ? `${file.namespace}.${name}` : name)) : []);
 
-// A name a Java or Kotlin file writes is looked up as Java does: a name one of its imports names is
-// left to that import, so it does not count twice; then its own package, the packages it imports
-// with a wildcard, and the name in full.
+// Java: a single-type import wins over the file's own package, which wins over wildcard imports.
 function jvmName(file, name, index) {
   const first = name.split(".")[0];
   if ((file.imports ?? []).some((one) => !one.spec.endsWith(".*") && one.spec.split(".").pop() === first)) return [];
@@ -440,12 +374,7 @@ function jvmName(file, name, index) {
 
 const wildcardsOf = (file) => (file.imports ?? []).filter((one) => one.spec.endsWith(".*")).map((one) => one.spec.slice(0, -2));
 
-// An import leads to the file that defines its name. A wildcard leaves its package's files to the
-// names the file writes (see jvmName), which link each type it uses; one whose package has no type
-// the file writes leads to every file of the package, as a Kotlin file may import a package only
-// for its functions, whose lowercase names are not read. A static import or a class inside a class
-// leads to the file of the class it is in: the shorter names tried are those of classes, which
-// start with a capital.
+// A Kotlin wildcard import may be only for a package's top-level functions.
 function resolveJvm(file, spec, { names, packages, roots }, index) {
   const name = spec.replace(/\.\*$/, "");
   if (name !== spec && packages.has(name)) {
@@ -463,8 +392,7 @@ function resolveJvm(file, spec, { names, packages, roots }, index) {
   return { files: [], pkg: isOwn ? null : packageOf(spec, "jvm") };
 }
 
-// A Cargo.toml's crate: the name its code is used by (its library's name, else its package's, with
-// - as _), for the files in `dir`. A workspace's own Cargo.toml names none.
+// Cargo: a crate is used by its [lib] name, else its package name with - as _; a workspace root names none.
 export function cargoCrateOf(cargoText, dir) {
   const names = {};
   let section = "";
@@ -478,9 +406,7 @@ export function cargoCrateOf(cargoText, dir) {
   return name ? { dir, name: name.replaceAll("-", "_") } : null;
 }
 
-// Where a Rust file's module path starts, and the path: a lib.rs, main.rs or build.rs is a crate's
-// root, as is a file right in a crate's tests/, examples/, benches/ or src/bin/. Any other file is
-// a module of the nearest root above it: src/a/b.rs and src/a/b/mod.rs are both a::b.
+// Cargo: lib.rs, main.rs, build.rs and each file right in tests/, examples/, benches/ or src/bin/ are crate roots; src/a/b.rs and src/a/b/mod.rs are both a::b.
 function rustModuleOf(path, crateDir, rootDirs) {
   if (/(^|\/)(lib|main|build)\.rs$/.test(path)) return { base: dirOf(path), path: [], isRoot: true };
   const own = /^(tests|examples|benches|src\/bin)\//.exec(crateDir ? path.slice(crateDir.length + 1) : path)?.[1];
@@ -491,16 +417,11 @@ function rustModuleOf(path, crateDir, rootDirs) {
   return { base, path: segments.at(-1) === "mod" ? segments.slice(0, -1) : segments, isRoot: false };
 }
 
-// A use path leads to the file of the deepest module it names: crate:: from the crate's root,
-// self:: and super:: from the file's own module, a crate's name into that crate of the project, and
-// a first name that is a module inside the file's own (as `mod scan; use scan::Progress;`) there.
-// An item of a crate's root (crate::Config) leads to its root file. Any other first name is a
-// crate from outside, or one of Rust's own.
+// Rust 2018: a first name may be a module declared in the file itself (`mod scan; use scan::Progress;`).
 function resolveRust(file, spec, { paths, crates, rootDirs }) {
   const crate = around(crates, file.path)[0];
   const here = rustModuleOf(file.path, crate?.dir ?? "", rootDirs);
   const segments = spec.replace(/^::/, "").split("::").filter((one) => one && one !== "*");
-  // The file of the deepest module along `path` that is at least `least` names long.
   const moduleFile = (base, path, least = 1) => {
     for (let end = path.length; end >= least; end -= 1) {
       const at = joinPath(base, ...path.slice(0, end));
@@ -525,15 +446,12 @@ function resolveRust(file, spec, { paths, crates, rootDirs }) {
   return { files: [], pkg: packageOf(spec, "rust") };
 }
 
-// A pubspec.yaml's package: the name it is imported by, for the files in `dir`.
 export function dartPackageOf(pubspecText, dir) {
   const name = /^name:\s*['"]?(\w+)/m.exec(pubspecText)?.[1];
   return name ? { dir, name } : null;
 }
 
-// A relative URI leads from the file's folder; package:<name>/<path> to <path> under the lib/ of the
-// project's package <name>, the one in the file's own repo first. dart: is Dart's own, and any other
-// package:<name> is the outside package <name>.
+// Dart: package:<name>/<path> is <path> under the lib/ of package <name>; dart: is the SDK's own.
 function resolveDart(file, spec, paths, packages) {
   const found = (path) => ({ files: paths.has(path) ? [path] : [], pkg: null });
   if (!/^\w+:/.test(spec)) return found(joinPath(dirOf(file.path), spec));
@@ -553,8 +471,7 @@ function resolveGo(spec, goDirs, found) {
   return { files: [], pkg: packageOf(spec, "go") };
 }
 
-// JSON with comments and trailing commas made plain JSON. Comments are found outside strings only,
-// so "@/*" and "**/*.ts" stay as they are.
+// tsconfig paths such as "@/*" hold comment openers, so comments are only stripped outside strings.
 export function withoutComments(text) {
   let out = "";
   for (let i = 0; i < text.length; i += 1) {
@@ -574,7 +491,6 @@ export function withoutComments(text) {
   return out.replace(/,(\s*[}\]])/g, "$1");
 }
 
-// Where the string that starts at `start` (its opening quote) ends, just past its closing quote.
 function endOfString(text, start) {
   for (let i = start + 1; i < text.length; i += 1) {
     if (text[i] === "\\") i += 1;
@@ -583,9 +499,6 @@ function endOfString(text, start) {
   return text.length;
 }
 
-// A tsconfig's paths as prefixes to try, each with the folders it stands for, for the files in
-// `dir` (the tsconfig's folder). JSON with comments and trailing commas is read as TypeScript
-// reads it.
 export function aliasesOf(tsconfigText, dir) {
   let config;
   try {
@@ -602,17 +515,12 @@ export function aliasesOf(tsconfigText, dir) {
     isExact: !key.endsWith("*"),
     targets: targets.map((target) => joinPath(base, target.replace(/\*$/, ""))),
   })).sort((a, b) => b.prefix.length - a.prefix.length);
-  // With a baseUrl, a bare import is looked for under it before it counts as a package.
+  // TypeScript looks a bare import up under baseUrl before node_modules.
   return options.baseUrl ? [...paths, { dir, prefix: "", targets: [base] }] : paths;
 }
 
 const segmentsOf = (path) => path.split("/").filter(Boolean).map((part) => (/^(:|\{|<|\[|\*)/.test(part) ? ":" : part.toLowerCase()));
 
-// The endpoint that answers a request: its path ends the way the request's does, a variable part
-// matching anything, and at least one fixed part the same. The longest such match wins, one as long
-// as the request before one that is not. A request that names only part of the address (its start
-// lives in settings) still finds its endpoint. Two equal matches in different files are a guess,
-// so the request is left without one. A mount answers what no other endpoint does (see mountFor).
 export function endpointFor(request, routes) {
   const asked = segmentsOf(request.path);
   let best = null;
@@ -631,8 +539,6 @@ export function endpointFor(request, routes) {
   return mountFor(asked, request.file, routes);
 }
 
-// The mount whose path the request's starts with, a variable part matching anything; the longest
-// such mount wins, and two as long in different files are a guess. A mount at / answers nothing.
 function mountFor(asked, file, routes) {
   let best = null;
   for (const route of routes) {
@@ -645,8 +551,6 @@ function mountFor(asked, file, routes) {
   return best && !best.isTied ? best.route : null;
 }
 
-// How many fixed parts the two share from their ends, or 0 when they part ways. The request may
-// lack one leading part of the route's (a prefix kept in settings).
 function suffixScore(asked, answered) {
   let fixed = 0;
   for (let i = 1; i <= answered.length; i += 1) {

@@ -1,15 +1,3 @@
-// How true the chart's descriptions are, measured: for each project folder given, a sample of its
-// files that have not changed since their drawing is described again with draw/describe.js as it is
-// now, and a stronger model reads each file whole and judges the description against it: right,
-// partly (true but missing the file's main job, or too vague), or wrong (says what the code does
-// not do). With --compare, the chart's own descriptions of the same files are judged too, so a
-// change to describing can be measured before and after on the same files.
-//
-//   bun scripts/check-descriptions.js [--sample 10] [--compare] <folder>...
-//
-// It runs on the person's own Claude (a describing call for each part in the sample, and one or two
-// judging calls a folder),
-// so only by hand: no test runs it. The sample is the same every time for the same files.
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -34,7 +22,6 @@ const perFolder = sampleAt >= 0 ? Number(args[sampleAt + 1]) : 10;
 const folders = args.filter((arg, index) => !arg.startsWith("--") && !(sampleAt >= 0 && index === sampleAt + 1));
 if (!folders.length) throw new Error("usage: bun scripts/check-descriptions.js [--sample 10] [--compare] <folder>...");
 
-// The files described in the folder's chart and unchanged since, in an order fixed by their paths.
 function sampleOf(folder, chart, state, count) {
   const unchanged = chart.files.filter((file) => {
     if (!file.d || !existsSync(join(folder, file.p))) return false;
@@ -44,7 +31,6 @@ function sampleOf(folder, chart, state, count) {
   return { unchanged: unchanged.length, sample: unchanged.sort((a, b) => order(a) - order(b)).slice(0, count) };
 }
 
-// The sampled files described again, as a drawing describes them now.
 async function describedAgain(folder, chart, sample) {
   const scanned = await scan(folder);
   const { uses, usedBy } = usesOf(scanned.links);
@@ -55,7 +41,6 @@ async function describedAgain(folder, chart, sample) {
     const routes = scanned.routes.filter((route) => route.file === one.p);
     return digestOf(file, { uses: uses.get(one.p) ?? [], usedBy: usedBy.get(one.p) ?? 0, routes, head: headOf(await readFile(join(folder, one.p), "utf8")) });
   };
-  // A part's files together, with that part's summary, as a drawing describes them.
   const byPart = new Map();
   for (const one of sample) byPart.set(one.n, [...(byPart.get(one.n) ?? []), one]);
   const described = new Map();

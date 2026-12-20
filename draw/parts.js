@@ -1,6 +1,3 @@
-// The parts of an app, as Claude sees them from the scan: what to ask, the shape of its answer,
-// and which part each file belongs to.
-
 export const KINDS = ["ui", "service", "worker", "feature", "library", "data", "config", "test", "misc"];
 const MAX_TREE_LINES = 260;
 const MAX_ENDPOINTS = 80;
@@ -31,9 +28,6 @@ export const PARTS_SCHEMA = {
   },
 };
 
-// What Claude is asked: the project's folders with how much code is in each, its endpoints, the
-// packages, outside addresses and programs its code uses, and what a good answer looks like. With the parts
-// of an earlier chart, it is asked to keep them where they still fit.
 export function partsPrompt(scan, earlier = null) {
   const packages = countBy(scan.files.flatMap((file) => file.packages));
   const hosts = countBy(scan.files.flatMap((file) => file.hosts));
@@ -72,8 +66,6 @@ function countBy(values) {
   return [...counts].sort((a, b) => b[1] - a[1]);
 }
 
-// The folders as an indented list, each with its files and lines, the biggest kept when it would
-// run too long.
 export function treeOf(files) {
   const folders = new Map();
   for (const file of files) {
@@ -93,13 +85,9 @@ export function treeOf(files) {
   return [...shown].sort().map((key) => `${"  ".repeat(key.split("/").length - 1)}${key.split("/").pop()}/  ${folders.get(key).files} files, ${folders.get(key).loc} lines`);
 }
 
-// The id kept for the files no part claims (build.js): Claude's own part by that name is renamed.
 export const OTHER_ID = "other";
 const ownId = (id) => (id === OTHER_ID ? `${OTHER_ID}-part` : id);
 
-// Claude's answer made whole: ids unique and none of them the one kept for unclaimed files, every
-// parent there, and no part its own parent or ancestor (the part that closes a loop goes to the
-// top), so every part sits somewhere on the chart.
 export function checkParts(answer) {
   const ids = new Set();
   const parts = [];
@@ -136,9 +124,6 @@ function breakLoops(parts) {
   }
 }
 
-// A glob as a pattern: ** any folders, * any name, ? one character, {a,b} either. A path with none
-// of these stands for itself and, when it is a folder, everything in it. A leading ./ or / means
-// the project's folder, as the paths are relative to it anyway.
 export function globToRegExp(written) {
   const glob = written.trim().replace(/^(\.\/|\/)+/, "");
   const escape = (value) => value.replace(/[.+^${}()|[\]\\]/g, "\\$&");
@@ -163,8 +148,6 @@ export function globToRegExp(written) {
   return new RegExp(`^${out.replace(/\/$/, "/.*")}$`);
 }
 
-// Which part each file belongs to: the deepest part with a pattern that matches it, the first
-// one of those when two are as deep. A file no pattern matches belongs to none (null).
 export function assign(files, parts) {
   const depthOf = new Map();
   const byId = new Map(parts.map((part) => [part.id, part]));

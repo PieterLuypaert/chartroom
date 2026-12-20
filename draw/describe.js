@@ -1,12 +1,7 @@
-// A plain-English name and description for every file and endpoint, asked of Claude one batch of
-// a part's files at a time, several batches at once. Each file goes with a short digest of what
-// the scan saw in it and its first lines, so a batch is one quick answer without tools.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { askClaude } from "./claude.js";
 
-// Adds a value to the list a map keeps under a key, in place: copying the list for each value grows
-// with the square of a big project's size.
 const push = (map, key, value) => {
   if (!map.has(key)) map.set(key, []);
   map.get(key).push(value);
@@ -16,7 +11,6 @@ const BATCH = 40;
 const AT_ONCE = 4;
 const HEAD_LINES = 24;
 const MAX_LINE = 160;
-// Describing is many small answers, so it runs on a faster model than finding the parts.
 const MODEL = process.env.CHARTROOM_DESCRIBE_MODEL || "sonnet";
 
 const text = { type: "string" };
@@ -26,7 +20,6 @@ export const DESCRIBE_SCHEMA = { type: "object", required: ["files", "endpoints"
 export const routeKey = (route) => `${route.m} ${route.p} @ ${route.file}`;
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 
-// The files in batches, each batch one part's files.
 export function batchesOf(files, owner) {
   const byPart = new Map();
   for (const file of files) {
@@ -38,7 +31,6 @@ export function batchesOf(files, owner) {
   return batches;
 }
 
-// Which files each file uses, and how many use it, from the scan's links.
 export function usesOf(links) {
   const uses = new Map();
   const usedBy = new Map();
@@ -61,13 +53,10 @@ export function describePrompt({ project, part, digests }) {
   ].join("\n");
 }
 
-// At most `most` of a list, joined, and how many more there are.
 const upTo = (list, most, joiner) => list.slice(0, most).join(joiner) + (list.length > most ? ` and ${list.length - most} more` : "");
 const MAX_NAMES = 60;
 const MAX_TITLE = 100;
 
-// What the scan saw in a file, and its first lines past the imports: every name it defines and every
-// test it holds (up to 60 each), so a big file is described by all it holds.
 export function digestOf(file, { uses, usedBy, routes, head }) {
   const lines = [`FILE ${file.path} (${file.loc} lines)`];
   if (file.doc) lines.push(`  comment: ${file.doc}`);
@@ -88,8 +77,6 @@ export function headOf(source) {
     .map((line) => line.slice(0, MAX_LINE));
 }
 
-// Every batch described, AT_ONCE at a time. A batch Claude could not do is left out and its error
-// kept; the files in it are asked for again on the next update.
 export async function describeAll({ root, project, parts, batches, scan, onDone }) {
   const { uses, usedBy } = usesOf(scan.links);
   const routesOf = new Map();

@@ -1,13 +1,3 @@
-// Lays chart levels out with ELK, the Eclipse layout engine: the panel calls
-//
-//   bun draw/lay.js '<levels as JSON>'
-//
-// with {levels: [{key, direction, cards: [{id, band, w, h}], lines: [{key, from, to}]}]} and reads
-// {layouts: {<key>: {width, height, cards: {<id>: [x, y]}, lines: {<key>: [[x, y], ...]}}}} back.
-// A level is three bands in the direction asked ("RIGHT" or "DOWN"): what uses the part (band 0),
-// what is inside it (1), what it uses (2). Every line leaves its card through a port of its own
-// on the side facing the way the chart reads and comes in on the opposite side, and runs at right
-// angles around the cards. A level ELK could not lay out comes back as {error}.
 import ELK from "elkjs/lib/elk-api.js";
 
 const SIDES = { RIGHT: ["EAST", "WEST"], DOWN: ["SOUTH", "NORTH"] };
