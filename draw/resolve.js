@@ -612,12 +612,12 @@ const segmentsOf = (path) => path.split("/").filter(Boolean).map((part) => (/^(:
 // matching anything, and at least one fixed part the same. The longest such match wins, one as long
 // as the request before one that is not. A request that names only part of the address (its start
 // lives in settings) still finds its endpoint. Two equal matches in different files are a guess,
-// so the request is left without one.
+// so the request is left without one. A mount answers what no other endpoint does (see mountFor).
 export function endpointFor(request, routes) {
   const asked = segmentsOf(request.path);
   let best = null;
   for (const route of routes) {
-    if (route.file === request.file) continue;
+    if (route.file === request.file || route.isMount) continue;
     if (request.m !== "ANY" && route.m !== "ANY" && request.m !== route.m) continue;
     const answered = segmentsOf(route.p);
     if (!answered.length || answered.length > asked.length + 1) continue;
@@ -626,6 +626,21 @@ export function endpointFor(request, routes) {
     const score = fixed + (answered.length === asked.length ? 0.5 : 0);
     if (!best || score > best.score) best = { route, score, isTied: false };
     else if (score === best.score && route.file !== best.route.file) best.isTied = true;
+  }
+  if (best) return best.isTied ? null : best.route;
+  return mountFor(asked, request.file, routes);
+}
+
+// The mount whose path the request's starts with, a variable part matching anything; the longest
+// such mount wins, and two as long in different files are a guess. A mount at / answers nothing.
+function mountFor(asked, file, routes) {
+  let best = null;
+  for (const route of routes) {
+    if (!route.isMount || route.file === file) continue;
+    const mounted = segmentsOf(route.p);
+    if (!mounted.length || mounted.length > asked.length || mounted.some((part, at) => part !== ":" && asked[at] !== ":" && part !== asked[at])) continue;
+    if (!best || mounted.length > best.length) best = { route, length: mounted.length, isTied: false };
+    else if (mounted.length === best.length && route.file !== best.route.file) best.isTied = true;
   }
   return best && !best.isTied ? best.route : null;
 }

@@ -160,14 +160,14 @@ function prefixesOf(files, resolve) {
 // Where a file's own routes are answered: in the file itself, except in a Rails app's
 // config/routes.rb (beside a config/application.rb), whose routes each go to the controller that
 // answers them, at its action's `def` (its first line when it has none, as for an action a parent
-// or concern defines), or stay in config/routes.rb when the controller has no file. Elsewhere a
+// or concern defines), or stay in config/routes.rb when the controller has no file, as a mount does. Elsewhere a
 // config/routes.rb has no routes. Each route a controller answers carries the class it names.
 function routesAnswered(file, byPath) {
   if (file.lang !== "ruby" || !/(^|\/)config\/routes\.rb$/.test(file.path)) return file.routes.map((route) => ({ ...route, file: file.path }));
   const app = dirOf(dirOf(file.path));
   if (!byPath.has(joinPath(app, "config/application.rb"))) return [];
   return file.routes.map(({ controller, action, ...route }) => {
-    const answerer = byPath.get(joinPath(app, `app/controllers/${controller}_controller.rb`));
+    const answerer = controller && byPath.get(joinPath(app, `app/controllers/${controller}_controller.rb`));
     if (!answerer) return { ...route, file: file.path };
     const line = answerer.actions?.find((one) => one.name === action)?.line ?? 1;
     const className = `${controller.split("/").map((part) => part.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join("")).join("::")}Controller`;
