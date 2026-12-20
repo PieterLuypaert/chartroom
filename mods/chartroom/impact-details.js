@@ -1,0 +1,87 @@
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { ICONS, iconOf, plural, TYPE, heading, chainWords, section, thin } from "./ui-kit.js";
+
+export function impactSection(t, impact) {
+  const { section } = impact;
+  const isUsedBy = section.direction !== "uses";
+  const counted = section.counts.parts === 0 ? (isUsedBy ? "Nothing on the chart depends on it." : "It relies on nothing on the chart.")
+    : `${plural(section.counts.parts, "part")} and ${plural(section.counts.files, "file")} ${isUsedBy ? "depend on it" : "it relies on"}`;
+  const row = (id, icon, label, files, words, chain, onClick) => {
+    const isPointed = impact.hovered === id;
+    return v_flex().id(`impact-${id}`).flex_none().px(8).py(5).gap(3).rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+      .when(isPointed, (el) => el.bg(t.hover))
+      .on_hover((isHovered, cx) => impact.onHoverRow(id, isHovered, cx))
+      .on_click((_e, cx) => onClick(cx))
+      .child(h_flex().min_w(0).gap(8).items_center()
+        .child(svg(icon).size(13).flex_none().text_color(t.muted))
+        .child(div().flex_shrink_1().min_w(0).max_w(170).truncate().child(label))
+        .when(files > 0, (el) => el.child(div().flex_none().text_size(TYPE.small).text_color(t.dim).child(plural(files, "file"))))
+        .child(div().flex_1().min_w(0).truncate().text_size(TYPE.label).text_color(t.dim).child(words)))
+      .when(isPointed && chain.length > 1, (el) => el.child(div().pl(21).text_size(TYPE.small).line_height(TYPE.labelLine).text_color(t.muted).child(chainWords(chain))));
+  };
+  const words = (one) => (one.steps === 1 ? (one.carries.length ? one.carries.slice(0, 3).join(" · ") + (one.carries.length > 3 ? ` +${one.carries.length - 3}` : "") : "") : `through ${one.through}`);
+  return [
+    h_flex().px(8).pt(6).gap(8).items_center()
+      .child(div().flex_1().min_w(0).truncate().font_semibold().child(section.title))
+      .child(div().id("impact-off").flex_none().size(22).flex().items_center().justify_center().rounded(6).text_color(t.muted)
+        .hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip("Hide impact (i)")
+        .on_click((_e, cx) => impact.onToggle(cx)).child(svg(`${ICONS}/x.svg`).size(13))),
+    h_flex().flex_wrap().px(8).pt(4).gap(6)
+      .child(segment(t, "impact-way", [["usedBy", "Used by"], ["uses", "Uses"]], section.direction, impact.onDirection))
+      .child(segment(t, "impact-steps", [["all", "All steps"], ["direct", "Direct only"]], impact.isDirectOnly ? "direct" : "all", (key, cx) => impact.onDirectOnly(key === "direct", cx))),
+    div().px(8).pt(6).text_size(TYPE.label).line_height(TYPE.labelLine).text_color(t.foreground).child(counted),
+    div().px(8).pb(2).text_size(TYPE.small).text_color(t.dim).child("From the imports and requests the scan found."),
+    ...section.groups.flatMap((group) => [
+      heading(t, `${group.label}  ${group.rows.length}`),
+      ...group.rows.map((one) => row(one.id, iconOf(one), one.label, one.files, words(one), one.chain, (cx) => impact.onRow(one, cx))),
+    ]),
+    ...(section.elsewhere.length ? [
+      heading(t, `Elsewhere  ${section.elsewhere.length}`),
+      ...section.elsewhere.map((one) => row(`elsewhere:${one.part}`, `${ICONS}/folder.svg`, one.where, one.files, one.steps === 1 ? "directly" : `${one.steps} steps`, one.chain, (cx) => impact.onElsewhere(one, cx))),
+    ] : []),
+    ...(section.tests ? [heading(t, `Tests  ${plural(section.tests.files, "file")} in ${plural(section.tests.parts, "part")}`)] : []),
+  ];
+}
+
+function segment(t, id, options, value, onPick) {
+  return h_flex().id(id).flex_none().h(24).p(2).gap(2).rounded(6).border_1().border_color(t.border)
+    .children(options.map(([key, label]) => div().id(`${id}-${key}`).h_full().px(7).flex().items_center().rounded(4).text_size(TYPE.small).cursor_pointer()
+      .when(key === value, (el) => el.bg(t.selected).text_color(t.foreground))
+      .when(key !== value, (el) => el.text_color(t.muted).hover((s) => s.text_color(t.foreground)))
+      .on_click((_e, cx) => onPick(key, cx))
+      .child(label)));
+}
+
+export function affectedBy(t, affected) {
+  if (!affected) return [];
+  const steps = plural(affected.steps, "step");
+  return [v_flex().mx(4).mt(6).mb(2).px(11).py(8).gap(4).rounded(8).border_1().border_color(thin(t.accent, "55")).bg(thin(t.accent, "12"))
+    .child(h_flex().flex_wrap().gap(6).items_center()
+      .child(div().size(6).flex_none().rounded_full().bg(t.accent))
+      .child(div().flex_shrink_1().min_w(0).truncate().text_size(TYPE.small).font_medium().text_color(t.accent)
+        .child(affected.isUsedBy ? `Depends on ${affected.source} · ${steps}` : `${affected.source} relies on it · ${steps}`)))
+    .child(div().text_size(TYPE.label).line_height(TYPE.labelLine).text_color(t.muted).child(chainWords(affected.chain)))
+    .child(h_flex().id("impact-back").gap(2).items_center().text_size(TYPE.label).text_color(t.accent).cursor_pointer()
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => affected.onBack(cx))
+      .child(`Back to ${affected.source}`).child(svg(`${ICONS}/chevron-right.svg`).size(12)))];
+}
+
+export function impactLine(t, impact) {
+  if (!impact) return [];
+  const button = h_flex().id("details-impact").flex_none().h(24).px(8).items_center().rounded(6).border_1()
+    .border_color(impact.isOn ? t.accent : t.border).text_size(TYPE.label).text_color(impact.isOn ? t.accent : t.muted)
+    .hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+    .tooltip(impact.isOn ? "Hide what depends on it (i)" : "Light everything that depends on it, any number of steps away (i)")
+    .on_click((_e, cx) => impact.onToggle(cx))
+    .child(impact.isOn ? "Hide impact" : "Show impact");
+  const rows = [h_flex().px(8).pt(4).pb(2).child(button)];
+  if (!impact.isOn) return rows;
+  const { counts } = impact;
+  const words = !counts ? "Working out what depends on it…"
+    : counts.parts === 0 ? "Nothing on the chart depends on it."
+      : `${plural(counts.parts, "part")} and ${plural(counts.files, "file")} depend on it`;
+  return [...rows,
+    div().px(8).pt(2).text_size(TYPE.label).line_height(TYPE.labelLine).text_color(t.foreground).child(words),
+    div().px(8).pb(4).text_size(TYPE.small).text_color(t.dim).child("From the imports and requests the scan found.")];
+}

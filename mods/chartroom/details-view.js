@@ -3,7 +3,8 @@ import { v_flex, h_flex } from "gpui-base";
 import { settings } from "herdr";
 import { detailsOf } from "./model.js";
 import { detailsSize, headingType } from "./layout.js";
-import { chartView, detailsView } from "./chart.js";
+import { chartView } from "./chart.js";
+import { detailsView } from "./details.js";
 import { endedWords, stepWords } from "./drawing.js";
 import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, isTab, baseName, store } from "./shared.js";
 

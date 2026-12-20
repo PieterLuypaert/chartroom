@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, VirtualListScrollHandle } from "gpui-base";
 import { nextCommand, panes, props, run, spaces, theme } from "herdr";
-import { SEARCH_KEYS } from "./chart.js";
+import { SEARCH_KEYS } from "./search-box.js";
 import { isModelName } from "./models.js";
 import { fromScratchWords } from "./find.js";
 import { againStrip, changedStrip, endedWords, updateStrip } from "./drawing.js";

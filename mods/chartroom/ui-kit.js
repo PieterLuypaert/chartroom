@@ -1,0 +1,55 @@
+import { div, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
+
+// Herdr draws no asset reached through the link install.sh makes.
+export const ICONS = "mods/workspace-chrome";
+
+const KINDS = {
+  ui: { word: "app", icon: "monitor" },
+  service: { word: "server", icon: "terminal" },
+  worker: { word: "background jobs", icon: "clock" },
+  feature: { word: "feature", icon: "folder" },
+  library: { word: "shared code", icon: "layers" },
+  data: { word: "data", icon: "archive" },
+  config: { word: "setup", icon: "settings" },
+  test: { word: "tests", icon: "circle-check" },
+  external: { word: "outside service", icon: "server" },
+  file: { word: "file", icon: "file-text" },
+  misc: { word: "other", icon: "folder" },
+};
+
+export const ROW_HEIGHT = 28;
+
+export const kindOf = (card) => KINDS[card.kind] ?? KINDS.misc;
+
+export const iconOf = (card) => `${ICONS}/${kindOf(card).icon}.svg`;
+
+export const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+export const thin = (color, alpha) => (/^#[0-9a-f]{6}$/i.test(color) ? `${color}${alpha}` : color);
+
+// Herdr scales a mod's sizes with its zoom.
+export const TYPE = { read: 13, readLine: "20px", strong: 13, label: 12, labelLine: "16px", small: 11 };
+
+export const stopPress = (_e, cx) => cx.stop_propagation();
+
+export const heading = (t, words) => div().px(8).pt(8).pb(2).text_size(TYPE.small).font_medium().text_color(t.muted).child(words);
+
+const LONGEST_CHAIN = 6;
+
+export function chainWords(chain) {
+  if (chain.length <= LONGEST_CHAIN) return chain.join(" → ");
+  return [...chain.slice(0, 2), `… ${chain.length - 4} more …`, ...chain.slice(-2)].join(" → ");
+}
+
+export function section(t, title, ends, side, onPick) {
+  if (!ends.length) return [];
+  return [
+    heading(t, `${title}  ${ends.length}`),
+    ...ends.map(({ card, line }) => h_flex().id(`${side}-${card.id}`).min_h(ROW_HEIGHT).flex_none().px(8).gap(8).items_center().rounded(7)
+      .cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => onPick(card, false, cx))
+      .child(svg(iconOf(card)).size(13).flex_none().text_color(t.muted))
+      .child(div().flex_none().max_w(170).truncate().child(card.label))
+      .child(div().flex_1().min_w(0).truncate().text_size(TYPE.label).text_color(t.dim).child(line.labels.join(" · ") || plural(line.weight, "link")))),
+  ];
+}
