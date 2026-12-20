@@ -1,7 +1,3 @@
-// The tab bar button's icon, a pixel sea chart rolled out between two rods, drawn cell by cell as
-// Parrot draws its parrot and the suggestion box its box: 16 x 16 cells, written at 2 pixels a cell
-// (shown at 16 points, sharp on a Retina screen).
-//   bun scripts/make-icon.js
 import { deflateSync } from "node:zlib";
 
 export const PAL = {
@@ -61,7 +57,6 @@ function chunk(type, data) {
   return Buffer.concat([len, body, crc]);
 }
 
-// A grid as an RGBA PNG, each cell `scale` pixels wide, transparent where the grid is empty.
 export function png(cells, scale) {
   const h = cells.length * scale, w = cells[0].length * scale, stride = w * 4 + 1;
   const rows = Buffer.alloc(h * stride);
@@ -81,7 +76,6 @@ export function png(cells, scale) {
 
 export const SCALE = 2;
 
-// Every icon file the mod needs, by name.
 export function files() {
   return { "chart.png": png(grid(), SCALE) };
 }

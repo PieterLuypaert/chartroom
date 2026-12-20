@@ -1,4 +1,3 @@
-// Writes the button's pixel icon into mods/chartroom/icons.
 //   bun scripts/make-icon.js
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
