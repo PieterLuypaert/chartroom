@@ -1358,6 +1358,39 @@ describe("connect, a Rails app's routes", () => {
     ]);
   });
 
+  test("reads a file drawn inside a resources block as part of it, its member, collection and action routes on the resource's controller", () => {
+    const actions = 'member do\n  post :cancel\nend\ncollection do\n  get :search\nend\nget :preview\nget :archive, on: :member\nresources :items, only: :index\n';
+    const orders = controller("OrdersController", ["show", "cancel", "search", "preview", "archive"]);
+    expect(endpoints({ ...routing("  resources :orders, only: :show do\n    draw :order_actions\n  end\n"), "config/routes/order_actions.rb": actions, "app/controllers/orders_controller.rb": orders })).toEqual([
+      "GET /orders/:id app/controllers/orders_controller.rb:2",
+      "POST /orders/:id/cancel app/controllers/orders_controller.rb:4",
+      "GET /orders/search app/controllers/orders_controller.rb:6",
+      "GET /orders/:order_id/preview app/controllers/orders_controller.rb:8",
+      "GET /orders/:id/archive app/controllers/orders_controller.rb:10",
+      "GET /orders/:order_id/items config/routes/order_actions.rb:9",
+    ]);
+    expect(endpoints({ ...routing("  namespace :admin do\n    resource :profile, only: :show do\n      draw :profile_actions\n    end\n  end\n"), "config/routes/profile_actions.rb": "member do\n  post :verify\nend\nget :card\n" })).toEqual([
+      "GET /admin/profile config/routes.rb:3",
+      "POST /admin/profile/verify config/routes/profile_actions.rb:2",
+      "GET /admin/profile/card config/routes/profile_actions.rb:4",
+    ]);
+  });
+
+  test("leaves out a drawn route that needs a resource when the draw is in none, and reads a file drawn both ways for each", () => {
+    const shop = project({
+      ...routing("  resources :orders, only: [] do\n    draw :shared\n  end\n  draw :shared\n"),
+      "config/routes/shared.rb": 'get :preview\nmember do\n  post :cancel\nend\nget "notes", to: "notes#index"\n',
+      "app/controllers/notes_controller.rb": controller("NotesController", ["index"]),
+    });
+    expect(shop.routes.map((route) => `${route.m} ${route.p} ${route.file}:${route.line}`)).toEqual([
+      "GET /orders/:order_id/preview config/routes/shared.rb:1",
+      "POST /orders/:id/cancel config/routes/shared.rb:3",
+      "GET /orders/:order_id/notes app/controllers/notes_controller.rb:2",
+      "GET /notes app/controllers/notes_controller.rb:2",
+    ]);
+    expect(shop.links.find((link) => link.a === "config/routes.rb" && link.b === "config/routes/shared.rb").w).toBe(2);
+  });
+
   test("reads no route from a file under config/routes/ that nothing draws, or outside a Rails app", () => {
     expect(endpoints({ ...routing(""), "config/routes/api.rb": 'get "/orders", to: "orders#index"\n' })).toEqual([]);
     expect(endpoints({ "config/routes.rb": "Rails.application.routes.draw do\n  draw :api\nend\n", "config/routes/api.rb": 'get "/orders", to: "orders#index"\n' })).toEqual([]);
