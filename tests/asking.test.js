@@ -107,6 +107,7 @@ const details = (impact = null) => {
   panel.canvas = () => ({ kids: [], calls: [] });
   panel.impactAsk = () => impact;
   panel.heading = panel.canvas;
+  panel.overChart = () => [];
   panel.editorPlace = () => null;
   return withId(panel.chartBody(theme, { level: levelOf(panel.chart, panel.focus), laid: null }), "details");
 };

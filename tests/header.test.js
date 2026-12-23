@@ -8,6 +8,7 @@ import { resetHerdr } from "./fake-herdr.js";
 const { Asking } = await import("../mods/chartroom/asking.js");
 const { DetailsView } = await import("../mods/chartroom/details-view.js");
 const { HeaderView } = await import("../mods/chartroom/header-view.js");
+const { Keys } = await import("../mods/chartroom/keys.js");
 const { Levels } = await import("../mods/chartroom/levels.js");
 const { Viewport } = await import("../mods/chartroom/viewport.js");
 
@@ -18,7 +19,7 @@ const WIDE = { width: 900, height: 700 };
 const NARROW = { width: 899, height: 700 };
 
 class Panel {}
-for (const mixin of [Viewport, Levels, DetailsView, Asking, HeaderView]) {
+for (const mixin of [Viewport, Levels, DetailsView, Asking, HeaderView, Keys]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) if (name !== "constructor") Panel.prototype[name] = mixin.prototype[name];
 }
 
@@ -34,7 +35,7 @@ beforeEach(() => {
     pan: { x: 0, y: 0 }, moveCount: 0, asks: [], selected: null, memo: { laid: LAID }, isSearching: false, isPicking: false, found: [], foundCursor: 0,
     searchField: { value: () => "" }, question: { value: () => "" }, handle: { focus: () => did.push("focus") },
     goTo: (part) => did.push(["goTo", part]), up: () => did.push("up"), togglePicker: () => did.push("projects"), picker: () => element("projects"),
-    canvas: () => element("canvas"), heading: () => element("heading"), editorPlace: () => null, impactAsk: () => null,
+    canvas: () => element("canvas"), heading: () => element("heading"), statusNote: "", editorPlace: () => null, impactAsk: () => null,
   });
 });
 afterAll(resetHerdr);
@@ -131,10 +132,19 @@ describe("the zoom buttons", () => {
   test("stand on the chart in both views, once it is laid out", () => {
     for (const size of [WIDE, NARROW]) {
       panel.size = size;
-      expect(called(chart().kids.at(-1), "id")).toEqual([["zoom"]]);
+      expect(withId(chart(), "zoom")).toBeDefined();
       expect(rows("api").flatMap(ids)).not.toContain("zoom");
     }
     expect(withId(chart(null, null), "zoom")).toBeUndefined();
+  });
+
+  test("have the ? across from them, and a note above both", () => {
+    panel.statusNote = "Pick a card first";
+    for (const size of [WIDE, NARROW]) {
+      panel.size = size;
+      expect(allIn(chart()).filter((one) => one.kind === "Popup").map((one) => one.made[0])).toEqual(["keys-list"]);
+      expect(wordsIn(withId(chart(), "note"))).toEqual(["Pick a card first"]);
+    }
   });
 
   test("zoom in, out and back to the width", () => {
