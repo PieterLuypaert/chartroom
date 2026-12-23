@@ -159,8 +159,13 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   around the cards, puts it down: its lines fade back, and the details and answers are the level's again
   (the end of a drag is no click, and a card's click is left to the card). A click around the cards also
   turns the impact off. Double-click or `↵` goes inside a card that
-  opens, and the new level fades in. `⌫`, `esc`, the back chevron or a crumb goes up, with the part you came
-  from picked. A press that moves 4px drags the chart (the release is no click); it moves freely as long as
+  opens, in two beats: the chart zooms in on the card, words and lines growing along, until it stands in the
+  middle and fills most of the view (at most 250%, in 380ms, starting and landing gently), and then the level
+  inside fades in, in 300ms. `⌫` or `esc` on the way goes back to what was on screen. `⌫`, `esc`, the back
+  chevron or a crumb goes up, with the part you came from picked: the level fades in from near that card and
+  backs away to its whole in 380ms. A level of more than 60 cards does neither, nor does a plainly laid out
+  one, one still being laid out, a search result or a row under Impact's **Elsewhere**: the new level only
+  fades in, in 180ms. A press that moves 4px drags the chart (the release is no click); it moves freely as long as
   120px stays in view. The wheel or two fingers zoom around the pointer (60% to 160%); with shift or ⌘ they
   pan. `−`/`+` zoom by 1.2×; `0` or a click on the % fits the width (at most 100%, at least 75%, so a wide
   chart then scrolls sideways). On a resize, zoom or fold, cards glide in 220ms and the lines hide until
@@ -275,6 +280,11 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   and `tests` apart. The panel keeps each placing and section per walk, level and Direct only.
 - `layout.js`: `elkLevel` (bands 0/1/2, card sizes per direction) and `fromElk` (zoom, centering, band
   labels); `layOut` is the plain fallback (rows of 132–240 × 52px cards, curved lines with arrowheads).
+- `dive.js` moves the chart's own zoom and pan on the way in and out, drawing each step as a wheel zoom does:
+  Herdr animates `opacity`, `width`, `height`, `left` and `top`, and has no scale. A step sets where the card
+  should be by the time passed, so a slow draw means fewer steps, not a longer way. One
+  step takes about 25 ms on a level of 60 cards, and some 55 ms on one of 150, which Herdr cuts off. `dive-model.js`, pure:
+  `nearZoom` (how near a card is brought) and `cameraAt` (the zoom and the card's place at a share of the way).
 - `chart.js`: `chartView` (cards; lines as `PathBuilder` paths through `window.paint_path`; port rings;
   bands), `detailsView` (details, explanation, answers, ask bar; `TextView.markdown`, `Input`),
   `searchBox` (the header's box, its field with `SEARCH_KEYS`, and the dropdown), `dropdownFrame` (the

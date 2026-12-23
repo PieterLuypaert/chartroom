@@ -4,6 +4,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- Going inside a part zooms in on its card before the level inside appears, and going up backs away from the card you came from, so you see where a level sits in the one above. Levels of more than 60 cards open at once, as before.
+
 ## [1.1.0] - 2026-12-20
 
 Rails apps charted through their routes, and the tab bar button gets an icon of its own.
