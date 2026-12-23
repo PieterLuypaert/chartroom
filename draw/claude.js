@@ -3,6 +3,27 @@ const CALL_MS = 15 * 60 * 1000;
 const running = new Set();
 let isStopping = false;
 
+// The claude CLI has no error code for a full limit, only words.
+const LIMIT = /\byou['’]ve hit your\b[^.\n]{0,60}\blimit\b|\byou['’]re out of (?:extra )?usage\b|\bout of usage credits\b|\busage limit reached\b|\bcredit balance (?:is )?too low\b/i;
+const RESETS = /\bresets?\s+(?:at\s+|on\s+)?([^·∙|\n(.]+)/i;
+
+export function limitIn(said) {
+  if (!LIMIT.test(said)) return null;
+  const when = RESETS.exec(said)?.[1].trim();
+  const resets = !when ? null : /^\d/.test(when) ? `at ${when}` : /^[A-Z]/.test(when) ? `on ${when}` : when;
+  return { resets, words: `Your Claude's usage limit was reached.${resets ? ` It resets ${resets}.` : ""}` };
+}
+
+function failureIn(out, err, code) {
+  let result = null;
+  try {
+    result = JSON.parse(out);
+  } catch {
+    return code === 0 ? null : `${err}\n${out}`;
+  }
+  return code !== 0 || result?.is_error ? `${err}\n${result?.result ?? ""}` : null;
+}
+
 export function stopAll() {
   isStopping = true;
   for (const child of running) child.kill();
@@ -30,6 +51,11 @@ async function callOnce({ cwd, prompt, schema, model, tools }) {
   try {
     const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     if (isStopping) throw Object.assign(new Error("the drawing was stopped"), { isFinal: true });
+    const limit = limitIn(failureIn(out, err, code) ?? "");
+    if (limit) {
+      stopAll();
+      throw Object.assign(new Error(limit.words), { isFinal: true, limit });
+    }
     if (child.signalCode) throw new Error(`claude took longer than ${CALL_MS / 60000} minutes and was stopped`);
     if (code !== 0) throw new Error(`claude ended with ${code}: ${tail(err || out)}`);
     let result;
