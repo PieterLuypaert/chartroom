@@ -1,0 +1,153 @@
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { levelOf } from "../mods/chartroom/level-model.js";
+import { readChart } from "../mods/chartroom/model.js";
+import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
+import { resetHerdr } from "./fake-herdr.js";
+
+const { Asking } = await import("../mods/chartroom/asking.js");
+const { DetailsView } = await import("../mods/chartroom/details-view.js");
+const { HeaderView } = await import("../mods/chartroom/header-view.js");
+const { Levels } = await import("../mods/chartroom/levels.js");
+const { Viewport } = await import("../mods/chartroom/viewport.js");
+
+const text = readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8");
+const theme = Object.fromEntries(["background", "chrome", "raised", "selected", "hover", "border", "foreground", "muted", "dim", "accent", "solid", "solid_foreground", "working", "blocked"].map((name) => [name, `#${name}`]));
+const LAID = { cards: [], lines: [], width: 800, height: 400, zoom: 1 };
+const WIDE = { width: 900, height: 700 };
+const NARROW = { width: 899, height: 700 };
+
+class Panel {}
+for (const mixin of [Viewport, Levels, DetailsView, Asking, HeaderView]) {
+  for (const name of Object.getOwnPropertyNames(mixin.prototype)) if (name !== "constructor") Panel.prototype[name] = mixin.prototype[name];
+}
+
+let panel;
+let did;
+const cx = { notify() {}, spawn() {}, timer: { after() {} } };
+
+beforeEach(() => {
+  resetHerdr();
+  did = [];
+  panel = Object.assign(new Panel(), {
+    chart: readChart(text), kind: "chartroom", folder: "/tide", place: { cwd: "/tide", on: null }, size: WIDE, detailsDragged: { width: null, height: null },
+    pan: { x: 0, y: 0 }, moveCount: 0, asks: [], selected: null, memo: { laid: LAID }, isSearching: false, isPicking: false, found: [], foundCursor: 0,
+    searchField: { value: () => "" }, question: { value: () => "" }, handle: { focus: () => did.push("focus") },
+    goTo: (part) => did.push(["goTo", part]), up: () => did.push("up"), togglePicker: () => did.push("projects"), picker: () => element("projects"),
+    canvas: () => element("canvas"), heading: () => element("heading"), editorPlace: () => null, impactAsk: () => null,
+  });
+});
+afterAll(resetHerdr);
+
+const viewOf = (focus, laid = LAID) => ({ level: levelOf(panel.chart, focus), laid });
+const rows = (focus) => panel.headerRows(theme, viewOf(focus));
+const chart = (focus = null, laid = LAID) => withId(panel.chartBody(theme, viewOf(focus, laid)), "chart");
+const ids = (root) => allIn(root).flatMap((one) => called(one, "id").map(([id]) => id));
+const popup = (root) => allIn(root).find((one) => one.kind === "Popup" && one.made[0] === "search");
+
+describe("the header of a wide view", () => {
+  test("holds the path, the search and the details toggle in one row", () => {
+    const all = rows("api.routes");
+    expect(all.length).toBe(1);
+    expect(ids(all[0])).toEqual(["up", "path", "trail-1", "trail-2", "redraw", "details-toggle", "full-size", "hide"]);
+    expect(wordsIn(withId(all[0], "path"))).toEqual(["Server", "Requests"]);
+    expect(allIn(all[0]).filter((one) => one.kind === "Popup").map((one) => one.made[0])).toEqual(["project-list", "search", "draw-ways-list"]);
+  });
+
+  test("goes up, to a level on the path, or to the top by the project's name", () => {
+    const [header] = rows("api.routes");
+    const project = allIn(header).find((one) => one.made[0] === "project-list").made[1];
+    click(header, "up", cx);
+    click(header, "trail-1", cx);
+    click(project, "trail-0", cx);
+    click(project, "project", cx);
+    expect(did).toEqual(["up", ["goTo", "api"], ["goTo", null], "projects"]);
+    expect(wordsIn(withId(project, "trail-0"))).toEqual(["Tide Tables"]);
+    expect(called(withId(header, "trail-2"), "on_click")).toEqual([]);
+  });
+
+  test("has no path at the top level, where the whole project button opens the projects", () => {
+    const [header, ...more] = rows(null);
+    const project = allIn(header).find((one) => one.made[0] === "project-list").made[1];
+    expect(more).toEqual([]);
+    expect(ids(header)).toEqual(["redraw", "details-toggle", "full-size", "hide"]);
+    expect(ids(project)).toEqual(["project"]);
+    expect(wordsIn(project)).toEqual(["Tide Tables"]);
+    click(project, "project", cx);
+    expect(did).toEqual(["projects"]);
+  });
+
+  test("gives way in the search first, but not while you type in it", () => {
+    const shrinks = () => called(popup(rows("api.routes")[0]), "flex_shrink");
+    expect(shrinks()).toEqual([[8]]);
+    panel.isSearching = true;
+    expect(shrinks()).toEqual([[0]]);
+    expect(called(popup(rows("api.routes")[0]), "anchor")).toEqual([["top_right"]]);
+  });
+
+  test("keeps the name of the level you are on whole when the path is too long, unless the search is open", () => {
+    const shrinks = () => ["trail-1", "trail-2"].map((id) => called(withId(rows("api.routes")[0], id), "flex_shrink")[0][0]);
+    const [earlier, here] = shrinks();
+    expect(earlier).toBeGreaterThan(0);
+    expect(here).toBe(0);
+    expect(called(withId(rows("api.routes")[0], "trail-1"), "tooltip")).toEqual([["Server"]]);
+    panel.isSearching = true;
+    expect(shrinks()[1]).toBeGreaterThan(0);
+    expect(shrinks()[0]).toBeGreaterThan(100 * shrinks()[1]);
+  });
+
+  test("has no search, path or details toggle without a chart on screen", () => {
+    const [header, ...more] = panel.headerRows(theme, null);
+    expect(more).toEqual([]);
+    expect(popup(header)).toBeUndefined();
+    expect(ids(header)).not.toContain("details-toggle");
+  });
+});
+
+describe("the header of a narrow view", () => {
+  beforeEach(() => {
+    panel.size = NARROW;
+  });
+
+  test("keeps the path and the details toggle in a row of their own", () => {
+    const [header, trail, ...more] = rows("api.routes");
+    expect(more).toEqual([]);
+    expect(ids(header)).toEqual(["redraw", "full-size", "hide"]);
+    expect(ids(trail)).toEqual(["up", "trail-0", "trail-1", "trail-2", "details-toggle"]);
+    expect(wordsIn(trail)).toEqual(["Tide Tables", "Server", "Requests"]);
+    click(trail, "trail-0", cx);
+    expect(did).toEqual([["goTo", null]]);
+  });
+
+  test("lets the search give way while you type too, with its list on the left", () => {
+    panel.isSearching = true;
+    const search = popup(rows(null)[0]);
+    expect(called(search, "flex_shrink")).toEqual([[8]]);
+    expect(called(search, "anchor")).toEqual([["top_left"]]);
+  });
+});
+
+describe("the zoom buttons", () => {
+  test("stand on the chart in both views, once it is laid out", () => {
+    for (const size of [WIDE, NARROW]) {
+      panel.size = size;
+      expect(called(chart().kids.at(-1), "id")).toEqual([["zoom"]]);
+      expect(rows("api").flatMap(ids)).not.toContain("zoom");
+    }
+    expect(withId(chart(null, null), "zoom")).toBeUndefined();
+  });
+
+  test("zoom in, out and back to the width", () => {
+    for (const [id, zoom] of [["zoom-in", 1.2], ["zoom-out", 1 / 1.2], ["zoom-fit", null]]) {
+      click(chart(), id, cx);
+      expect(panel.zoom).toBe(zoom);
+    }
+  });
+
+  test("keep the press from the chart, so the card stays picked, and give the panel its keys", () => {
+    const [[button, press]] = called(withId(chart(), "zoom"), "on_mouse_down");
+    press({}, { stop_propagation: () => did.push("stopped") });
+    expect(button).toBe("left");
+    expect(did).toEqual(["focus", "stopped"]);
+  });
+});

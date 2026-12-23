@@ -17,12 +17,12 @@ export const SEARCH_KEYS = [
   { keystroke: "escape", action: "chartroom_search_close", context: `${SEARCH_CONTEXT} > Input` },
 ];
 
-export function searchBox({ t, field, isOpen, query, found, cursor, width, scroll, onOpen, onPick, onMove, onClose }) {
+export function searchBox({ t, field, isOpen, query, found, cursor, width, scroll, isAtRight = false, onOpen, onPick, onMove, onClose }) {
   const box = h_flex().id("search-box").key_context(SEARCH_CONTEXT).size_full().px(7).gap(6).items_center()
     .rounded(6).border_1().overflow_hidden().text_size(11.5)
     .on_mouse_down("left", stopPress)
     .child(svg(`${ICONS}/search.svg`).size(13).flex_none().text_color(t.muted));
-  const popup = (trigger) => Popup.new("search", trigger).w(isOpen ? 320 : 220).flex_shrink(8).min_w(28).h(24);
+  const popup = (trigger) => Popup.new("search", trigger).w(isOpen ? 320 : 220).flex_shrink(isOpen && isAtRight ? 0 : 8).min_w(28).h(24);
   if (!isOpen) {
     return popup(box.border_color(t.border).text_color(t.muted).cursor_pointer().role("button")
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip("Search the chart (/)")
@@ -35,7 +35,7 @@ export function searchBox({ t, field, isOpen, query, found, cursor, width, scrol
     .on_action("chartroom_found_down", (_e, cx) => onMove(1, cx))
     .on_action("chartroom_search_close", (_e, cx) => onClose(cx))
     .child(div().flex_1().min_w(0).h_full().flex().items_center().child(Input.new(field).h_full().text_size(12).text_color(t.foreground)));
-  return popup(withField).anchor("top_left").content(foundList({ t, query, found, cursor, width, scroll, onPick }));
+  return popup(withField).anchor(isAtRight ? "top_right" : "top_left").content(foundList({ t, query, found, cursor, width, scroll, onPick }));
 }
 
 function foundList({ t, query, found, cursor, width, scroll, onPick }) {

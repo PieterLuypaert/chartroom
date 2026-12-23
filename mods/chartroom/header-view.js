@@ -55,16 +55,26 @@ export class HeaderView {
     return Boolean(this.changed && (this.changed.commits > 0 || this.changed.files > 0));
   }
 
+  headerRows(t, view) {
+    return [this.header(t, view), ...(view && !this.isWide() ? [this.trail(t, view.level)] : [])];
+  }
+
   header(t, view) {
+    const isWide = Boolean(view) && this.isWide();
+    const isInside = isWide && view.level.focus !== null;
     const canUpdate = Boolean(this.chart) && !this.isDrawing && !this.place?.on;
     const isOwn = this.kind === "chartroom";
     return h_flex().h(42).flex_none().pl(16).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
       .child(div().flex_none().font_semibold().child("Chartroom"))
-      .child(this.projectButton(t))
-      .when(Boolean(view), (el) => el.child(this.search(t)))
+      .when(isInside, (el) => el.child(this.upButton(t)))
+      .child(this.projectButton(t, isInside))
+      .when(isInside, (el) => el.child(h_flex().id("path").flex_shrink_1().min_w(0).gap(4).items_center().text_size(12).children(this.crumbs(t, view.level.trail, 1))))
+      .when(Boolean(view) && !isWide, (el) => el.child(this.search(t)))
       .child(div().flex_1())
       .when(this.isReading && Boolean(this.chart), (el) => el.child(svg(`${ICONS}/spinner.svg`).size(13).flex_none().text_color(t.muted).spin(900)))
+      .when(isWide, (el) => el.child(this.search(t, true)))
       .when(canUpdate, (el) => el.child(this.updateButton(t, isOwn)))
+      .when(isWide, (el) => el.child(this.detailsToggle(t)))
       .when(!isTab() && Boolean(this.place?.cwd), (el) => el.child(this.iconButton(t, "full-size", svg(`${ICONS}/square.svg`).size(13), "Full size, in a tab of its own (f)", () => this.openFullSize())))
       .when(!isTab(), (el) => el.child(this.iconButton(t, "hide", svg(`${ICONS}/x.svg`).size(14), "Close (esc)", () => this.hide())));
   }
@@ -91,9 +101,10 @@ export class HeaderView {
       })));
   }
 
-  search(t) {
+  search(t, isAtRight = false) {
     return searchBox({
       t,
+      isAtRight,
       field: this.searchField,
       isOpen: this.isSearching,
       query: this.searchField.value(),
@@ -108,16 +119,24 @@ export class HeaderView {
     });
   }
 
-  projectButton(t) {
+  projectButton(t, isInside = false) {
     const label = this.chart?.name ?? (this.place?.cwd ? baseName(this.place.cwd) : "No project");
     const tip = this.pinned ? `Charting ${this.pinned.folder}: pick another (p)` : "Charting the focused space's project: pick another (p)";
-    const button = h_flex().id("project").min_w(0).max_w(220).h(24).px(6).gap(4).items_center().rounded(6).border_1()
-      .border_color(this.isPicking ? t.accent : t.border).text_size(11.5).text_color(this.isPicking ? t.foreground : t.muted).cursor_pointer()
-      .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
-      .on_click((_e, cx) => this.togglePicker(cx))
-      .when(Boolean(this.pinned), (el) => el.child(svg(`${ICONS}/pin.svg`).size(11).flex_none()))
-      .child(div().min_w(0).truncate().child(label))
-      .child(svg(`${ICONS}/chevron-down.svg`).size(11).flex_none());
+    const pressed = (el, id, words, action) => el.id(id).items_center().cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(words).on_click(action);
+    const onList = (_e, cx) => this.togglePicker(cx);
+    const frame = h_flex().min_w(0).max_w(220).h(24).rounded(6).border_1()
+      .border_color(this.isPicking ? t.accent : t.border).text_size(11.5).text_color(this.isPicking ? t.foreground : t.muted);
+    const name = [
+      ...(this.pinned ? [svg(`${ICONS}/pin.svg`).size(11).flex_none()] : []),
+      div().min_w(0).truncate().child(label),
+    ];
+    const chevron = svg(`${ICONS}/chevron-down.svg`).size(11).flex_none();
+    const button = isInside
+      ? frame
+        .child(pressed(h_flex().min_w(0).h_full().px(6).gap(4).rounded(5).rounded_r(0), "trail-0", "To the top level", (_e, cx) => this.goTo(null, cx)).children(name))
+        .child(pressed(h_flex().flex_none().h_full().px(5).rounded(5).rounded_l(0).border_l(1).border_color(t.border), "project", tip, onList).child(chevron))
+      : pressed(frame.px(6).gap(4), "project", tip, onList).children([...name, chevron]);
     return Popup.new("project-list", button).flex_shrink_1().min_w(0).max_w(220).anchor("top_left").when(this.isPicking, (el) => el.content(this.picker(t)));
   }
 
@@ -138,21 +157,28 @@ export class HeaderView {
     });
   }
 
-  trail(t, level) {
-    const steps = level.trail;
-    const crumbs = steps.flatMap((step, index) => {
+  upButton(t) {
+    return this.iconButton(t, "up", svg(`${ICONS}/chevron-left.svg`).size(14), "Up a level (⌫)", (_e, cx) => this.up(cx));
+  }
+
+  crumbs(t, steps, from = 0) {
+    const isInHeader = from > 0;
+    return steps.slice(from).flatMap((step, offset) => {
+      const index = from + offset;
       const isHere = index === steps.length - 1;
       const crumb = div().id(`trail-${index}`).min_w(0).truncate().px(4).py(1).rounded(5)
-        .when(isHere, (el) => el.flex_1().font_medium().text_color(t.foreground))
-        .when(!isHere, (el) => el.flex_none().max_w(120).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .when(isHere, (el) => (isInHeader ? el.flex_shrink(this.isSearching ? 0.01 : 0).max_w(240) : el.flex_1()).font_medium().text_color(t.foreground))
+        .when(!isHere, (el) => (isInHeader ? el.flex_shrink(4).tooltip(step.label) : el.flex_none()).max_w(120).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_click((_e, cx) => this.goTo(step.part, cx)))
         .child(step.label);
       return index === 0 ? [crumb] : [svg(`${ICONS}/chevron-right.svg`).size(11).flex_none().text_color(t.dim), crumb];
     });
+  }
+
+  trail(t, level) {
     return h_flex().h(34).flex_none().min_w(0).px(10).gap(4).items_center().border_b(1).border_color(t.border).text_size(12)
-      .when(level.focus !== null, (el) => el.child(this.iconButton(t, "up", svg(`${ICONS}/chevron-left.svg`).size(14), "Up a level (⌫)", (_e, cx) => this.up(cx))))
-      .children(crumbs)
-      .when(Boolean(this.memo?.laid?.lines), (el) => el.child(this.zoomControls(t)))
+      .when(level.focus !== null, (el) => el.child(this.upButton(t)))
+      .children(this.crumbs(t, level.trail))
       .child(this.detailsToggle(t));
   }
 }

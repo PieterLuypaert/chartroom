@@ -17,7 +17,7 @@ Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` 
 - **Header, 42px** (16px left, 8px right padding): "Chartroom" in semibold, then the project button (24px
   high, at most 220px wide, 1px `t.border` frame, `t.accent` while the picker is open, 11.5px `t.muted`; a
   pin icon when the project was picked rather than followed, the chart's name, a chevron-down). While a
-  chart shows, the **search box** follows (24px high, 220px wide, 6px radius, `t.border` frame, 11.5px
+  chart shows in a narrow view, the **search box** follows (24px high, 220px wide, 6px radius, `t.border` frame, 11.5px
   `t.muted`): a 13px search icon, "Search" and a `/` keycap (16px, 4px radius, 10.5px `t.dim`), with the
   tooltip "Search the chart (/)"; 320px while open. It is the first to give way when the header is short,
   down to its icon.
@@ -28,10 +28,16 @@ Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` 
   **Draw again from scratch…** ("The parts and every file, anew", `⇧U`), two-line rows of 40px with the
   key on the right. In the side panel only, two 26px icon buttons follow: **full size** (square) and
   **close** (x).
-- **Trail, 34px** (12px): a back chevron below the top level, then crumbs from the app's name down,
+  In a wide view (from 900px) the header holds the path too, and there is no row under it. Below the top level a
+  back chevron stands before the project button and the crumbs follow it, as in the trail. The button is then split
+  by a 1px line: the name goes to the top level, the chevron opens the projects. When room is short the search
+  gives way first, then the earlier crumbs; the name of the level you are on (at most 240px) stays whole unless the
+  search is open. The search stands on the
+  right, after the spinner, with its list lined up on its right edge; it keeps its 320px while open. The details
+  toggle follows **Update**.
+- **Trail, 34px** (12px, narrow view only): a back chevron below the top level, then crumbs from the app's name down,
   between 11px `t.dim` chevrons. Earlier crumbs are `t.muted`, at most 120px wide and clickable; the current
-  one is medium `t.foreground`. On the right: zoom controls `−` `NN%` `+` (22px, 12px, only with ELK's
-  layout) and a 24px details toggle (`t.selected` while the details show; panel-right icon in a wide view,
+  one is medium `t.foreground`. On the right: a 24px details toggle (`t.selected` while the details show; panel-right icon in a wide view,
   panel-left in a narrow one).
 - **Strips, when they apply.** While an update or a drawing from scratch runs and the old chart is looked at:
   34px, a `t.working` spinner, "Updating · Describing every file: 120 of 300 files" ("Drawing from
@@ -80,6 +86,11 @@ or hovered; on a level with more than 18 lines, `4a` and `26`). A hovered card's
 alpha `90`; the picked card's are 1.8px `t.accent`. Corners round at 9px, and each end has a small ring
 (radius 3.2 × zoom, at least 2.4). Until the layout arrives: "Laying the chart out…" with a spinner; an
 empty level: "Nothing on this level."
+
+**Zoom buttons.** `−` `NN%` `+` (22px high, 12px `t.muted`, only with ELK's layout) float 12px from the bottom right
+corner of the chart, over the cards: an 8px radius, a `t.border` frame, `t.background`, a medium shadow. The `NN%` is at
+least 42px wide, so `−` stays under the pointer while the number changes. A press on them stops there, or the click
+would reach the chart and put the picked card down, and gives the panel the keyboard.
 
 **Details.** With no card picked: the level's name, a pill ("6 parts · 4 files"), its summary, and "Pick a
 card to see what it uses and what uses it. Double-click one with › to go inside." With a card picked: its
