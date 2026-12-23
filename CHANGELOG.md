@@ -4,6 +4,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
+A home screen with your latest charts, a chart that appears while it is drawn, and a calmer panel around it.
+
 ### Added
 
 - The Chartroom opens on a home screen: your latest charts as cards, with what each app does and when it was drawn, the projects without a chart with a **Draw** button, and any folder you choose. `↵` goes back to the chart you had open last, exactly where you left it, and **‹ Chartroom** or `h` goes home from a chart. A chart being drawn shows how far it is.
@@ -68,6 +72,7 @@ The first release: an add-on for the [Herdr app](https://herdr.dev) that draws a
 
 - `./install.sh` links the mod, binds its keys and adds a **Chartroom** button to the layout's tab bar, on a fresh Herdr setup and in any layout, finding the tab bar by the mod that draws it. Where it cannot, it changes nothing and says what to add by hand.
 
-[Unreleased]: https://github.com/PieterLuypaert/chartroom/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/PieterLuypaert/chartroom/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/PieterLuypaert/chartroom/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/PieterLuypaert/chartroom/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/PieterLuypaert/chartroom/releases/tag/v1.0.0
