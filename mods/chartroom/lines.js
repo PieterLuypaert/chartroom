@@ -19,20 +19,61 @@ const RADIUS = 9;
 const built = new WeakMap();
 
 export function geometryOf(laid, lines, zoom) {
-  if (!built.has(laid)) built.set(laid, { strokes: strokePaths(lines, LINE_WIDTH), rings: laid.lines ? ringPaths(lines, zoom) : [] });
+  if (!built.has(laid)) built.set(laid, { strokes: strokePaths(lines, LINE_WIDTH, laid.frame), rings: laid.lines ? ringPaths(lines, zoom, laid.frame) : [] });
   return built.get(laid);
+}
+
+export function litGeometryOf(laid, lit, zoom) {
+  const kept = built.get(laid);
+  const isSame = kept.lit?.lines.length === lit.length && lit.every((line, index) => line === kept.lit.lines[index]);
+  if (!isSame) kept.lit = { lines: lit, strokes: strokePaths(lit, LIT_LINE_WIDTH, laid.frame), rings: laid.lines ? ringPaths(lit, zoom, laid.frame) : [] };
+  return kept.lit;
 }
 
 export const prebuildLines = (laid) => geometryOf(laid, laid.lines ?? laid.curves, laid.zoom ?? 1);
 
-export function painted(paths, colors, id, isHidden) {
-  return paths.map((path, index) => window.paint_path(path, Array.isArray(colors) ? colors[index] : colors).id(`${id}-${index}`).absolute().top(0).left(0).size_full()
+export const frameOf = (laid) => ({ left: laid.left, width: laid.width - laid.left, height: laid.height });
+
+function inShares(builder, { left, width, height }) {
+  const across = (value) => `${Math.round((value / width) * 1e6) / 1e4}%`;
+  const down = (value) => `${Math.round((value / height) * 1e6) / 1e4}%`;
+  const shares = {
+    move_to(x, y) {
+      builder = builder.move_to(across(x - left), down(y));
+      return shares;
+    },
+    line_to(x, y) {
+      builder = builder.line_to(across(x - left), down(y));
+      return shares;
+    },
+    curve_to(x, y, cx, cy) {
+      builder = builder.curve_to(across(x - left), down(y), across(cx - left), down(cy));
+      return shares;
+    },
+    arc_to(rx, ry, rotation, isLarge, isSweep, x, y) {
+      builder = builder.arc_to(across(rx), down(ry), rotation, isLarge, isSweep, across(x - left), down(y));
+      return shares;
+    },
+    close() {
+      builder = builder.close();
+      return shares;
+    },
+    build: () => builder.build(),
+  };
+  return shares;
+}
+
+const drawnIn = (builder, frame) => (frame ? inShares(builder, frame) : builder);
+
+export function painted(paths, colors, id, isHidden, frame = null) {
+  return paths.map((path, index) => window.paint_path(path, Array.isArray(colors) ? colors[index] : colors).id(`${id}-${index}`).absolute().top(0).left(frame?.left ?? 0)
+    .when(!frame, (el) => el.size_full()).when(Boolean(frame), (el) => el.w(frame.width).h(frame.height))
     .opacity(isHidden ? 0 : 1).transition("opacity", FADE));
 }
 
-export function strokePaths(lines, width) {
+export function strokePaths(lines, width, frame = null) {
   if (!lines.length) return [];
-  let stroke = PathBuilder.stroke(width);
+  let stroke = drawnIn(PathBuilder.stroke(width), frame);
   let heads = PathBuilder.fill();
   let hasHeads = false;
   for (const line of lines) {
@@ -62,12 +103,12 @@ function rounded(builder, points) {
   return path.line_to(last[0], last[1]);
 }
 
-export function ringPaths(lines, zoom) {
+export function ringPaths(lines, zoom, frame = null) {
   if (!lines.length) return [];
   const r = Math.max(2.4, 3.2 * zoom);
   const circle = (builder, x, y) => builder.move_to(x + r, y).arc_to(r, r, 0, false, true, x - r, y).arc_to(r, r, 0, false, true, x + r, y).close();
-  let ground = PathBuilder.fill();
-  let edge = PathBuilder.stroke(1.2);
+  let ground = drawnIn(PathBuilder.fill(), frame);
+  let edge = drawnIn(PathBuilder.stroke(1.2), frame);
   for (const line of lines) {
     for (const [x, y] of [line.points[0], line.points.at(-1)]) {
       ground = circle(ground, x, y);

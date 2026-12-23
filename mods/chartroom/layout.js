@@ -204,7 +204,7 @@ export function fromElk(level, elk, { zoom = 1, viewWidth = 0, insideLabel = "In
     })
     .sort((a, b) => a.band - b.band || (elk.direction === "RIGHT" ? a.y - b.y || a.x - b.x : a.y - b.y || a.x - b.x));
   const lines = level.lines.filter((line) => elk.lines[line.key]).map((line) => ({ ...line, points: elk.lines[line.key].map(at) }));
-  return { cards, lines, bands: bandsOf(cards, elk.direction, insideLabel, zoom), width: left + width, height: elk.height * zoom, zoom, direction: elk.direction };
+  return { cards, lines, bands: bandsOf(cards, elk.direction, insideLabel, zoom), left, width: left + width, height: elk.height * zoom, zoom, direction: elk.direction };
 }
 
 function bandsOf(cards, direction, insideLabel, zoom) {
