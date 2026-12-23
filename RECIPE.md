@@ -137,15 +137,32 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   nearest folder above it, short of home.
 - **No chart yet.** "No chart of <name> yet", a paragraph on what drawing does, a solid **Draw the chart**
   and **Pick another project**. After a failed drawing the button reads **Try again**, with the reason in
-  `t.blocked`; when it kept descriptions, "1,262 of 2,140 files are described and kept." and **Go on from
-  here**. With no folder: "No folder to chart: focus a terminal in a project, or pick one (p)."; while
+  `t.blocked`. With no folder: "No folder to chart: focus a terminal in a project, or pick one (p)."; while
   looking: "Looking for a chart…".
-- **Drawing.** A first drawing shows a centered card, at most 520px wide: "Drawing the chart of <name>", a
-  40px accent-tinted layers tile, **Stop**, a percentage with "running 1 min 12 s", a 6px accent bar, and
-  four steps: Reading the code (10%), Finding the app's parts (25%, marked Claude), Describing every file
-  (55%, marked Claude, "N of M files"), Drawing the chart (10%). Done steps get an accent check; the current
-  one a `t.working` spinner on a `t.background` row. Stopped or failed, the view goes back to "no chart yet"
-  with the reason. A drawing keeps running after the panel or the app closes.
+- **Before a big first drawing.** Up to 5,000 code files a first drawing starts at once. Above that (`draw.js
+  --count`, the scan's own rules, reading no file) a column of at most 620px takes the place of "no chart
+  yet": "<name> is a big one", "Your Claude describes its files 40 at a time, four calls at once.", one
+  bordered box with three figures (18,400 code files, 461 calls to Claude, ~40 min for the first chart; the
+  sums of `costOf` in `find.js`), "You can stop at any time: …", a solid **Draw it** (`↵`) and an outlined
+  **Not now** (`esc`), which leaves the panel as it was. An update, one from scratch and one that goes on
+  show no card.
+- **Drawing.** A first drawing fills the view with a column of at most 760px: "Drawing the chart of <name>"
+  (22px, 18px below 620px wide), what happens now in a sentence, and **Stop**. Under it the map, a
+  `t.background` box of 14px corners with three columns of 74px cards (two of 64px below 620px, one below
+  340px). While the code is read nine empty cards breathe (`loop` on opacity) behind a 44px count, "1,223 of
+  2,140 code files read"; they stay while Claude names the parts. Then the real top parts fade in one after
+  the other: kind icon, name, "150 of 268 files", and an accent layer that grows with the files described.
+  The parts Claude is on have a brighter edge and a `t.working` spinner, a finished one an accent check.
+  Files in no part count under "Other files", and parts there is no room for share the last card ("6 more
+  parts"). Below: the percentage (26px), "about 2 min left" from this run's own pace, "running 4 min", and a
+  bar in four pieces, Read (10%), Find the parts (25%), Describe every file (55%) and Draw (10%), with a
+  light moving along the current one. All motion is the engine's own (`transition`, `loop`, `spin`), never a
+  timer. A drawing keeps running after the panel or the app closes.
+- **A drawing that ended early.** Once its parts were named, the same map stays, still and in `t.working`:
+  "The drawing was stopped", "The drawing failed" (with the reason in `t.blocked`), "The drawing ended
+  early" (killed) or "Your Claude's usage limit was reached", then "1,358 of 2,140 files are described and
+  kept. Your limit resets at 3pm.", a solid **Go on from here** (`u`) and **Pick another project**. Before
+  that point the view goes back to "no chart yet" with the reason.
 - **A drawing that ends early keeps its work.** Once the parts are named, every 10 batches, and when it stops
   or fails, `draw.js` writes the parts and the descriptions so far to `state.json`, marked `isPartial`. The next first drawing or update takes the
   parts and the descriptions from it, by path and hash, and asks Claude only for the rest. Drawing again from
@@ -311,7 +328,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `chart.js`: `chartView` (cards; lines as `PathBuilder` paths through `window.paint_path`; port rings;
   bands), `detailsView` (details, explanation, answers, ask bar; `TextView.markdown`, `Input`),
   `searchBox` (the header's box, its field with `SEARCH_KEYS`, and the dropdown), `dropdownFrame` (the
-  frame both dropdowns share). `drawing.js`: the first-drawing card, update strip, changed strip,
+  frame both dropdowns share). `drawing-screen.js`: the screens of a first drawing, one that ended early and
+  the card before a big one, with their sums in `drawing-model.js`, pure (steps, share, time left, how many cards fit).
+  `drawing.js`: the update strip, changed strip,
   `drawMenu` and `DRAW_WAYS` (the menu beside Update), `againStrip`, `endedWords`. `projects.js`: the picker's rows and dropdown, its projects grouped by `pickerItems` (in
   `model.js`, beside `projectsOf`).
   `models.js`: `MODELS` (Default, then the Opus and Sonnet versions by full name), `isModelName`,
@@ -320,7 +339,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   lowercased words, made once per chart when the search opens) and `searchChart(index, query)` (the best
   20, kept while looking rather than sorting every match).
 - `find.js`: shell snippets run as `exec("sh", ["-c", SNIPPET, name, ...args], { on })`. `FIND_MAP` (chart,
-  progress, log tail, whether a drawing runs), `FIND_CHARTS` (which folders have a chart), `START_DRAW` /
+  progress, log tail, whether a drawing runs), `FIND_CHARTS` (which folders have a chart), `COUNT_FILES`, `START_DRAW` /
   `STOP_DRAW` (`nohup bun draw.js <folder> [--update | --fresh]`, and kill), `START_ASK` / `STOP_ASK` / `FIND_ASKS` /
   `FIND_EXPLAIN`, `FIND_EDITOR` (what the login shell sets, once the file is there), and `CHANGED` (commits past the charted heads, uncommitted files newer than the chart).
 - `editor.js`, pure: `editorFrom` (the editor asked for), `editorArgv` (the command, through `sh` so that an
@@ -331,7 +350,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   `watchFolder(<folder>/.chartroom)` reads again on changes to `chart.json`, `progress.json` or `pid`.
   `localStorage`, one per copy, keeps `pinned`, `picked`, `detailsFolded`, `detailsWidth` and `detailsHeight`.
 - Programs: `sh`, `bun`, `git`, `ps`, `kill`, `claude`. The `draw/` pipeline, `bun draw/draw.js <folder>
-  [--update | --fresh]`: **scan** (no Claude; `git ls-files`, imports resolved for JS/TS, Python, Go, PHP, Java,
+  [--update | --fresh | --count]`: **scan** (no Claude; `git ls-files`, imports resolved for JS/TS, Python, Go, PHP, Java,
   Kotlin, Rust and Dart (a `package:` URI through the package each `pubspec.yaml` names); for C#, names
   in scope: every type by its full name, and each capitalized name a file writes (dotted names whole,
   none on comment lines) looked up under its namespace and those it is inside, its usings, the global
