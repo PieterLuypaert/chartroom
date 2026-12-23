@@ -5,7 +5,7 @@ import { searchBox } from "./search-box.js";
 import { projectList } from "./projects.js";
 import { drawMenu } from "./drawing.js";
 import { isUnfinished } from "./drawing-model.js";
-import { drawingScreen, endedScreen } from "./drawing-screen.js";
+import { bigScreen, drawingScreen, endedScreen } from "./drawing-screen.js";
 import { ICONS, find, panel, isTab, baseName, location } from "./shared.js";
 
 const BUTTON = "chartroom-button";
@@ -16,8 +16,9 @@ export class HeaderView {
   body(t, view, cx) {
     if (view) return this.chartBody(t, view);
     const { size, progress } = this;
-    const name = baseName(this.folder ?? this.place?.cwd ?? "");
+    const name = baseName(this.big?.folder ?? this.folder ?? this.place?.cwd ?? "");
     if (this.isDrawing) return drawingScreen({ t, size, name, progress, isShown: this.arePartsShown(cx), onStop: (cx) => this.stop(cx) });
+    if (this.big) return bigScreen({ t, size, name, files: this.big.files, onDraw: (cx) => this.draw(cx, { isAgreed: true }), onCancel: (cx) => this.leaveBig(cx) });
     if (this.isChecked && isUnfinished(progress)) return endedScreen({ t, size, progress, isShown: this.arePartsShown(cx), canDraw: !this.place.on, onDraw: (cx) => this.draw(cx), onPick: (cx) => this.togglePicker(cx) });
     return this.empty(t);
   }

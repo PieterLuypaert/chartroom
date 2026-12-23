@@ -59,6 +59,10 @@ export class Keys {
       this.light(cx);
       this.explainSoon(cx);
     }
+    else if (!view && this.big && !this.isDrawing && (k === "enter" || k === "escape")) {
+      if (k === "enter") this.draw(cx, { isAgreed: true });
+      else this.leaveBig(cx);
+    }
     else if (view && k === "enter") this.open(this.cardOf(view, this.selected), cx);
     else if (view && k === "backspace") this.up(cx);
     else if (view && k === "i") this.toggleImpact(cx);

@@ -1,8 +1,9 @@
 import { appHome, exec, notify, watchFolder } from "herdr";
 import { levelInSlices } from "./level-model.js";
 import { readChartInSlices } from "./model.js";
-import { CHANGED, chartInParts, FIND_MAP, mapFrom, START_DRAW, STOP_DRAW } from "./find.js";
+import { BIG_FILES, CHANGED, chartInParts, COUNT_FILES, FIND_MAP, mapFrom, START_DRAW, STOP_DRAW } from "./find.js";
 import { DRAW_WAYS } from "./drawing.js";
+import { isUnfinished } from "./drawing-model.js";
 import { MOD, isOpen, pauseOn } from "./shared.js";
 
 const WATCHED = /\/((chart|graph|progress)\.json|pid)$/;
@@ -44,6 +45,7 @@ export class Charting {
       this.impactAsked += 1;
     }
     Object.assign(this, { folder: found.folder, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
+    if (found.isDrawing || found.kind !== "none") this.big = null;
     if (found.kind === "none") Object.assign(this, { chart: null, text: null, stamp: null });
     else if (found.text === null) await this.readInParts(context, place, found, cx);
     else if (found.text !== this.text) await this.show(found.text, found.stamp, context, cx);
@@ -143,13 +145,32 @@ export class Charting {
     return `${this.checkout}/draw/${name}`;
   }
 
-  draw(cx, { isFresh = false } = {}) {
+  async isTooBigToStart(folder, script, context) {
+    const counted = await exec("sh", ["-c", COUNT_FILES, "count", folder, script]);
+    if (counted.code !== 0) {
+      console.log(`chartroom: the code files in ${folder} could not be counted: ${counted.stderr.trim() || `it ended with ${counted.code}`}`);
+      return false;
+    }
+    const files = Number(counted.stdout.trim());
+    if (!(files > BIG_FILES)) return false;
+    if (this.context === context) this.big = { folder, files };
+    return true;
+  }
+
+  leaveBig(cx) {
+    this.big = null;
+    cx.notify();
+  }
+
+  draw(cx, { isFresh = false, isAgreed = false } = {}) {
     const place = this.place;
-    if (!place?.cwd || this.isDrawing || this.isStarting) return;
+    if (!place?.cwd || this.isDrawing || this.isStarting || (this.big && !isAgreed)) return;
     if (place.on) return notify({ title: "Chartroom", body: "Drawing a chart needs the project on this computer.", level: "warning" });
     const isUpdate = this.kind === "chartroom" && !isFresh;
+    const isFirst = this.kind === "none" && !isUnfinished(this.progress);
     const context = this.context;
     Object.assign(this, { isStarting: true, isAskingAgain: false });
+    cx.notify();
     cx.spawn(async (cx) => {
       try {
         const script = await this.script("draw.js");
@@ -158,18 +179,19 @@ export class Charting {
           const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: place.cwd });
           folder = top.code === 0 ? top.stdout.trim() : place.cwd;
         }
+        if (isFirst && !isAgreed && (await this.isTooBigToStart(folder, script, context))) return;
         const started = await exec("sh", ["-c", START_DRAW, "draw", folder, script, isUpdate ? "--update" : isFresh ? "--fresh" : ""]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
         if (this.context === context) {
-          Object.assign(this, { folder, isDrawing: true, progress: { step: "scan", isUpdate, done: 0, total: 0 } });
+          Object.assign(this, { folder, big: null, isDrawing: true, progress: { step: "scan", isUpdate, done: 0, total: 0 } });
           this.watch(place, cx);
         }
       } catch (error) {
         notify({ title: "Chartroom", body: `The chart could not be drawn: ${error.message ?? error}`, level: "error" });
       } finally {
         this.isStarting = false;
+        cx.notify();
       }
-      cx.notify();
     });
   }
 

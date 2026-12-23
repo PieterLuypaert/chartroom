@@ -68,7 +68,7 @@ export default class Chartroom extends View {
     });
     const model = stored(ASK_MODEL, null);
     Object.assign(this, { askModel: isModelName(model) ? model : null, isModelOpen: false, modelCursor: 0, modelList: cx.focus_handle() });
-    Object.assign(this, { isDrawMenuOpen: false, drawMenuCursor: 0, drawMenuList: cx.focus_handle(), isAskingAgain: false, partsShownOf: null });
+    Object.assign(this, { isDrawMenuOpen: false, drawMenuCursor: 0, drawMenuList: cx.focus_handle(), isAskingAgain: false, big: null, partsShownOf: null });
     Object.assign(this, { isSearching: false, found: [], foundCursor: 0, searchIndex: null, indexedChart: null, indexing: null, levelAsked: 0 });
     this.searchField = InputState.new({ placeholder: "Search the chart" });
     this.foundScroll = VirtualListScrollHandle.new();
@@ -148,6 +148,7 @@ export default class Chartroom extends View {
     this.place = place;
     this.error = "";
     this.isAskingAgain = false;
+    this.big = null;
     this.watchCount = (this.watchCount ?? 0) + 1;
     this.watched = null;
     if (view) Object.assign(this, view, { isChecked: true });

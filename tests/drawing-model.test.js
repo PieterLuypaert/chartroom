@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cardsIn, endedHead, ghostsIn, heightOf, isUnfinished, leftWords, nowWords, roomFor, runningWords, shareOf, stepAt } from "../mods/chartroom/drawing-model.js";
+import { bigFigures, cardsIn, endedHead, ghostsIn, heightOf, isUnfinished, leftWords, nowWords, roomFor, runningWords, shareOf, stepAt } from "../mods/chartroom/drawing-model.js";
 
 const at = (seconds) => new Date(Date.UTC(2026, 0, 1) + seconds * 1000).toISOString();
 const parts = (count) => Array.from({ length: count }, (_, index) => ({ label: `Part ${index}`, kind: "ui", files: 10, done: index, isNow: index === count - 1 }));
@@ -64,6 +64,12 @@ describe("a drawing that ended", () => {
   test("is one to go on from only when its parts were named and it did not finish", () => {
     expect([describing, { ...describing, step: "done" }, { step: "failed" }, null].map(isUnfinished)).toEqual([true, false, false, false]);
   });
+});
+
+test("the card before a big project gives the files, the calls and the time", () => {
+  expect(bigFigures(18400).map((one) => one.figure)).toEqual(["18,400", "461", "~40 min"]);
+  expect(bigFigures(5001).map((one) => one.figure)).toEqual(["5,001", "127", "~11 min"]);
+  expect(bigFigures(60000)[2].figure).toBe("~2 h");
 });
 
 describe("the map", () => {

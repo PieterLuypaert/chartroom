@@ -1,6 +1,6 @@
 import { Background, div, PathBuilder, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { cardsIn, endedHead, ghostsIn, heightOf, leftWords, nowWords, roomFor, runningWords, shareOf, stepAt, STEPS } from "./drawing-model.js";
+import { bigFigures, cardsIn, endedHead, ghostsIn, heightOf, leftWords, nowWords, roomFor, runningWords, shareOf, stepAt, STEPS } from "./drawing-model.js";
 import { stopButton } from "./drawing.js";
 import { grouped } from "./find.js";
 import { ICONS, iconOf, plural, stopPress, thin } from "./ui-kit.js";
@@ -14,8 +14,8 @@ const BUTTONS = 16;
 
 const filesWords = (count, word = "file") => plural(count, word).replace(String(count), grouped(count));
 
-const page = (room) => (children) => v_flex().id("drawing-screen").flex_1().min_h(0).items_center().justify_center().px(room.side).py(16).overflow_hidden()
-  .child(v_flex().w_full().max_w(room.width).gap(18).children(children));
+const page = (room, most = room.width) => (children) => v_flex().id("drawing-screen").flex_1().min_h(0).items_center().justify_center().px(room.side).py(16).overflow_hidden()
+  .child(v_flex().w_full().max_w(most).gap(18).children(children));
 
 function head(t, room, { title, words, reason = "", action = null }) {
   return h_flex().gap(12).items_start()
@@ -140,5 +140,20 @@ export function endedScreen({ t, size, progress, isShown, canDraw, onDraw, onPic
     h_flex().gap(8)
       .when(canDraw, (el) => el.child(button(t, { id: "draw", label: "Go on from here", isSolid: true, tip: "Your Claude describes only the rest (u)", onClick: onDraw })))
       .child(button(t, { id: "pick", label: "Pick another project", isSolid: false, tip: "Chart another project (p)", onClick: onPick })),
+  ]);
+}
+
+export function bigScreen({ t, size, name, files, onDraw, onCancel }) {
+  const room = roomFor(size);
+  const figure = (one, index) => v_flex().flex_1().min_w(0).px(room.isNarrow ? 12 : 20).py(room.isNarrow ? 14 : 18).when(index > 0, (el) => el.border_l(1).border_color(t.border))
+    .child(div().truncate().text_size(room.isNarrow ? 20 : 28).line_height(room.isNarrow ? "26px" : "34px").font_semibold().text_color(t.foreground).child(one.figure))
+    .child(div().text_size(12.5).line_height("18px").text_color(t.muted).child(one.about));
+  return page(room, 620)([
+    head(t, room, { title: `${name} is a big one`, words: "Your Claude describes its files 40 at a time, four calls at once." }),
+    h_flex().items_stretch().rounded(14).border_1().border_color(t.border).bg(t.background).children(bigFigures(files).map(figure)),
+    div().text_size(13).line_height("19px").text_color(t.muted).child("You can stop at any time: what is described is kept, and drawing goes on from there."),
+    h_flex().gap(8)
+      .child(button(t, { id: "draw-big", label: "Draw it", isSolid: true, tip: "Your Claude starts drawing (↵)", onClick: onDraw }))
+      .child(button(t, { id: "leave-big", label: "Not now", isSolid: false, tip: "Leave it for now (esc)", onClick: onCancel })),
   ]);
 }

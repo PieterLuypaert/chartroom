@@ -80,6 +80,17 @@ export function endedHead(progress) {
   };
 }
 
+export function bigFigures(files) {
+  const { calls, seconds } = costOf(files);
+  const minutes = Math.round(seconds / 60);
+  const long = minutes >= 90 ? `~${Math.round(seconds / 1800) / 2} h` : `~${minutes >= 20 ? Math.round(minutes / 5) * 5 : minutes} min`;
+  return [
+    { figure: grouped(files), about: "code files" },
+    { figure: grouped(calls), about: "calls to Claude" },
+    { figure: long, about: "for the first chart" },
+  ];
+}
+
 const NARROW = 620;
 const NARROWEST = 340;
 const WIDEST = 760;

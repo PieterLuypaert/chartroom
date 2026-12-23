@@ -157,7 +157,7 @@ export class DetailsView {
       .child(div().text_size(12).line_height("17px").text_color(t.muted)
         .child("The Chartroom reads the code and asks your own Claude to name the app's parts and describe every file. It runs in the background on your subscription and takes a few minutes; the only thing it adds to the project is a .chartroom folder that keeps itself out of git."))
       .child(h_flex().gap(8)
-        .when(!this.place.on, (el) => el.child(button("draw", ended ? "Try again" : "Draw the chart", true, (_e, cx) => this.draw(cx))))
+        .when(!this.place.on, (el) => el.child(button("draw", this.isStarting ? "Starting…" : ended ? "Try again" : "Draw the chart", true, (_e, cx) => this.draw(cx))))
         .child(button("pick", "Pick another project", false, (_e, cx) => this.togglePicker(cx))))
       .when(Boolean(this.place.on), (el) => el.child(div().text_size(11.5).text_color(t.dim).child("Drawing a chart needs the project on this computer.")));
   }
@@ -169,6 +169,7 @@ export class DetailsView {
     if (view && this.isDrawMenuOpen) return "↑↓ pick  ·  ↵ do it  ·  esc back";
     const close = isTab() ? [] : ["esc close"];
     if (this.isDrawing && !view) return ["s stop", ...close].join("  ·  ");
+    if (this.big && !view) return "↵ draw it  ·  esc not now  ·  p project";
     if (!view) return [this.place?.cwd && !this.place.on ? (isUnfinished(this.progress) ? "u go on" : "u draw") : "", "p project", ...close].filter(Boolean).join("  ·  ");
     const card = this.cardOf(view, this.selected);
     const keys = ["↑↓ pick", "/ search"];
