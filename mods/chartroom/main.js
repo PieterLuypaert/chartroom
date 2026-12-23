@@ -175,6 +175,7 @@ export default class Chartroom extends View {
     if (props()?.button) return this.button(t);
     this.watchShown(cx);
     if (isOpen() && JSON.stringify(this.where()) !== this.context) this.refresh(cx);
+    if (this.chart) this.followDive();
     const view = this.chart ? this.view(cx) : null;
     const failed = this.progress?.step === "failed" && !this.isDrawing && this.chart ? endedWords(this.progress, this.log) : "";
     const error = this.error || failed;

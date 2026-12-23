@@ -1,7 +1,8 @@
-import { cameraAt, eased, middleOf, nearZoom } from "./dive-model.js";
+import { frameOf, prebuildLines } from "./lines.js";
+import { cameraAt, eased, inSight, middleOf, nearZoom } from "./dive-model.js";
 
 const DIVE_MS = 380;
-const FRAME_MS = 16;
+const FRAME_MS = 8;
 const MAX_CARDS = 60;
 
 export class Dive {
@@ -39,27 +40,41 @@ export class Dive {
 
   runDive(dive, cx) {
     const { chart, levelAsked } = this;
-    const startedAt = Date.now();
-    this.dive = dive;
+    const { laid } = this.view(null);
+    const drawn = { ...laid, frame: frameOf(laid) };
+    prebuildLines(drawn);
+    this.dive = Object.assign(dive, { startedAt: Date.now(), isLost: false, top: this.headingAtOne() * this.zoomNow(), drawn });
     const step = (cx) => {
       if (this.dive !== dive || this.levelAsked !== levelAsked) return;
       if (this.chart !== chart) return this.endDive();
-      const passed = Math.min(1, (Date.now() - startedAt) / DIVE_MS);
-      if (passed === 1 || !this.look(dive, eased(passed))) return this.land(dive, cx);
+      if (dive.isLost || Date.now() - dive.startedAt >= DIVE_MS) return this.land(dive, cx);
       cx.notify();
       cx.timer.after(FRAME_MS, step);
     };
     step(cx);
   }
 
-  look({ id, isInto, far, near, middleNow }, share) {
+  followDive() {
+    const { dive } = this;
+    if (dive && !dive.isLost) dive.isLost = !this.look(dive, eased(Math.min(1, (Date.now() - dive.startedAt) / DIVE_MS)));
+  }
+
+  laidOnTheWay(laid) {
+    if (!this.dive) return laid;
+    const { drawn, top } = this.dive;
+    return { ...laid, drawn, cards: inSight(laid.cards, { origin: { x: -this.pan.x, y: top - this.pan.y }, view: this.visible() }) };
+  }
+
+  look(dive, share) {
+    const { id, isInto, far, near, middleNow } = dive;
     const { zoom, at } = cameraAt({ far, near, middle: middleNow(), view: this.visible(), share: isInto ? share : 1 - share });
-    const heading = this.headingAtOne() * zoom;
+    const top = this.headingAtOne() * zoom;
     this.zoom = zoom;
     const box = this.view(null).laid?.cards.find((card) => card.id === id);
     if (!box) return false;
     const card = middleOf(box);
-    this.pan = { x: card.x - at.x, y: card.y + heading - at.y };
+    this.pan = { x: card.x - at.x, y: card.y + top - at.y };
+    dive.top = top;
     return true;
   }
 

@@ -28,11 +28,19 @@ for (const mixin of [Viewport, Levels, Dive, Finding]) {
 let panel;
 let timers;
 let clock;
+let draws;
 const cx = {
-  notify() {},
+  notify() {
+    draws += 1;
+  },
   spawn: (work) => void work(cx),
   timer: { after: (ms, work) => timers.push({ at: clock + ms, work }) },
 };
+
+function draw() {
+  panel.followDive();
+  panel.headingSized({ height: HEADING * (panel.view(null).laid?.zoom ?? 1) }, cx);
+}
 
 function pass(ms) {
   const end = clock + ms;
@@ -43,7 +51,7 @@ function pass(ms) {
     clock = next.at;
     setSystemTime(new Date(1e12 + clock));
     next.work(cx);
-    panel.headingHeight = HEADING * panel.view(null).laid?.zoom || HEADING;
+    draw();
   }
   clock = end;
   setSystemTime(new Date(1e12 + clock));
@@ -59,9 +67,10 @@ async function passWorking(ms) {
 const cardOn = (id) => panel.cardOf(panel.view(null), id);
 
 function middleOnScreen(id) {
+  draw();
   const { laid } = panel.view(null);
   const box = laid.cards.find((card) => card.id === id);
-  return { x: box.x + box.w / 2 - panel.pan.x, y: box.y + box.h / 2 + HEADING * laid.zoom - panel.pan.y };
+  return { x: box.x + box.w / 2 - panel.pan.x, y: box.y + box.h / 2 + (panel.dive?.top ?? HEADING * laid.zoom) - panel.pan.y };
 }
 
 function elkOf(level) {
@@ -75,6 +84,7 @@ const AT_REST = { zoom: null, pan: { x: 0, y: 0 } };
 beforeEach(() => {
   timers = [];
   clock = 0;
+  draws = 0;
   setSystemTime(new Date(1e12));
   const chart = readChart(text);
   panel = Object.assign(new Panel(), {
@@ -114,9 +124,52 @@ describe("going inside", () => {
     panel.headingHeight = HEADING * 1.5;
     const start = middleOnScreen("n:api");
     panel.open(cardOn("n:api"), cx);
+    draw();
     expect(panel.zoomNow()).toBe(1.5);
     expect(middleOnScreen("n:api").x).toBeCloseTo(start.x, 6);
     expect(middleOnScreen("n:api").y).toBeCloseTo(start.y, 6);
+  });
+
+  test("draws once a step: the heading growing and cards passing under the pointer ask for no draw of their own", () => {
+    panel.open(cardOn("n:api"), cx);
+    draw();
+    pass(100);
+    draws = 0;
+    panel.headingSized({ height: 333 }, cx);
+    panel.hover("n:db", true, cx);
+    expect(draws).toBe(0);
+    pass(8);
+    expect(draws).toBe(1);
+    pass(400);
+    draws = 0;
+    panel.hover("n:db", false, cx);
+    panel.headingSized({ height: 90 }, cx);
+    expect(draws).toBe(2);
+  });
+
+  test("draws only what is in sight on the way, and the whole level at rest", () => {
+    panel.viewSize = { width: 600, height: 400 };
+    const { laid } = panel.view(null);
+    expect(panel.laidOnTheWay(laid)).toBe(laid);
+    panel.open(cardOn("n:api"), cx);
+    pass(370);
+    const near = panel.laidOnTheWay(panel.view(null).laid);
+    expect(near.cards.map((card) => card.id)).toContain("n:api");
+    expect(near.cards.length).toBeLessThan(laid.cards.length);
+  });
+
+  test("keeps the lines it set out with, for the engine to stretch over the level as it grows", () => {
+    const { laid } = panel.view(null);
+    panel.open(cardOn("n:api"), cx);
+    pass(100);
+    const { drawn } = panel.laidOnTheWay(panel.view(null).laid);
+    pass(100);
+    const later = panel.laidOnTheWay(panel.view(null).laid);
+    expect(later.drawn).toBe(drawn);
+    expect(drawn.lines).toBe(laid.lines);
+    expect(drawn.frame).toEqual({ left: laid.left, width: laid.width - laid.left, height: laid.height });
+    expect((later.width - later.left) / drawn.frame.width).toBeCloseTo(panel.zoomNow(), 6);
+    expect(later.height / drawn.frame.height).toBeCloseTo(panel.zoomNow(), 6);
   });
 
   test("going back before it lands returns to what was on screen, and nothing opens after", () => {
@@ -187,6 +240,7 @@ describe("going up", () => {
     panel.view(null);
     panel.up(cx);
     expect([panel.focus, panel.selected]).toEqual([null, "n:api"]);
+    draw();
     expect(panel.zoomNow()).toBeCloseTo(2.5, 6);
     expect(middleOnScreen("n:api").x).toBeCloseTo(500, 6);
     expect(middleOnScreen("n:api").y).toBeCloseTo(350, 6);

@@ -111,9 +111,9 @@ export class DetailsView {
       .child(svg(`${ICONS}/spinner.svg`).size(12).text_color(t.muted).spin(900)).child("Laying the chart out…");
     if (!view.laid.cards.length) return div().px(16).py(12).text_size(12).text_color(t.dim).child("Nothing on this level.");
     const motion = { levelKey: `${this.levelCount}`, fade: this.levelFade, isEntering: this.isEntering, isLitEntering: this.isLitEntering, isMoving: this.isMoving };
-    return v_flex()
+    return v_flex().when(Boolean(this.dive), (el) => el.absolute().left(0).top(this.dive.top))
       .when(Boolean(view.note), (el) => el.child(div().px(16).pt(8).text_size(11.5).text_color(t.dim).child(view.note)))
-      .child(chartView({ t, laid: view.laid, selected: this.selected, hovered: this.hovered, lighted: this.lighted(), impact: this.impactHere(view.level), isInstant: this.isWheeling || Boolean(this.dive), onPick: (card, isOpening, cx) => this.pickOnChart(card, isOpening, cx), onHover: (id, isHovered, cx) => this.hover(id, isHovered, cx), ...motion }));
+      .child(chartView({ t, laid: this.laidOnTheWay(view.laid), selected: this.selected, hovered: this.dive ? null : this.hovered, lighted: this.lighted(), impact: this.impactHere(view.level), isInstant: this.isWheeling || Boolean(this.dive), onPick: (card, isOpening, cx) => this.pickOnChart(card, isOpening, cx), onHover: (id, isHovered, cx) => this.hover(id, isHovered, cx), ...motion }));
   }
 
   heading(t, level) {
@@ -122,7 +122,8 @@ export class DetailsView {
     const kind = part ? `${part.kind === "external" ? "outside service" : part.kind ?? "part"} · ${cards} cards` : `the whole app · ${cards} cards`;
     const isLow = (this.viewSize?.height ?? this.size.height) < LOW_VIEW;
     const sizes = headingType(this.zoomNow(), isLow);
-    const room = Math.max(this.chartWidth(), this.memo?.laid?.width ?? 0) - 56;
+    const grown = this.dive ? this.zoomNow() / this.dive.far : 1;
+    const room = (Math.max(this.chartWidth(), (this.memo?.laid?.width ?? 0) / grown) - 56) * grown;
     return v_flex().id("heading").on_size_change((size, cx) => this.headingSized(size, cx)).w(Math.min(sizes.width, room)).px(sizes.padX).pt(sizes.padTop).pb(sizes.padBottom).gap(sizes.gap)
       .child(div().text_size(sizes.kind).text_color(t.muted).child(kind))
       .child(div().text_size(sizes.name).font_semibold().text_color(t.foreground).child(part?.label ?? this.chart.name))

@@ -1,9 +1,13 @@
 const NEAREST = 2.5;
 const SHARE_OF_VIEW = 0.8;
+const EDGE = 60;
 
 export const middleOf = (box) => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
 
-export const eased = (share) => (share < 0.5 ? 4 * share ** 3 : 1 - (2 - 2 * share) ** 3 / 2);
+export const eased = (share) => (1 - Math.cos(Math.PI * share)) / 2;
+
+export const inSight = (cards, { origin, view }) => cards.filter(({ x, y, w, h }) =>
+  x + w + origin.x > -EDGE && y + h + origin.y > -EDGE && x + origin.x < view.width + EDGE && y + origin.y < view.height + EDGE);
 
 export function nearZoom({ card, view, zoom }) {
   const fits = SHARE_OF_VIEW * Math.min(view.width / card.w, view.height / card.h);
