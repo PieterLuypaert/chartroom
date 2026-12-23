@@ -77,29 +77,28 @@ export function headOf(source) {
     .map((line) => line.slice(0, MAX_LINE));
 }
 
-export async function describeAll({ root, project, parts, batches, scan, onDone }) {
+export async function describeAll({ root, project, parts, batches, scan, onBatch }) {
   const { uses, usedBy } = usesOf(scan.links);
   const routesOf = new Map();
   for (const route of scan.routes) push(routesOf, route.file, route);
-  const result = { files: [], endpoints: [], errors: [] };
+  const errors = [];
   let next = 0;
   let done = 0;
   const work = async () => {
     while (next < batches.length) {
       const batch = batches[next++];
+      let answer = { files: [], endpoints: [] };
       try {
         const digests = await Promise.all(batch.files.map(async (file) => digestOf(file, { uses: uses.get(file.path) ?? [], usedBy: usedBy.get(file.path) ?? 0, routes: routesOf.get(file.path) ?? [], head: headOf(await readFile(join(root, file.path), "utf8")) })));
-        const answer = await askClaude({ cwd: root, prompt: describePrompt({ project, part: parts.get(batch.part), digests }), schema: DESCRIBE_SCHEMA, model: MODEL });
-        result.files.push(...answer.files);
-        result.endpoints.push(...answer.endpoints);
+        answer = await askClaude({ cwd: root, prompt: describePrompt({ project, part: parts.get(batch.part), digests }), schema: DESCRIBE_SCHEMA, model: MODEL });
       } catch (error) {
         if (error.isFinal) throw error;
-        result.errors.push(error.message);
+        errors.push(error.message);
       }
       done += batch.files.length;
-      await onDone(done);
+      await onBatch(done, answer);
     }
   };
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, batches.length) }, work));
-  return result;
+  return errors;
 }

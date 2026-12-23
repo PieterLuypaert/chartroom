@@ -137,7 +137,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   nearest folder above it, short of home.
 - **No chart yet.** "No chart of <name> yet", a paragraph on what drawing does, a solid **Draw the chart**
   and **Pick another project**. After a failed drawing the button reads **Try again**, with the reason in
-  `t.blocked`. With no folder: "No folder to chart: focus a terminal in a project, or pick one (p)."; while
+  `t.blocked`; when it kept descriptions, "1,262 of 2,140 files are described and kept." and **Go on from
+  here**. With no folder: "No folder to chart: focus a terminal in a project, or pick one (p)."; while
   looking: "Looking for a chart…".
 - **Drawing.** A first drawing shows a centered card, at most 520px wide: "Drawing the chart of <name>", a
   40px accent-tinted layers tile, **Stop**, a percentage with "running 1 min 12 s", a 6px accent bar, and
@@ -145,13 +146,21 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   (55%, marked Claude, "N of M files"), Drawing the chart (10%). Done steps get an accent check; the current
   one a `t.working` spinner on a `t.background` row. Stopped or failed, the view goes back to "no chart yet"
   with the reason. A drawing keeps running after the panel or the app closes.
+- **A drawing that ends early keeps its work.** Once the parts are named, every 10 batches, and when it stops
+  or fails, `draw.js` writes the parts and the descriptions so far to `state.json`, marked `isPartial`. The next first drawing or update takes the
+  parts and the descriptions from it, by path and hash, and asks Claude only for the rest. Drawing again from
+  scratch takes nothing from it, but one that ends early keeps the old description of every file it had not
+  come to. At a full usage limit (the `claude` CLI has only words for it, `limitIn` in `claude.js`: "You've
+  hit your session limit · resets 3pm") it cuts off its other calls and fails with "Your Claude's usage limit
+  was reached. It resets at 3pm. Update goes on where this stopped." ("The next drawing goes on …" without a
+  chart; neither before the parts are named, as nothing was kept). A busy server ("not your usage limit") is no full limit.
 - **Chart behind the code.** Every 30s while open, git counts the commits past each repo's charted head
   and the uncommitted files changed after `chart.json` was written. Above zero, Update lights up and the
   strip shows. `u` updates, describing only the files that changed.
 - **Drawing again from scratch.** `⇧U`, or **Draw again from scratch…** in the menu beside Update, asks
   first in a strip: the files the chart holds, about how many calls (one for the parts, one per 40 files)
   and about how long (four calls at once, about 20 seconds each), from `fromScratchWords` in `find.js`.
-  Only **Draw again** starts it: `draw.js` without `--update`, which names the parts and describes every
+  Only **Draw again** starts it: `draw.js --fresh`, which names the parts and describes every
   file anew; the chart shows until the new one is written. `esc` or **Not now** drops the strip, and so
   does another project. Only for the Chartroom's own chart, on this computer.
 - **Moving around.** Click a card to pick it: its lines light and fade in; hovering lights a card's lines
@@ -312,7 +321,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   20, kept while looking rather than sorting every match).
 - `find.js`: shell snippets run as `exec("sh", ["-c", SNIPPET, name, ...args], { on })`. `FIND_MAP` (chart,
   progress, log tail, whether a drawing runs), `FIND_CHARTS` (which folders have a chart), `START_DRAW` /
-  `STOP_DRAW` (`nohup bun draw.js <folder> [--update]`, and kill), `START_ASK` / `STOP_ASK` / `FIND_ASKS` /
+  `STOP_DRAW` (`nohup bun draw.js <folder> [--update | --fresh]`, and kill), `START_ASK` / `STOP_ASK` / `FIND_ASKS` /
   `FIND_EXPLAIN`, `FIND_EDITOR` (what the login shell sets, once the file is there), and `CHANGED` (commits past the charted heads, uncommitted files newer than the chart).
 - `editor.js`, pure: `editorFrom` (the editor asked for), `editorArgv` (the command, through `sh` so that an
   editor's own options and quotes count) and `placeFor` (where it opens). `editing.js` runs them.
@@ -322,7 +331,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   `watchFolder(<folder>/.chartroom)` reads again on changes to `chart.json`, `progress.json` or `pid`.
   `localStorage`, one per copy, keeps `pinned`, `picked`, `detailsFolded`, `detailsWidth` and `detailsHeight`.
 - Programs: `sh`, `bun`, `git`, `ps`, `kill`, `claude`. The `draw/` pipeline, `bun draw/draw.js <folder>
-  [--update]`: **scan** (no Claude; `git ls-files`, imports resolved for JS/TS, Python, Go, PHP, Java,
+  [--update | --fresh]`: **scan** (no Claude; `git ls-files`, imports resolved for JS/TS, Python, Go, PHP, Java,
   Kotlin, Rust and Dart (a `package:` URI through the package each `pubspec.yaml` names); for C#, names
   in scope: every type by its full name, and each capitalized name a file writes (dotted names whole,
   none on comment lines) looked up under its namespace and those it is inside, its usings, the global

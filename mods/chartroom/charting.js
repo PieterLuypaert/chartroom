@@ -158,7 +158,7 @@ export class Charting {
           const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: place.cwd });
           folder = top.code === 0 ? top.stdout.trim() : place.cwd;
         }
-        const started = await exec("sh", ["-c", START_DRAW, "draw", folder, script, isUpdate ? "--update" : ""]);
+        const started = await exec("sh", ["-c", START_DRAW, "draw", folder, script, isUpdate ? "--update" : isFresh ? "--fresh" : ""]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
         if (this.context === context) {
           Object.assign(this, { folder, isDrawing: true, progress: { step: "scan", isUpdate, done: 0, total: 0 } });

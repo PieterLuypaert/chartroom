@@ -8,6 +8,11 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 - Going inside a part zooms in on its card before the level inside appears, and going up backs away from the card you came from, so you see where a level sits in the one above. Levels of more than 60 cards open at once, as before.
 - **Open** in a file's details, or `o`, opens the file in your editor (`$VISUAL`, else `$EDITOR`, else `vi`), and a click on one of its endpoints opens it at that line. A project on another machine opens it there.
+- A drawing that is stopped, fails or dies keeps the files it described, and the next one asks Claude only for the rest.
+
+### Changed
+
+- When your Claude's usage limit is full, a drawing stops at once and says so, with when it resets, instead of failing batch after batch.
 
 ## [1.1.0] - 2026-12-20
 
