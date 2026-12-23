@@ -19,6 +19,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - When your Claude's usage limit is full, a drawing stops at once and says so, with when it resets, instead of failing batch after batch.
 - **Explain** is a small button beside **Show impact** instead of a block of its own, which leaves more room for what a card uses and what uses it.
 - On a wide screen the path stands in the header beside the project's name, so the row under it is gone and the chart gets its room. The zoom buttons moved to the bottom right corner of the chart, also in the side panel.
+- A project without a chart opens on the drawing screen at rest, with **Draw the chart** in the middle of its empty cards, which come to life in place once you click. Without a project there is a **Pick a project** button.
 - The line of keys at the bottom is gone. A `?` in the corner of the chart, or the `?` key, shows all of them, with those that do nothing right now dimmed.
 - The details scroll to a question once you ask it, and **Ask** is dim while there is nothing to ask.
 - A question whose process died, such as when the computer restarted, ends as failed after 31 minutes instead of waiting forever.

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { called, click, element, withId, wordsIn } from "./fake-gpui.js";
+import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const { Charting } = await import("../mods/chartroom/charting.js");
@@ -60,6 +60,114 @@ const body = () => panel.body(theme, null, cx);
 const words = () => wordsIn(body());
 const press = (key) => panel.onKey({ key, modifiers: {} }, { ...cx, stop_propagation() {} });
 const started = (flag = "") => ["draw", "/tide", "/chartroom/draw/draw.js", flag];
+
+const ghosts = () => allIn(body()).filter((one) => String(called(one, "id")[0]?.[0]).startsWith("drawing-ghost-"));
+const mapHeight = () => called(withId(body(), "drawing-map"), "h")[0][0];
+const STEPS = ["Read", "Find the parts", "Describe every file", "Draw"];
+
+describe("the screen of a project without a chart", () => {
+  test("is the drawing at rest: the same map and steps, which start to move when it starts", async () => {
+    let answer;
+    counting = new Promise((resolve) => (answer = resolve));
+    expect(words()).toEqual(expect.arrayContaining(["No chart of tide yet", "Draw the chart", "Pick another project", "Takes a few minutes", ...STEPS]));
+    const [height, count] = [mapHeight(), ghosts().length];
+    const isMoving = () => ghosts().map((one) => called(one, "loop").length > 0);
+    expect([count, new Set(isMoving())]).toEqual([9, new Set([false])]);
+    expect(withId(body(), "drawing-light")).toBeUndefined();
+    click(body(), "draw", cx);
+    await settle();
+    expect(words()).toEqual(expect.arrayContaining(["No chart of tide yet", "Starting…", "Pick another project"]));
+    expect(new Set(isMoving())).toEqual(new Set([true]));
+    click(body(), "draw", cx);
+    files = 9;
+    answer();
+    await settle();
+    expect(ran).toEqual(["count", started()]);
+    expect(words()).toEqual(expect.arrayContaining(["Drawing the chart of tide", ...STEPS]));
+    expect(words()).not.toContain("Pick another project");
+    expect([mapHeight(), ghosts().length, new Set(isMoving())]).toEqual([height, count, new Set([true])]);
+  });
+
+  test("says that it costs your own Claude a few minutes and what it adds to the project", () => {
+    for (const height of [720, 380]) {
+      panel.size = { width: 460, height };
+      const said = words().join(" ");
+      for (const part of ["Takes a few minutes", "Your own Claude", "your subscription", ".chartroom folder that keeps itself out of git"]) expect(said).toContain(part);
+    }
+  });
+
+  test("shows why the last drawing failed, all of it, and tries again", async () => {
+    panel.size = { width: 460, height: 700 };
+    const error = "Claude Code ended with 1 and said that it could not read its settings. ".repeat(5).trim();
+    panel.progress = { step: "failed", error };
+    const reason = allIn(body()).find((one) => one.kids[0] === `The last drawing failed: ${error}`);
+    const lines = Math.ceil(error.length / 68);
+    expect(called(reason, "max_h")[0][0]).toBeGreaterThanOrEqual(lines * 19);
+    expect(words()).not.toContain("Draw the chart");
+    files = 9;
+    click(body(), "draw", cx);
+    await settle();
+    expect([words().includes("Drawing the chart of tide"), ran]).toEqual([true, ["count", started()]]);
+  });
+
+  test("gives a long reason the room of the cards, and a short one no more than it needs", () => {
+    panel.size = { width: 460, height: 700 };
+    const rows = (error) => {
+      panel.progress = error && { step: "failed", error };
+      return ghosts().length / 2;
+    };
+    expect([rows(null), rows("Not logged in"), rows("x".repeat(400))]).toEqual([4, 4, 3]);
+  });
+
+  test("tells why it never began", () => {
+    panel.log = "bun: command not found";
+    expect(words()).toEqual(expect.arrayContaining(["The last drawing ended before it began: bun: command not found", "Try again"]));
+  });
+
+  test("on another machine offers only another project", () => {
+    let picks = 0;
+    Object.assign(panel, { place: { cwd: "/tide", on: "ship" }, togglePicker: () => (picks += 1) });
+    expect(words()).toEqual(["No chart of tide yet", "It is on ship. Drawing a chart needs the project on this computer.", "Pick another project"]);
+    click(body(), "pick", cx);
+    expect(picks).toBe(1);
+  });
+
+  test("without a project offers to pick one", () => {
+    let picks = 0;
+    Object.assign(panel, { place: { cwd: null, on: null }, log: "left from before", togglePicker: () => (picks += 1) });
+    for (const isChecked of [true, false]) {
+      panel.isChecked = isChecked;
+      expect(words()).toEqual(["No project to chart", "Focus a terminal in a project, or pick one here.", "Pick a project"]);
+    }
+    panel.place = null;
+    expect(words()).toContain("No project to chart");
+    click(body(), "pick", cx);
+    expect(picks).toBe(1);
+  });
+
+  test("gives the panel the keyboard when it opens the list of projects, so its keys work there", () => {
+    const happened = [];
+    Object.assign(panel, { handle: { focus: () => happened.push("focus") }, togglePicker: () => happened.push("list") });
+    for (const progress of [null, unfinished]) {
+      panel.progress = progress;
+      click(body(), "pick", cx);
+      expect(happened.splice(0)).toEqual(["focus", "list"]);
+    }
+  });
+
+  test("waits until it is known whether there is a chart", () => {
+    panel.isChecked = false;
+    expect(words()).toEqual(["Looking for a chart…"]);
+  });
+
+  test("keeps its buttons in a low panel, without the steps", () => {
+    panel.size = { width: 460, height: 380 };
+    expect(words()).toEqual(expect.arrayContaining(["Draw the chart", "Pick another project"]));
+    expect(withId(body(), "drawing-piece-scan")).toBeUndefined();
+    panel.size = { width: 0, height: 0 };
+    expect([words().includes("Draw the chart"), ghosts().length]).toEqual([true, 1]);
+  });
+});
 
 describe("the first drawing of a big project", () => {
   test("shows what it takes before it starts, and starts on Draw it", async () => {

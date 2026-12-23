@@ -5,9 +5,7 @@ import { detailsOf } from "./level-model.js";
 import { detailsSize, headingType } from "./layout.js";
 import { chartView } from "./chart.js";
 import { detailsView } from "./details.js";
-import { endedWords } from "./drawing.js";
-import { isUnfinished } from "./drawing-model.js";
-import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, baseName, store } from "./shared.js";
+import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, store } from "./shared.js";
 
 const LOW_VIEW = 700;
 const LOW_DETAILS = 320;
@@ -150,25 +148,5 @@ export class DetailsView {
       .child(button("zoom-out", 22, "−", "Zoom out (−)", (_e, cx) => this.zoomTo(this.zoomNow() / ZOOM_STEP, cx)))
       .child(button("zoom-fit", 42, `${Math.round(this.zoomNow() * 100)}%`, "Fit the width (0)", (_e, cx) => this.zoomTo(null, cx)))
       .child(button("zoom-in", 22, "+", "Zoom in (+)", (_e, cx) => this.zoomTo(this.zoomNow() * ZOOM_STEP, cx)));
-  }
-
-  empty(t) {
-    const note = (words) => div().flex_1().min_h(0).px(16).py(12).text_size(12).text_color(t.dim).child(words);
-    if (!this.place?.cwd) return note("No folder to chart: focus a terminal in a project, or pick one (p).");
-    if (!this.isChecked) return note("Looking for a chart…");
-    const ended = this.isDrawing ? "" : endedWords(this.progress, this.log);
-    const button = (id, label, isSolid, action) => div().id(id).h(32).px(14).flex().items_center().rounded(8).text_size(12).cursor_pointer()
-      .when(isSolid, (el) => el.bg(t.solid).text_color(t.solid_foreground))
-      .when(!isSolid, (el) => el.border_1().border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)))
-      .on_click(action).child(label);
-    return v_flex().flex_1().min_h(0).px(16).py(14).gap(10)
-      .child(div().font_medium().child(`No chart of ${baseName(this.folder ?? this.place.cwd)} yet`))
-      .when(Boolean(ended), (el) => el.child(div().text_size(12).line_height("17px").text_color(t.blocked).child(ended)))
-      .child(div().text_size(12).line_height("17px").text_color(t.muted)
-        .child("The Chartroom reads the code and asks your own Claude to name the app's parts and describe every file. It runs in the background on your subscription and takes a few minutes; the only thing it adds to the project is a .chartroom folder that keeps itself out of git."))
-      .child(h_flex().gap(8)
-        .when(!this.place.on, (el) => el.child(button("draw", this.isStarting ? "Starting…" : ended ? "Try again" : "Draw the chart", true, (_e, cx) => this.draw(cx))))
-        .child(button("pick", "Pick another project", false, (_e, cx) => this.togglePicker(cx))))
-      .when(Boolean(this.place.on), (el) => el.child(div().text_size(11.5).text_color(t.dim).child("Drawing a chart needs the project on this computer.")));
   }
 }

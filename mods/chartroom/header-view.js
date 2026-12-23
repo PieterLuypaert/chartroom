@@ -3,9 +3,9 @@ import { h_flex, Popup } from "gpui-base";
 import { home, layout, spaces } from "herdr";
 import { searchBox } from "./search-box.js";
 import { projectList } from "./projects.js";
-import { drawMenu } from "./drawing.js";
+import { drawMenu, endedWords } from "./drawing.js";
 import { isUnfinished } from "./drawing-model.js";
-import { bigScreen, drawingScreen, endedScreen } from "./drawing-screen.js";
+import { bigScreen, drawingScreen, endedScreen, firstScreen, lookingNote } from "./drawing-screen.js";
 import { ICONS, find, panel, isTab, baseName, location } from "./shared.js";
 
 const BUTTON = "chartroom-button";
@@ -19,8 +19,14 @@ export class HeaderView {
     const name = this.chart?.name ?? baseName(this.big?.folder ?? this.folder ?? this.place?.cwd ?? "");
     if (this.isDrawing) return drawingScreen({ t, size, name, progress, isShown: this.arePartsShown(cx), onStop: (cx) => this.stop(cx), onSeeChart: this.chart ? (cx) => this.showOldChart(true, cx) : null });
     if (this.big) return bigScreen({ t, size, name, files: this.big.files, onDraw: (cx) => this.draw(cx, { isAgreed: true }), onCancel: (cx) => this.leaveBig(cx) });
-    if (this.isChecked && isUnfinished(progress)) return endedScreen({ t, size, progress, isShown: this.arePartsShown(cx), canDraw: !this.place.on, onDraw: (cx) => this.draw(cx), onPick: (cx) => this.togglePicker(cx) });
-    return this.empty(t);
+    const onPick = (cx) => {
+      this.handle.focus();
+      this.togglePicker(cx);
+    };
+    if (this.isChecked && isUnfinished(progress)) return endedScreen({ t, size, progress, isShown: this.arePartsShown(cx), canDraw: !this.place.on, onDraw: (cx) => this.draw(cx), onPick });
+    const { place } = this;
+    if (place?.cwd && !this.isChecked) return lookingNote(t);
+    return firstScreen({ t, size, name, place, reason: place?.cwd ? endedWords(progress, this.log) : "", isStarting: Boolean(this.isStarting), onDraw: (cx) => this.draw(cx), onPick });
   }
 
   arePartsShown(cx) {
