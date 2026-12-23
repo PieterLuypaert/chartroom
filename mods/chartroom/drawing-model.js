@@ -3,18 +3,19 @@ import { costOf, grouped } from "./find.js";
 export const STEPS = [
   { step: "scan", label: "Reading the code", short: "Read", share: 0.1 },
   { step: "parts", label: "Finding the app's parts", short: "Find the parts", share: 0.25 },
-  { step: "describe", label: "Describing every file", short: "Describe every file", share: 0.55 },
+  { step: "describe", label: "Describing every file", short: "Describe every file", shortUpdate: "Describe what changed", share: 0.55 },
   { step: "build", label: "Drawing the chart", short: "Draw", share: 0.1 },
 ];
 const DESCRIBE = 2;
 const PARTS_SECONDS = 60;
 
+export const filesWords = (count, word = "file") => `${grouped(count)} ${word}${count === 1 ? "" : "s"}`;
 const partOf = (some, all) => (all ? Math.min(1, some / all) : 0);
 
 export function stepAt(progress) {
   if (progress?.step === "done") return { index: STEPS.length, part: 0 };
   const index = STEPS.findIndex((one) => one.step === progress?.step);
-  if (index === DESCRIBE || (index < 0 && progress?.parts)) return { index: DESCRIBE, part: partOf(progress.kept ?? progress.done, progress.files ?? progress.total) };
+  if (index === DESCRIBE || (index < 0 && progress?.parts)) return { index: DESCRIBE, part: progress.isUpdate ? partOf(progress.done, progress.total) : partOf(progress.kept ?? progress.done, progress.files ?? progress.total) };
   return { index: Math.max(0, index), part: index === 0 ? partOf(progress.done, progress.total) : 0 };
 }
 
@@ -26,8 +27,9 @@ export function shareOf(progress) {
 export function nowWords(progress) {
   if (progress?.step === "scan") return "Reading what every file defines, imports and answers.";
   if (progress?.step === "parts") return "Claude is finding the parts of your app.";
-  if (progress?.step === "describe") return `Claude is describing every file: ${grouped(progress.kept ?? progress.done)} of ${grouped(progress.files ?? progress.total)}.`;
-  return progress?.step === "build" || progress?.step === "done" ? "Putting it all together." : "Starting.";
+  if (progress?.step === "describe" && progress.isUpdate && progress.total) return `Claude is describing what changed: ${grouped(progress.done)} of ${filesWords(progress.total)}.`;
+  if (progress?.step === "describe" && !progress.isUpdate) return `Claude is describing every file: ${grouped(progress.kept ?? progress.done)} of ${grouped(progress.files ?? progress.total)}.`;
+  return progress?.step ? "Putting it all together." : "Starting.";
 }
 
 function longWords(seconds) {
@@ -38,7 +40,7 @@ function longWords(seconds) {
 
 export function leftWords(progress) {
   if (progress?.step === "build" || progress?.step === "done") return "almost there";
-  if (progress?.step === "parts" && progress.files) return `about ${longWords(PARTS_SECONDS + costOf(progress.files).seconds)} left`;
+  if (progress?.step === "parts" && progress.files && !progress.isUpdate) return `about ${longWords(PARTS_SECONDS + costOf(progress.files).seconds)} left`;
   if (progress?.step !== "describe") return "";
   const rest = progress.total - progress.done;
   if (rest <= 0) return "almost there";
@@ -112,10 +114,19 @@ export function heightOf(room, count) {
   return rows * room.card + (rows - 1) * room.gap + 2 * room.pad + 2;
 }
 
+export const partsIn = (progress) => (progress.isUpdate ? [...progress.parts.filter((part) => part.changed), ...progress.parts.filter((part) => !part.changed)] : progress.parts);
+
+export function fillOf(part, isUpdate) {
+  if (isUpdate && !part.changed) return { share: 0, isDone: false, words: "nothing changed" };
+  const [all, word] = isUpdate ? [part.changed, "changed file"] : [part.files, "file"];
+  const done = part.done - (part.files - all);
+  return { share: partOf(done, all), isDone: done >= all, words: done > 0 && done < all ? `${grouped(done)} of ${filesWords(all, word)}` : filesWords(all, word) };
+}
+
 export function cardsIn(parts, most) {
   if (parts.length <= most) return parts;
   const rest = parts.slice(most - 1);
   const sum = (key) => rest.reduce((all, part) => all + part[key], 0);
   const label = most === 1 ? `All ${rest.length} parts` : `${rest.length} more parts`;
-  return [...parts.slice(0, most - 1), { label, kind: "library", files: sum("files"), done: sum("done"), isNow: rest.some((part) => part.isNow) }];
+  return [...parts.slice(0, most - 1), { label, kind: "library", files: sum("files"), changed: sum("changed"), done: sum("done"), isNow: rest.some((part) => part.isNow) }];
 }

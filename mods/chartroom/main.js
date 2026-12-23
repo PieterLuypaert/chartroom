@@ -192,7 +192,7 @@ export default class Chartroom extends View {
       .on_hover((isHovered, cx) => !isHovered && this.resizeEnded(cx))
       .child(this.header(t, view))
       .when(Boolean(view), (el) => el.child(this.trail(t, view.level)))
-      .when(Boolean(view) && this.isDrawing, (el) => el.child(updateStrip({ t, progress: this.progress, onStop: (cx) => this.stop(cx), onSee: this.isDrawnFromScratch() ? (cx) => this.showOldChart(false, cx) : null })))
+      .when(Boolean(view) && this.isDrawing, (el) => el.child(updateStrip({ t, progress: this.progress, onStop: (cx) => this.stop(cx), onSee: this.isDrawnOver() ? (cx) => this.showOldChart(false, cx) : null })))
       .when(Boolean(view) && this.isAskingAgain && this.canDrawAgain(), (el) => el.child(againStrip({
         t,
         words: fromScratchWords({ name: this.chart.name, files: this.chart.files.size }),

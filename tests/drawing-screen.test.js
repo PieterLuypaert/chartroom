@@ -144,6 +144,11 @@ describe("the drawing screen", () => {
     expect(called(withId(body(), "drawing-fill-1"), "w")[0][0]).toStartWith("38.7");
   });
 
+  test("is there before the drawing has written anything", () => {
+    Object.assign(panel, { folder: "/tide", isDrawing: true, progress: null });
+    expect(words()).toEqual(expect.arrayContaining(["Drawing the chart of tide", "Starting.", "0%", "Describe every file"]));
+  });
+
   test("lets the parts fade in once, when they are first seen", () => {
     Object.assign(panel, { folder: "/tide", isDrawing: true, progress: { ...unfinished, step: "describe", done: 0, total: 316 } });
     const opacity = () => called(withId(body(), "drawing-part-0"), "opacity")[0][0];
@@ -175,11 +180,28 @@ describe("the drawing screen", () => {
     expect(panel.isChartHidden()).toBe(false);
   });
 
-  test("leaves the chart in view during an update, and once a first drawing has written it", () => {
-    for (const progress of [{ step: "describe", isUpdate: true, done: 0, total: 3 }, { step: "build", isUpdate: false, isFresh: false }]) {
-      Object.assign(panel, { chart: { name: "Tide Tables" }, isDrawing: true, progress });
-      expect([panel.isChartHidden(), panel.isDrawnFromScratch()]).toEqual([false, false]);
-    }
+  test("shows an update by what changed, those parts first", () => {
+    const changed = [{ label: "Booking site", kind: "ui", files: 412, changed: 0, done: 412, isNow: false }, { label: "API", kind: "service", files: 516, changed: 4, done: 513, isNow: true }];
+    Object.assign(panel, { folder: "/tide", kind: "chartroom", chart: { name: "Tide Tables" }, isDrawing: true, progress: { step: "describe", isUpdate: true, done: 1, total: 4, kept: 925, files: 928, parts: changed, startedAt: "2026-01-01T10:00:00Z" } });
+    expect(panel.isChartHidden()).toBe(true);
+    const shown = words();
+    expect(shown).toEqual(expect.arrayContaining(["Updating Tide Tables", "See the chart", "Claude is describing what changed: 1 of 4 files.", "1 of 4 changed files", "nothing changed", "49%", "Describe what changed"]));
+    expect(shown.indexOf("API")).toBeLessThan(shown.indexOf("Booking site"));
+    expect(called(withId(body(), "drawing-fill-0"), "w")[0][0]).toBe("25%");
+    expect(called(withId(body(), "drawing-fill-1"), "w")[0][0]).toBe("0%");
+  });
+
+  test("comes up when an update starts", async () => {
+    Object.assign(panel, { folder: "/tide", kind: "chartroom", chart: { name: "Tide Tables" }, view: () => ({ level: { focus: null } }) });
+    press("u");
+    await settle();
+    expect([ran, panel.isChartHidden()]).toEqual([[started("--update")], true]);
+    expect(words()).toContain("Updating Tide Tables");
+  });
+
+  test("makes way for the chart once a first drawing has written it", () => {
+    Object.assign(panel, { chart: { name: "Tide Tables" }, isDrawing: true, progress: { step: "build", isUpdate: false, isFresh: false } });
+    expect(panel.isChartHidden()).toBe(false);
   });
 
   test("is back when the next one from scratch starts, whatever was in view before", async () => {

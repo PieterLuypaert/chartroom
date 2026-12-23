@@ -1,9 +1,9 @@
 import { Background, div, PathBuilder, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { bigFigures, cardsIn, endedHead, ghostsIn, heightOf, leftWords, nowWords, roomFor, runningWords, shareOf, stepAt, STEPS } from "./drawing-model.js";
+import { bigFigures, cardsIn, endedHead, filesWords, fillOf, ghostsIn, heightOf, leftWords, nowWords, partsIn, roomFor, runningWords, shareOf, stepAt, STEPS } from "./drawing-model.js";
 import { seeChartButton, stopButton } from "./drawing.js";
 import { grouped } from "./find.js";
-import { ICONS, iconOf, plural, stopPress, thin } from "./ui-kit.js";
+import { ICONS, iconOf, stopPress, thin } from "./ui-kit.js";
 
 const SLIDE = { duration: 600, easing: "ease-out" };
 const SEAM = 4;
@@ -11,8 +11,6 @@ const LIGHT = 64;
 const GHOST_PACES = 4;
 const REASON = 57;
 const BUTTONS = 16;
-
-const filesWords = (count, word = "file") => plural(count, word).replace(String(count), grouped(count));
 
 const page = (room, most = room.width) => (children) => v_flex().id("drawing-screen").flex_1().min_h(0).items_center().justify_center().px(room.side).py(16).overflow_hidden()
   .child(v_flex().w_full().max_w(most).gap(18).children(children));
@@ -62,23 +60,22 @@ function counting(t, room, progress) {
     .child(div().text_size(13).text_color(t.muted).child(`of ${filesWords(progress.total, "code file")} read`));
 }
 
-function partCard(t, room, part, index, { isPaused, isShown }) {
-  const isDone = part.done >= part.files;
+function partCard(t, room, part, index, { isUpdate, isPaused, isShown }) {
+  const { share, isDone, words } = fillOf(part, isUpdate);
   const isNow = part.isNow && !isDone && !isPaused;
   const edge = isNow ? thin(t.accent, "77") : isDone ? thin(t.accent, "55") : t.border;
   const mark = isDone ? svg(`${ICONS}/check.svg`).size(14).text_color(t.accent)
     : isNow ? svg(`${ICONS}/spinner.svg`).size(14).text_color(t.working).spin(900)
       : svg(iconOf(part)).size(14).text_color(t.muted);
-  const count = part.done && !isDone ? `${grouped(part.done)} of ${filesWords(part.files)}` : filesWords(part.files);
   return div().id(`drawing-part-${index}`).relative().flex_1().min_w(0).h(room.card).rounded(10).border_1().border_color(edge).bg(t.chrome).overflow_hidden()
     .opacity(isShown ? 1 : 0).transition("opacity", { duration: 400, delay: index * 45, easing: "ease-out" })
-    .child(div().id(`drawing-fill-${index}`).absolute().top(0).left(0).h_full().w(`${part.files ? Math.min(100, (100 * part.done) / part.files) : 0}%`).rounded(9)
+    .child(div().id(`drawing-fill-${index}`).absolute().top(0).left(0).h_full().w(`${100 * share}%`).rounded(9)
       .bg(thin(isPaused ? t.working : t.accent, "1f")).transition("width", SLIDE))
     .child(h_flex().relative().size_full().px(12).gap(10).items_center()
       .child(div().size(26).flex_none().rounded(7).flex().items_center().justify_center().bg(isDone ? thin(t.accent, "2e") : t.raised).child(mark))
       .child(v_flex().flex_1().min_w(0)
         .child(div().truncate().text_size(13).font_semibold().text_color(t.foreground).child(part.label))
-        .child(div().truncate().text_size(11.5).text_color(isDone || isNow ? t.muted : t.dim).child(count))));
+        .child(div().truncate().text_size(11.5).text_color(isDone || isNow ? t.muted : t.dim).child(words))));
 }
 
 function light(color, width) {
@@ -101,7 +98,7 @@ function bar(t, room, progress, isPaused) {
         .when(isLive && filled > 0, (el) => el.child(light(t.foreground, width * filled))))
       .when(isLive && filled === 0, (el) => el.child(light(t.accent, width)));
   };
-  const label = (one, index) => div().w(across * one.share).flex_none().whitespace_nowrap().text_color(index === at ? t.foreground : index < at ? t.muted : t.dim).child(one.short);
+  const label = (one, index) => div().w(across * one.share).flex_none().whitespace_nowrap().text_color(index === at ? t.foreground : index < at ? t.muted : t.dim).child((progress?.isUpdate && one.shortUpdate) || one.short);
   return v_flex().gap(7)
     .child(h_flex().gap(SEAM).children(STEPS.map(piece)))
     .when(!room.isNarrow, (el) => el.child(h_flex().gap(SEAM).text_size(11.5).children(STEPS.map(label))));
@@ -116,7 +113,7 @@ function howFar(t, room, progress, { left = "", lasted = "", isPaused = false })
     .child(bar(t, room, progress, isPaused));
 }
 
-const partCards = (t, room, progress, how) => cardsIn(progress.parts, room.most).map((part, index) => partCard(t, room, part, index, how));
+const partCards = (t, room, progress, how) => cardsIn(partsIn(progress), room.most).map((part, index) => partCard(t, room, part, index, { ...how, isUpdate: progress.isUpdate }));
 
 export function drawingScreen({ t, size, name, progress, isShown, onStop, onSeeChart = null }) {
   const room = roomFor(size);
@@ -124,7 +121,7 @@ export function drawingScreen({ t, size, name, progress, isShown, onStop, onSeeC
   const isCounting = progress?.step === "scan" && progress.total > 0;
   return page(room)([
     head(t, room, {
-      title: onSeeChart ? `Drawing ${name} again` : `Drawing the chart of ${name}`,
+      title: !onSeeChart ? `Drawing the chart of ${name}` : progress?.isUpdate ? `Updating ${name}` : `Drawing ${name} again`,
       words: nowWords(progress),
       actions: [...(onSeeChart ? [seeChartButton(t, onSeeChart)] : []), stopButton(t, onStop)],
     }),

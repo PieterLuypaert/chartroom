@@ -157,12 +157,12 @@ export class Charting {
     return true;
   }
 
-  isDrawnFromScratch() {
-    return this.isDrawing && Boolean(this.chart && this.progress?.isFresh);
+  isDrawnOver() {
+    return this.isDrawing && Boolean(this.chart && (this.progress?.isUpdate || this.progress?.isFresh));
   }
 
   isChartHidden() {
-    return this.isDrawnFromScratch() && !this.isOldChartShown;
+    return this.isDrawnOver() && !this.isOldChartShown;
   }
 
   showOldChart(isShown, cx) {
@@ -183,7 +183,7 @@ export class Charting {
     const isFirst = this.kind === "none" && !isUnfinished(this.progress);
     const context = this.context;
     Object.assign(this, { isStarting: true, isAskingAgain: false, isOldChartShown: false });
-    if (isFresh) this.handle.focus();
+    this.handle.focus();
     cx.notify();
     cx.spawn(async (cx) => {
       try {

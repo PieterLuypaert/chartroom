@@ -64,7 +64,7 @@ export class Keys {
       else this.leaveBig(cx);
     }
     else if (k === "escape" && this.isChartHidden()) this.showOldChart(true, cx);
-    else if (view && k === "U" && this.isDrawnFromScratch()) this.showOldChart(false, cx);
+    else if (view && k === "U" && this.isDrawnOver()) this.showOldChart(false, cx);
     else if (view && k === "enter") this.open(this.cardOf(view, this.selected), cx);
     else if (view && k === "backspace") this.up(cx);
     else if (view && k === "i") this.toggleImpact(cx);
