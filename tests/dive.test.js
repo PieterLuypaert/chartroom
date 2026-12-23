@@ -2,10 +2,10 @@ import { afterAll, beforeEach, describe, expect, mock, setSystemTime, test } fro
 import { readFileSync } from "node:fs";
 import { levelOf } from "../mods/chartroom/level-model.js";
 import { readChart } from "../mods/chartroom/model.js";
+import "./fake-herdr.js";
 
 const path = new Proxy({}, { get: () => () => path });
 mock.module("gpui-kit", () => ({ PathBuilder: { stroke: () => path, fill: () => path } }));
-mock.module("herdr", () => ({ settings: () => ({}), props: () => ({}), layout: () => null, panes: () => [], spaces: () => [], focused: () => null, exec: () => new Promise(() => {}) }));
 const { DIVE_FADE, FADE } = await import("../mods/chartroom/lines.js");
 const { Levels } = await import("../mods/chartroom/levels.js");
 const { Viewport } = await import("../mods/chartroom/viewport.js");
