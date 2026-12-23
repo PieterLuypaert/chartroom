@@ -52,7 +52,7 @@ cd chartroom
 
 Run it with the Herdr app open. It links the mod, binds its keys and adds a **Chartroom** button to your layout's tab bar. Herdr replaces its own layouts on every start, so when one of those is shown, `install.sh` puts the Chartroom into a copy of it, such as `main-chart`, and shows that. After pulling, run `./install.sh` again and restart Herdr.
 
-Then click **Chartroom** or press `⌥⌘F`; `⌥⇧⌘F` opens it as a side panel. In a project without a chart, click **Draw the chart**.
+Then click **Chartroom** or press `⌥⌘F`; `⌥⇧⌘F` opens it as a side panel. It opens on your latest charts and the projects of your open spaces: click a chart to open it, or **Draw** beside a project without one. **‹ Chartroom** or `h` brings you back there.
 
 ## Releases
 

@@ -14,7 +14,23 @@ opens it.
 
 Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` rules. Top to bottom:
 
-- **Header, 42px** (16px left, 8px right padding): "Chartroom" in semibold, then the project button (24px
+- **Home.** The Chartroom opens on it each time: when the side panel is shown, and when the tab bar button or ⌥⌘F
+  opens or selects its tab. Going to another tab and back leaves a tab as it was, and **Full size** from the side panel
+  goes straight to its chart. The header holds "Chartroom" and the close button. Below, in a scrolling column of at
+  most 860px: "Your charts" (22px, 18px under 480px wide) over "Pick up where you were, or draw a new one.", then
+  "Latest charts", newest first, one being drawn before those: cards in three columns, two under 700px, one under
+  480px, 10px apart. A card (12px radius, `t.border`, `t.background`, at least 132px high in columns) has the chart's
+  name in 13.5px semibold, chips (10.5px, `t.border`) for its machine and "This space", its summary in 12px `t.muted`
+  cut after three lines (one line in one column), and in 11px `t.dim` its files and "drawn 2 h ago"; two charts of one
+  name show their folders instead of their files. While it is drawn: a 4px bar, "Drawing, 53%" and the time left.
+  Then "No chart yet": one frame with a 44px row per project of an open space (folder icon, name, folder, a 26px **Draw**
+  or **Go on**), and **Choose a folder…** last. A row opens the project's own screen; its button also starts the
+  drawing. The card of the chart opened last has an `t.accent` frame: `↵` goes back to it, with its level, card and
+  zoom as they were. The arrows walk the cards as they stand and then the rows, `esc` closes the panel. Home stays
+  until the chart you open is read, with a spinner on its card, and says so in `t.blocked` when it cannot be. Without a
+  chart: "Welcome aboard" and "Your projects".
+- **Header, 42px** (8px padding): **‹ Chartroom** in semibold goes home (`h`); inside a part of a wide view the arrow is
+  left to the button that goes a level up, and under 420px wide only the arrow is left. Then the project button (24px
   high, at most 220px wide, 1px `t.border` frame, `t.accent` while the picker is open, 11.5px `t.muted`; a
   pin icon when the project was picked rather than followed, the chart's name, a chevron-down). While a
   chart shows in a narrow view, the **search box** follows (24px high, 220px wide, 6px radius, `t.border` frame, 11.5px
@@ -336,8 +352,13 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `main.js`: the view (header, trail, strips, body, picker, ask, explain, zoom, pan, keys), in
   three `props` roles. `{button: true}` is the tab bar button: it draws only the button, takes no keys (on
   `"focus"` from `nextCommand()` it runs `pane.go {direction: "down"}`), and is the only copy that acts on
-  the command `full` / `chartroom.full`. `{tab: true, project, focus, selected}` is the full-size tab. No
-  props is the side panel (block id `chartroom`).
+  the command `full` / `chartroom.full`. `{tab: true, space, project, isDirect, focus, selected}` is the full-size tab
+  (`isDirect`: made by **Full size**, so it starts on the chart). No props is the side panel (block id `chartroom`).
+- `home.js`: home, and going there and back; `home-view.js`: how it looks; `home-model.js`: which projects are cards and
+  which are rows, where the arrows go, "2 h ago". What it knows comes from `FIND_HOME` in `find.js`, which reads the
+  start of each project's `chart.json` and its `progress.json`, one call per machine: on opening home, when a project or
+  a chart joins, and every 5s on a machine that draws. The list goes by folder with accents composed, since macOS hands
+  out both forms.
 - `model.js` reads `.chartroom/chart.json`, schema `chartroom/chart@1`: `meta` {generatedAt, root, repos
   [{path, head}]}, `project` {name, summary}, `nodes` [{id, parent, label, kind, summary, stats, rev}], `files`
   [{p, n, loc, name, d, rev}], `routes` [{f, m, p, name}], `links` [{a, b, w, labels}]; refs are `n:<id>`,
@@ -397,9 +418,11 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `editor.js`, pure: `editorFrom` (the editor asked for), `editorArgv` (the command, through `sh` so that an
   editor's own options and quotes count) and `placeFor` (where it opens). `editing.js` runs them.
 - From `"herdr"`: `appHome, exec, focused, home, layout, nextCommand, notify, panes, pickFolder, props, run,
-  settings, spaces, theme, watchFolder`. Commands: `tab.new {space, name: "Chartroom", mod: "chartroom",
+  setShared, settings, shared, spaces, theme, watchFolder`. Commands: `tab.new {space, name: "Chartroom", mod: "chartroom",
   props}`, `tab.new {space, name, folder, argv}`, `terminal.open {place, name, folder, argv}`, `tab.select`, `layout.hide {id: "chartroom"}`, `pane.focus`, `pane.go`.
   `watchFolder(<folder>/.chartroom)` reads again on changes to `chart.json`, `progress.json` or `pid`.
+  `shared`, one for all copies, keeps `chartroom.charts` (the last 30 charts opened: folder, machine, name, summary,
+  files, date) and `chartroom.opened` (the button tells an open tab that it was opened again).
   `localStorage`, one per copy, keeps `pinned`, `picked`, `detailsFolded`, `detailsWidth` and `detailsHeight`.
 - Programs: `sh`, `bun`, `git`, `ps`, `kill`, `claude`. The `draw/` pipeline, `bun draw/draw.js <folder>
   [--update | --fresh | --count]`: **scan** (no Claude; `git ls-files`, imports resolved for JS/TS, Python, Go, PHP, Java,
@@ -559,8 +582,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `bun test` passes, and `herdr-app check ~/.config/herdr-app/mods/chartroom` loads the mod.
 - The mod folder is a symlink to the checkout and `keys.json` binds ⌥⌘F and ⌥⇧⌘F; a second `install.sh`
   leaves `keys.json` and the layout as they were.
-- The button sits at the right end of the tab bar. A click opens a "Chartroom" tab and lights the button;
-  another goes back to the tab before. ⌥⇧⌘F shows the 460px panel; `esc` hides it.
+- The button sits at the right end of the tab bar. A click opens a "Chartroom" tab on "Your charts" and lights the
+  button; another goes back to the tab before, and the next one shows "Your charts" again. There, `↵` opens the chart
+  you had open last where you left it. ⌥⇧⌘F shows the 460px panel; `esc` hides it.
 - In a project without a chart, **Draw the chart** shows the four steps with a rising percentage, then
   `.chartroom/chart.json` appears with `"schema":"chartroom/chart@1"` next to a `.gitignore` of `*`.
 - The top level shows "Used by", "Parts" and "Uses" bands joined by right-angled lines. Double-clicking a

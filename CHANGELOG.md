@@ -6,6 +6,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ### Added
 
+- The Chartroom opens on a home screen: your latest charts as cards, with what each app does and when it was drawn, the projects without a chart with a **Draw** button, and any folder you choose. `↵` goes back to the chart you had open last, exactly where you left it, and **‹ Chartroom** or `h` goes home from a chart. A chart being drawn shows how far it is.
 - Going inside a part zooms in on its card before the level inside appears, and going up backs away from the card you came from, so you see where a level sits in the one above. Levels of more than 60 cards open at once, as before.
 - **Open** in a file's details, or `o`, opens the file in your editor (`$VISUAL`, else `$EDITOR`, else `vi`), and a click on one of its endpoints opens it at that line. A project on another machine opens it there.
 - A drawing that is stopped, fails or dies keeps the files it described, and the next one asks Claude only for the rest.
