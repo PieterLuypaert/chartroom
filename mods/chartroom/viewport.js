@@ -1,4 +1,5 @@
 import { settings } from "herdr";
+import { FADE } from "./lines.js";
 
 const ENTER_MS = 30;
 const MOVE_MS = 260;
@@ -15,6 +16,8 @@ export class Viewport {
     this.zoom = null;
     this.pan = { x: 0, y: 0 };
     this.isEntering = true;
+    this.dive = null;
+    this.levelFade = FADE;
     cx.timer.after(ENTER_MS, (cx) => {
       if (this.levelCount !== count) return;
       this.isEntering = false;
@@ -123,9 +126,9 @@ export class Viewport {
 
   headingSized(size, cx) {
     const height = this.unzoomed(size).height;
-    if (Math.round(height) === Math.round(this.headingHeight ?? -1)) return;
+    if (!this.dive && Math.round(height) === Math.round(this.headingHeight ?? -1)) return;
     this.headingHeight = height;
-    cx.notify();
+    if (!this.dive) cx.notify();
   }
 
   zoomNow() {
@@ -140,7 +143,7 @@ export class Viewport {
     const next = isHovered ? id : this.hovered === id ? null : this.hovered;
     if (next === this.hovered) return;
     this.hovered = next;
-    cx.notify();
+    if (!this.dive) cx.notify();
   }
 
   wheel(e, cx) {
