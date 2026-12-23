@@ -1,6 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, Popup, v_flex } from "gpui-base";
 import { dropdownFrame } from "./dropdown.js";
+import { grouped } from "./find.js";
 
 const ICONS = "mods/workspace-chrome";
 const STEPS = [
@@ -150,7 +151,10 @@ export function changedStrip({ t, changed, isOwn, onUpdate }) {
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => onUpdate(cx)).child(isOwn ? "Update the chart" : "Draw it"));
 }
 
+export const keptWords = (progress) => (progress?.kept ? `${grouped(progress.kept)} of ${grouped(progress.files)} files are described and kept.` : "");
+
 export function endedWords(progress, log = "") {
+  if (progress?.limit) return progress.error;
   if (progress?.step === "failed") return `The last drawing failed: ${progress.error || log || "for no reason it gave"}`;
   if (progress?.step === "stopped") return "The last drawing was stopped.";
   if (!progress && log) return `The last drawing ended before it began: ${log}`;

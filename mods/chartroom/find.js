@@ -48,7 +48,7 @@ cd "$1" && mkdir -p .chartroom && (nohup bun "$2" "$1" $3 </dev/null >.chartroom
 const FILES_A_CALL = 40;
 const CALLS_AT_ONCE = 4;
 const CALL_SECONDS = 20;
-const grouped = (count) => String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+export const grouped = (count) => String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 export function fromScratchWords({ name, files }) {
   const calls = Math.ceil(files / FILES_A_CALL) + 1;
