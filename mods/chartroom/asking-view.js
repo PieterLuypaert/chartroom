@@ -3,6 +3,22 @@ import { h_flex, Input, Popup, TextView, v_flex } from "gpui-base";
 import { MODELS, modelLabel } from "./models.js";
 import { heading, ICONS, ROW_HEIGHT, stopPress, thin, TYPE } from "./ui-kit.js";
 
+const ARRIVE = { duration: 400, easing: "ease-out" };
+const WAIT_LINES = [97, 90, 58];
+
+function waiting(t, { id, color, words, onStop }) {
+  return v_flex().gap(8)
+    .children(WAIT_LINES.map((share, index) => div().id(`${id}-line-${index}`).w(`${share}%`).h(9).rounded(5).bg(color)
+      .loop("opacity", index % 2 ? { from: 1, to: 0.35, period: 2500 } : { from: 0.35, to: 1, period: 2200 + index * 300 })))
+    .child(h_flex().gap(7).items_center()
+      .child(div().id(`${id}-dot`).size(6).flex_none().rounded_full().bg(t.working).loop("opacity", { from: 0.35, to: 1, period: 1400 }))
+      .child(div().flex_1().min_w(0).truncate().text_size(TYPE.small).text_color(t.dim).child(words))
+      .child(div().id(`${id}-stop`).flex_none().px(8).py(1).rounded(6).border_1().border_color(t.border).text_size(TYPE.small).text_color(t.foreground)
+        .cursor_pointer().hover((s) => s.bg(t.hover)).on_mouse_down("left", stopPress).on_click((_e, cx) => onStop(cx)).child("Stop")));
+}
+
+const answerText = (id, isArriving) => div().id(id).text_size(TYPE.read).line_height(TYPE.readLine).opacity(isArriving ? 0 : 1).transition("opacity", ARRIVE);
+
 export function answers(t, ask) {
   if (!ask.asks.length) return [];
   return [
@@ -13,19 +29,50 @@ export function answers(t, ask) {
 
 function answerCard(t, one, ask) {
   const isShown = ask.shownId === one.id;
-  const body = one.status === "done" ? div().text_size(TYPE.read).line_height(TYPE.readLine).text_color(t.muted).child(TextView.markdown(`answer-text-${one.id}`, one.answer || ""))
-    : one.status === "asking" ? h_flex().gap(6).items_center().text_size(TYPE.label).text_color(t.dim).child(svg(`${ICONS}/spinner.svg`).size(11).spin(900)).child("Your Claude is reading the code…")
+  const isAsking = one.status === "asking";
+  const body = one.status === "done" ? answerText(`answer-body-${one.id}`, ask.arriving === one.id).text_color(t.muted).child(TextView.markdown(`answer-text-${one.id}`, one.answer || ""))
+    : isAsking ? waiting(t, { id: `answer-${one.id}`, color: thin(t.foreground, "17"), words: "Your Claude is reading the code", onStop: (cx) => ask.onStop(one, cx) })
       : div().text_size(TYPE.label).text_color(t.blocked).child(one.status === "stopped" ? "Stopped." : `No answer: ${one.error ?? "for no reason it gave"}`);
-  return v_flex().id(`answer-${one.id}`).mx(2).my(3).px(10).py(8).gap(6).rounded(8).border_1().border_color(isShown ? t.accent : t.border).bg(t.background)
+  return v_flex().id(`answer-${one.id}`).mx(2).my(3).px(10).py(8).gap(isAsking ? 9 : 6).rounded(8).border_1().border_color(isShown ? t.accent : isAsking ? thin(t.accent, "44") : t.border).bg(t.background)
     .when(one.status === "done" && (one.cards?.length ?? 0) > 0, (el) => el.cursor_pointer().hover((s) => s.border_color(t.accent)).on_click((_e, cx) => ask.onShow(one, cx)))
     .child(h_flex().gap(6).items_start()
       .child(div().flex_1().min_w(0).text_size(TYPE.strong).font_medium().text_color(t.foreground).child(one.question))
-      .when("model" in one, (el) => el.child(div().flex_none().pt(1).text_size(TYPE.small).text_color(t.dim).child(modelLabel(one.model))))
-      .when(one.status === "asking", (el) => el.child(div().id(`stop-${one.id}`).flex_none().text_size(TYPE.small).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground))
-        .on_mouse_down("left", stopPress).on_click((_e, cx) => ask.onStop(one, cx)).child("Stop"))))
+      .when("model" in one, (el) => el.child(div().flex_none().pt(1).text_size(TYPE.small).text_color(t.dim).child(modelLabel(one.model)))))
     .child(body)
     .when(one.status === "done" && (one.cards?.length ?? 0) > 0, (el) => el.child(div().text_size(TYPE.small).text_color(isShown ? t.accent : t.dim)
       .child(isShown ? `Lit on the chart: ${one.cards.length}` : `${one.cards.length} on the chart: click to light them`)));
+}
+
+export function explained(t, explain, label) {
+  const one = explain?.record;
+  if (!one) return [];
+  if (one.status !== "asking" && one.status !== "done") return [explainButton(t, one, explain)];
+  const isAsking = one.status === "asking";
+  const title = isAsking ? `Your Claude explains ${label}` : one.model ? `Explained by your Claude · ${modelLabel(one.model)}` : "Explained by your Claude";
+  const body = isAsking ? waiting(t, { id: "explaining", color: thin(t.accent, "33"), words: "Your Claude is reading it", onStop: explain.onStop })
+    : answerText(`explained-body-${one.card}`, explain.isArriving).text_color(t.foreground).child(TextView.markdown(`explained-${one.id ?? one.card}`, one.answer || ""));
+  return [v_flex().mx(4).mt(6).mb(4).px(11).py(9).gap(isAsking ? 9 : 6).rounded(8).border_1().border_color(thin(t.accent, "55")).bg(thin(t.accent, "12"))
+    .child(h_flex().flex_wrap().gap(6).items_center()
+      .child(div().size(6).flex_none().rounded_full().bg(t.accent))
+      .child(div().flex_shrink_1().min_w(0).truncate().text_size(TYPE.small).font_medium().text_color(t.accent).child(title))
+      .child(div().flex_1())
+      .when(!isAsking && (one.cards?.length ?? 0) > 0, (el) => el.child(div().flex_none().text_size(TYPE.small).text_color(t.dim).child(`${one.cards.length} lit on the chart`))))
+    .child(body)];
+}
+
+function explainButton(t, one, explain) {
+  const isFirst = one.status === "none";
+  return v_flex().mx(4).mt(6).mb(4).gap(5)
+    .when(!isFirst, (el) => el.child(div().px(4).text_size(TYPE.label).text_color(t.dim).child(`Not explained: ${one.error ?? "it stopped"}`)))
+    .child(h_flex().id("explain").min_h(48).px(10).py(8).gap(10).items_center().rounded(10).border_1().border_color(thin(t.accent, "55")).bg(thin(t.accent, "10"))
+      .cursor_pointer().hover((s) => s.bg(thin(t.accent, "22")).border_color(t.accent))
+      .on_mouse_down("left", stopPress).on_click((_e, cx) => explain.onExplain(cx))
+      .child(div().size(28).flex_none().rounded(7).bg(thin(t.accent, "2e")).flex().items_center().justify_center()
+        .child(svg(`${ICONS}/${isFirst ? "search" : "square-pen"}.svg`).size(14).text_color(t.accent)))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(div().text_size(TYPE.strong).font_semibold().text_color(t.accent).child(isFirst ? "Explain this" : "Try again"))
+        .child(div().text_size(TYPE.label).line_height(TYPE.labelLine).text_color(t.muted).child("Your Claude reads it: what it does, how it works, what to watch out for")))
+      .child(div().flex_none().px(6).py(1).rounded(5).border_1().border_color(t.border).bg(t.background).text_size(TYPE.small).font_medium().text_color(t.muted).child("e")));
 }
 
 export function askBar(t, ask) {
@@ -63,32 +110,4 @@ function modelPicker(t, ask) {
     .child(div().px(8).pt(2).pb(2).text_size(TYPE.small).font_medium().text_color(t.muted).child("Ask on"))
     .children(MODELS.map(row));
   return Popup.new("ask-model-list", trigger).anchor("bottom_right").when(ask.isModelOpen, (el) => el.content(list));
-}
-
-export function explained(t, explain) {
-  const one = explain?.record;
-  if (!one) return [];
-  if (one.status === "none" || one.status === "failed" || one.status === "stopped") {
-    return [v_flex().mx(4).mt(6).mb(4).gap(5)
-      .when(one.status !== "none", (el) => el.child(div().px(4).text_size(TYPE.label).text_color(t.dim).child(`Not explained: ${one.error ?? "it stopped"}`)))
-      .child(h_flex().id("explain").min_h(48).px(10).py(8).gap(10).items_center().rounded(10).border_1().border_color(thin(t.accent, "55")).bg(thin(t.accent, "10"))
-        .cursor_pointer().hover((s) => s.bg(thin(t.accent, "22")).border_color(t.accent))
-        .on_mouse_down("left", stopPress).on_click((_e, cx) => explain.onExplain(cx))
-        .child(div().size(28).flex_none().rounded(7).bg(thin(t.accent, "2e")).flex().items_center().justify_center()
-          .child(svg(`${ICONS}/${one.status === "none" ? "search" : "square-pen"}.svg`).size(14).text_color(t.accent)))
-        .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(div().text_size(TYPE.strong).font_semibold().text_color(t.accent).child(one.status === "none" ? "Explain this" : "Try again"))
-          .child(div().text_size(TYPE.label).line_height(TYPE.labelLine).text_color(t.muted).child("Your Claude reads it: what it does, how it works, what to watch out for")))
-        .child(div().flex_none().px(6).py(1).rounded(5).border_1().border_color(t.border).bg(t.background).text_size(TYPE.small).font_medium().text_color(t.muted).child("e")))];
-  }
-  const body = one.status === "done" ? div().text_size(TYPE.read).line_height(TYPE.readLine).text_color(t.foreground).child(TextView.markdown(`explained-${one.id ?? one.card}`, one.answer || ""))
-    : one.status === "asking" ? h_flex().gap(6).items_center().text_size(TYPE.label).text_color(t.dim).child(svg(`${ICONS}/spinner.svg`).size(11).spin(900)).child("Your Claude is reading it…")
-      : div().text_size(TYPE.label).text_color(t.dim).child(`Not explained: ${one.error ?? "it stopped"}`);
-  return [v_flex().mx(4).mt(6).mb(4).px(11).py(9).gap(6).rounded(8).border_1().border_color(thin(t.accent, "55")).bg(thin(t.accent, "12"))
-    .child(h_flex().flex_wrap().gap(6).items_center()
-      .child(div().size(6).flex_none().rounded_full().bg(t.accent))
-      .child(div().flex_shrink_1().min_w(0).truncate().text_size(TYPE.small).font_medium().text_color(t.accent).child(one.model ? `Explained by your Claude · ${modelLabel(one.model)}` : "Explained by your Claude"))
-      .child(div().flex_1())
-      .when(one.status === "done" && (one.cards?.length ?? 0) > 0, (el) => el.child(div().flex_none().text_size(TYPE.small).text_color(t.dim).child(`${one.cards.length} lit on the chart`))))
-    .child(body)];
 }

@@ -33,7 +33,7 @@ export const withId = (root, id) => allIn(root).find((one) => called(one, "id")[
 export const click = (root, id, cx) => called(withId(root, id), "on_click")[0][0]({}, cx);
 
 const maker = (kind) => (...made) => element(kind, ...made);
-const component = (kind) => ({ new: maker(kind), vertical: maker(kind) });
+const component = (kind) => ({ new: maker(kind), vertical: maker(kind), markdown: maker(kind) });
 
 mock.module("gpui-kit", () => ({
   Background: { linear_gradient: (...args) => args },
@@ -42,6 +42,6 @@ mock.module("gpui-kit", () => ({
   image: maker("image"),
   svg: maker("svg"),
 }));
-const COMPONENTS = ["Input", "InputState", "Popup", "Scrollbar", "TextView", "VirtualListScrollHandle"];
+const COMPONENTS = ["Input", "InputState", "Popup", "Scrollbar", "ScrollHandle", "TextView", "VirtualListScrollHandle"];
 const MAKERS = ["h_flex", "v_flex", "v_virtual_list"];
 mock.module("gpui-base", () => Object.fromEntries([...COMPONENTS.map((name) => [name, component(name)]), ...MAKERS.map((name) => [name, maker(name)])]));

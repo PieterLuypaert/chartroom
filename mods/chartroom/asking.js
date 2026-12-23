@@ -5,6 +5,21 @@ import { asksFor, asksFrom, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP
 import { ASK_MODEL, store } from "./shared.js";
 
 const ASK_POLL_MS = 1500;
+const START_MS = 20 * 1000;
+const LONGEST_ANSWER_MS = 31 * 60 * 1000;
+const ARRIVE_MS = 40;
+const NEWEST_ANSWER = 2;
+
+export function settled(record, now = Date.now()) {
+  const isLost = record?.status === "asking" && now - Date.parse(record.startedAt) > LONGEST_ANSWER_MS;
+  return isLost ? { ...record, status: "failed", error: "it stopped before it was done" } : record;
+}
+
+const isKept = (chart, card, record) => record?.card === card && (record.status === "asking" || (record.status === "done" && isExplanationCurrent(chart, record)));
+
+const asksIn = async (folder) => asksFrom((await exec("sh", ["-c", FIND_ASKS, "asks", folder])).stdout).map((one) => settled(one));
+
+const explanationIn = async (folder, card) => settled(asksFrom((await exec("sh", ["-c", FIND_EXPLAIN, "explain", folder, explainKey(card)])).stdout)[0] ?? null);
 
 export class Asking {
   loadAsks(cx) {
@@ -16,9 +31,11 @@ export class Asking {
     }
     cx.spawn(async (cx) => {
       try {
-        const result = await exec("sh", ["-c", FIND_ASKS, "asks", folder]);
+        const asks = await asksIn(folder);
         if (this.folder !== folder) return;
-        this.asks = asksFrom(result.stdout);
+        const waited = new Set(this.asks.filter((one) => one.status === "asking").map((one) => one.id));
+        this.asks = asks;
+        for (const one of asks) if (waited.has(one.id) && one.status === "done") this.arrived(one.id, one.card, cx);
         const answered = this.asks.find((one) => one.id === this.waitingFor && one.status !== "asking");
         if (answered) {
           this.waitingFor = null;
@@ -42,6 +59,7 @@ export class Asking {
     this.question.set_value("");
     this.asks = [{ id, question, card, focus, model, status: "asking" }, ...this.asks];
     this.waitingFor = id;
+    this.detailsScroll.scroll_to_item(NEWEST_ANSWER);
     cx.spawn(async (cx) => {
       try {
         const started = await exec("sh", ["-c", START_ASK, "ask", folder, await this.script("ask.js"), id, JSON.stringify({ question, card, focus, model })]);
@@ -56,11 +74,45 @@ export class Asking {
   }
 
   stopAsk(one, cx) {
-    if (!one.pid) return;
+    const folder = this.folder;
     cx.spawn(async (cx) => {
-      const stopped = await exec("sh", ["-c", STOP_ASK, "stop", String(one.pid)]);
-      if (stopped.code !== 0) console.log(`chartroom: ${stopped.stderr.trim()}`);
+      await this.stopReading(one.pid ?? (await asksIn(folder)).find((other) => other.id === one.id)?.pid);
       this.loadAsks(cx);
+    });
+  }
+
+  stopExplaining(cx) {
+    const { folder, explanation: one } = this;
+    if (one?.status !== "asking") return;
+    cx.spawn(async (cx) => {
+      const isStopped = await this.stopReading(one.pid ?? (await explanationIn(folder, one.card))?.pid);
+      if (!isStopped || this.folder !== folder) return;
+      this.askedHere().reading.delete(one.card);
+      if (this.explanation?.card === one.card) this.explanation = { card: one.card, status: "none" };
+      cx.notify();
+    });
+  }
+
+  async stopReading(pid) {
+    if (!pid) return false;
+    const stopped = await exec("sh", ["-c", STOP_ASK, "stop", String(pid)]);
+    if (stopped.code !== 0) console.log(`chartroom: ${stopped.stderr.trim()}`);
+    return stopped.code === 0;
+  }
+
+  askedHere() {
+    if (this.asked?.folder !== this.folder) this.asked = { folder: this.folder, reading: new Map(), news: new Set() };
+    return this.asked;
+  }
+
+  arrived(key, card, cx) {
+    if (card && card !== this.selected) this.askedHere().news.add(card);
+    const arriving = { key };
+    this.arriving = arriving;
+    cx.timer.after(ARRIVE_MS, (cx) => {
+      if (this.arriving !== arriving) return;
+      this.arriving = null;
+      cx.notify();
     });
   }
 
@@ -73,35 +125,48 @@ export class Asking {
     return asksFor(this.asks, { focus: this.focus, card: this.selected });
   }
 
+  onLevel(refs) {
+    if (!refs.length || !this.chart) return new Set();
+    return new Set(refs.map((ref) => cardIdOn(this.chart, this.focus, ref)).filter(Boolean));
+  }
+
   lighted() {
     const one = this.asksHere().find((ask) => ask.id === this.shownAnswer);
     const explained = this.explanation?.status === "done" && this.explanation.card === this.selected ? this.explanation.cards ?? [] : [];
-    const refs = [...(one?.cards ?? []), ...explained];
-    if (!refs.length || !this.chart) return new Set();
-    return new Set(refs.map((ref) => cardIdOn(this.chart, this.focus, ref)).filter((id) => id && id !== this.selected));
+    const cards = this.onLevel([...(one?.cards ?? []), ...explained]);
+    cards.delete(this.selected);
+    return cards;
+  }
+
+  cardsRead() {
+    if (this.place?.on) return new Set();
+    const asked = this.asks.filter((one) => one.status === "asking" && one.card).map((one) => one.card);
+    const explained = this.explanation?.status === "asking" ? [this.explanation.card] : [];
+    return this.onLevel([...asked, ...explained, ...this.askedHere().reading.keys()]);
+  }
+
+  cardsWithNews() {
+    return this.place?.on ? new Set() : this.onLevel([...this.askedHere().news]);
   }
 
   explainSoon(cx, isAsked = false) {
     this.explanation = null;
     const card = this.selected;
     if (!card || !this.chart || !this.folder || this.place?.on) return;
+    this.askedHere().news.delete(card);
     this.explain(card, ++this.explainCount, cx, isAsked);
   }
 
   explain(card, count, cx, isAsked) {
-    const folder = this.folder;
-    const key = explainKey(card);
-    const chart = this.chart;
-    const again = (cx) => cx.timer.after(ASK_POLL_MS, (cx) => count === this.explainCount && this.explain(card, count, cx, false));
+    const { folder, chart } = this;
     cx.spawn(async (cx) => {
       try {
-        const found = await exec("sh", ["-c", FIND_EXPLAIN, "explain", folder, key]);
+        const record = await explanationIn(folder, card);
         if (count !== this.explainCount) return;
-        const record = asksFrom(found.stdout)[0] ?? null;
-        const isKept = record?.card === card && (record.status === "asking" || (record.status === "done" && isExplanationCurrent(chart, record)));
-        if (isKept || (!record && this.explaining?.key === key)) {
-          this.explanation = record ?? { card, status: "asking" };
-          if (this.explanation.status === "asking") again(cx);
+        const isUsable = isKept(chart, card, record);
+        if (isUsable || this.askedHere().reading.has(card)) {
+          this.explanation = isUsable ? record : { card, status: "asking" };
+          if (this.explanation.status === "asking") this.followExplaining(card, cx);
           return;
         }
         if (!isAsked) {
@@ -109,16 +174,50 @@ export class Asking {
           return;
         }
         this.explanation = { card, status: "asking" };
-        const started = await exec("sh", ["-c", START_ASK, "explain", folder, await this.script("ask.js"), key, JSON.stringify({ explain: true, card, focus: this.focus })]);
+        cx.notify();
+        const since = Date.now();
+        const started = await exec("sh", ["-c", START_ASK, "explain", folder, await this.script("ask.js"), explainKey(card), JSON.stringify({ explain: true, card, focus: this.focus })]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
-        this.explaining = { key };
-        again(cx);
+        if (this.folder === folder) this.followExplaining(card, cx, since);
       } catch (error) {
         if (count === this.explainCount) this.explanation = { card, status: "failed", error: error.message ?? String(error) };
       } finally {
         cx.notify();
       }
     });
+  }
+
+  followExplaining(card, cx, since = null) {
+    const asked = this.askedHere();
+    if (asked.reading.has(card)) return;
+    asked.reading.set(card, since);
+    this.readExplaining(card, asked, cx);
+  }
+
+  readExplaining(card, asked, cx) {
+    const isFollowed = () => asked === this.askedHere() && asked.reading.has(card);
+    cx.timer.after(ASK_POLL_MS, (cx) => cx.spawn(async (cx) => {
+      if (!isFollowed()) return;
+      const isHere = () => this.selected === card && this.explanation?.card === card;
+      try {
+        const record = await explanationIn(asked.folder, card);
+        if (!isFollowed()) return;
+        const since = asked.reading.get(card);
+        const isStarting = since && Date.now() - since < START_MS && (!record || Date.parse(record.startedAt) < since);
+        if (isStarting || record?.status === "asking") {
+          if (!isStarting && isHere()) this.explanation = record;
+          this.readExplaining(card, asked, cx);
+          return;
+        }
+        asked.reading.delete(card);
+        if (isHere()) this.explanation = isKept(this.chart, card, record) ? record : { card, status: "none" };
+        if (record?.status === "done") this.arrived(card, card, cx);
+      } catch (error) {
+        asked.reading.delete(card);
+        if (isHere()) this.explanation = { card, status: "failed", error: error.message ?? String(error) };
+      }
+      cx.notify();
+    }));
   }
 
   labelOf(card, focus) {
@@ -136,6 +235,8 @@ export class Asking {
     const canAsk = Boolean(this.folder) && !this.place?.on;
     return {
       field: this.question,
+      scroll: this.detailsScroll,
+      arriving: this.arriving?.key ?? null,
       isTyping: this.isTyping,
       canAsk,
       reason: this.place?.on ? "Asking about a chart needs the project on this computer." : "",

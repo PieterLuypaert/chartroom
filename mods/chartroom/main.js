@@ -1,5 +1,5 @@
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, InputState, VirtualListScrollHandle } from "gpui-base";
+import { v_flex, h_flex, InputState, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
 import { nextCommand, panes, props, run, spaces, theme } from "herdr";
 import { SEARCH_KEYS } from "./search-box.js";
 import { isModelName } from "./models.js";
@@ -51,7 +51,7 @@ export default class Chartroom extends View {
     Object.assign(this, { layouts: new Map(), laying: new Set(), chartVersion: 0, lastVersion: 0, zoom: null, hovered: null, aheadCount: 0 });
     Object.assign(this, { plain: new Map(), plainLaying: new Set() });
     Object.assign(this, { asks: [], asksFolder: null, waitingFor: null, shownAnswer: null, isTyping: false });
-    Object.assign(this, { explanation: null, explainCount: 0, explaining: null });
+    Object.assign(this, { explanation: null, explainCount: 0, asked: null, arriving: null });
     this.detailsFolded = stored(FOLDED_SETTING, false) === true;
     const size = (key) => (typeof stored(key, null) === "number" ? stored(key, null) : null);
     this.detailsDragged = { width: size(DETAILS_WIDTH_SETTING), height: size(DETAILS_HEIGHT_SETTING) };
@@ -73,6 +73,7 @@ export default class Chartroom extends View {
     this.searchField = InputState.new({ placeholder: "Search the chart" });
     this.foundScroll = VirtualListScrollHandle.new();
     this.projectScroll = VirtualListScrollHandle.new();
+    this.detailsScroll = ScrollHandle.new();
     this.searchField.on("change", (_e, cx) => this.searchFor(cx));
     this.searchField.on("submit", (_e, cx) => this.jumpTo(this.found[this.foundCursor], cx));
     this.searchField.on("blur", (_e, cx) => this.leaveSearch(cx));
