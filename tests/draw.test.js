@@ -84,10 +84,10 @@ describe("draw.js", () => {
     expect(draw("--update")).toMatchObject({ code: 0 });
     const { parts, files, kept } = progress();
     expect(parts).toEqual([
-      { label: "The api", kind: "service", files: 2, done: 2, isNow: false },
-      { label: "The jobs", kind: "service", files: 1, done: 1, isNow: false },
-      { label: "The web", kind: "ui", files: 2, done: 2, isNow: false },
-      { label: "Other files", kind: "misc", files: 1, done: 1, isNow: false },
+      { label: "The api", kind: "service", files: 2, changed: 0, done: 2, isNow: false },
+      { label: "The jobs", kind: "service", files: 1, changed: 0, done: 1, isNow: false },
+      { label: "The web", kind: "ui", files: 2, changed: 0, done: 2, isNow: false },
+      { label: "Other files", kind: "misc", files: 1, changed: 1, done: 1, isNow: false },
     ]);
     expect([files, kept]).toEqual([6, 6]);
     expect(levelOf(chart(), null).inside.map((card) => card.label)).toContain("Other files");
