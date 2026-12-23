@@ -14,6 +14,7 @@ import { Levels } from "./levels.js";
 import { Dive } from "./dive.js";
 import { Impact } from "./impact.js";
 import { Finding } from "./finding.js";
+import { Home, lastTold, tellOpened } from "./home.js";
 import { Picking } from "./picking.js";
 import { Editing } from "./editing.js";
 import { Keys } from "./keys.js";
@@ -24,6 +25,7 @@ import { DetailsView } from "./details-view.js";
 const READ_MS = 15000;
 const MAX_VIEWS = 8;
 const CHANGED_MS = 30000;
+const DRAWING_MS = 5000;
 function stored(key, fallback) {
   const text = localStorage.getItem(key);
   if (text === null) return fallback;
@@ -78,6 +80,8 @@ export default class Chartroom extends View {
     this.foundScroll = VirtualListScrollHandle.new();
     this.projectScroll = VirtualListScrollHandle.new();
     this.detailsScroll = ScrollHandle.new();
+    this.homeScroll = ScrollHandle.new();
+    Object.assign(this, { isHome: !asked.isDirect, homeAt: null, homeError: "", homeFound: new Map(), homeChecks: new Map(), homeKey: null, opening: null, drawFor: null, toldAt: lastTold() });
     this.searchField.on("change", (_e, cx) => this.searchFor(cx));
     this.searchField.on("submit", (_e, cx) => this.jumpTo(this.found[this.foundCursor], cx));
     this.searchField.on("blur", (_e, cx) => this.leaveSearch(cx));
@@ -99,6 +103,7 @@ export default class Chartroom extends View {
     cx.timer.every(READ_MS, (cx) => {
       if (isOpen() && (this.place?.on || !this.chart || this.isDrawing || this.error)) this.refresh(cx);
     });
+    cx.timer.every(DRAWING_MS, (cx) => this.checkDrawings(cx));
     this.changed = null;
     cx.timer.every(CHANGED_MS, (cx) => isOpen() && this.checkChanged(cx));
     cx.spawn(async (cx) => {
@@ -131,9 +136,12 @@ export default class Chartroom extends View {
       return;
     }
     if (shown) this.back.set(space.id, shown.id);
-    if (ours) return run("tab.select", { id: ours });
+    if (ours) {
+      tellOpened(space);
+      return run("tab.select", { id: ours });
+    }
     const project = { folder: space.folder, on: space.machine ?? null, label: space.name };
-    run("tab.new", { space: space.id, name: "Chartroom", mod: MOD, props: { tab: true, project } });
+    run("tab.new", { space: space.id, name: "Chartroom", mod: MOD, props: { tab: true, space: space.id, project } });
   }
 
   fullSizeTab(space) {
@@ -173,6 +181,7 @@ export default class Chartroom extends View {
   watchShown(cx) {
     const shown = isOpen();
     if (shown && !this.wasShown) {
+      this.goHome(cx);
       this.refresh(cx);
       cx.spawn(async () => this.handle.focus());
     }
@@ -184,10 +193,11 @@ export default class Chartroom extends View {
     if (props()?.button) return this.button(t);
     this.watchShown(cx);
     if (isOpen() && JSON.stringify(this.where()) !== this.context) this.refresh(cx);
-    if (this.chart) this.followDive();
-    const view = this.chart && !this.isChartHidden() ? this.view(cx) : null;
+    this.watchHome(cx);
+    if (this.chart && !this.isHome) this.followDive();
+    const view = this.chart && !this.isHome && !this.isChartHidden() ? this.view(cx) : null;
     const failed = this.progress?.step === "failed" && !this.isDrawing && this.chart ? endedWords(this.progress, this.log) : "";
-    const error = this.error || failed;
+    const error = this.isHome ? "" : this.error || failed;
     return v_flex().id("chartroom").track_focus(this.handle).size_full().min_h(0).bg(t.chrome).text_size(13).text_color(t.foreground)
       .on_size_change((size, cx) => this.resized(size, cx))
       .on_key_down((e, cx) => this.onKey(e, cx))
@@ -205,12 +215,12 @@ export default class Chartroom extends View {
       })))
       .when(Boolean(view) && !this.isAskingAgain && !this.isDrawing && this.isBehind(), (el) => el.child(changedStrip({ t, changed: this.changed, isOwn: this.kind === "chartroom", onUpdate: (cx) => this.draw(cx) })))
       .when(Boolean(error), (el) => el.child(div().flex_none().px(16).py(6).text_size(12).line_height("17px").text_color(t.blocked).child(error)))
-      .child(this.body(t, view, cx))
+      .child(this.isHome ? this.homeBody(t) : this.body(t, view, cx))
       .when(!view, (el) => el.child(keysStrip(this.overChart(t, null))));
   }
 }
 
-for (const mixin of [Charting, Asking, Viewport, Levels, Dive, Impact, Finding, Picking, Editing, Keys, HeaderView, DetailsView]) {
+for (const mixin of [Charting, Asking, Viewport, Levels, Dive, Impact, Finding, Picking, Home, Editing, Keys, HeaderView, DetailsView]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) {
     if (name !== "constructor") Object.defineProperty(Chartroom.prototype, name, Object.getOwnPropertyDescriptor(mixin.prototype, name));
   }

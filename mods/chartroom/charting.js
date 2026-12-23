@@ -23,8 +23,15 @@ export class Charting {
     cx.spawn(async (cx) => {
       try {
         await this.read(context, place, cx);
+        if (context === this.context) {
+          this.isChecked = true;
+          this.wasRead(context, cx);
+        }
       } catch (error) {
-        if (context === this.context) this.error = `The chart could not be read: ${error.message ?? error}`;
+        if (context === this.context) {
+          this.error = `The chart could not be read: ${error.message ?? error}`;
+          this.wasNotRead(context);
+        }
       } finally {
         this.isReading = false;
         if (context === this.context) this.isChecked = true;
@@ -60,6 +67,7 @@ export class Charting {
     this.foundScroll?.release();
     this.projectScroll?.release();
     this.detailsScroll?.release();
+    this.homeScroll?.release();
     this.modelList?.release();
     this.drawMenuList?.release();
   }

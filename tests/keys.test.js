@@ -34,7 +34,7 @@ beforeEach(() => {
     view: () => viewNow(), cardOf: (view, id) => [...view.level.inside, ...view.level.outside].find((card) => card.id === id) ?? null, editorPlace: () => ({}), liveImpact: () => panel.impactOn,
     step: note("↑↓"), light() {}, explainSoon: (_cx, isAsked) => isAsked && did.push("e"), open: note("↵"), up: () => (did.push("⌫"), panel.focus !== null), toggleImpact: note("i"), hideImpact: note("hide"), openFile: note("o"),
     togglePicker: note("p"), openSearch: note("/"), openFullSize: note("f"), draw: note("u"), stop: note("s"), askAgain: note("⇧U"), dropAgain: note("not now"), openModels: note("m"), foldDetails: note("d"),
-    zoomTo: note("zoom"), hide: note("hide panel"), leaveBig: note("not now"), showOldChart: note("other chart"),
+    zoomTo: note("zoom"), hide: note("hide panel"), goHome: note("h"), leaveBig: note("not now"), showOldChart: note("other chart"),
   });
 });
 afterAll(resetHerdr);
@@ -173,9 +173,9 @@ describe("the list of keys", () => {
   test("without a chart holds only the keys of that screen", () => {
     states["no chart"]();
     open();
-    expect(rows().map((row) => row.words)).toEqual(["Draw the chart", "Pick a project", "Full size", "Close"]);
+    expect(rows().map((row) => row.words)).toEqual(["Draw the chart", "Home", "Pick a project", "Full size", "Close"]);
     Object.assign(panel, { isDrawing: true });
-    expect(rows().map((row) => row.words)).toEqual(["Stop the drawing", "Pick a project", "Full size", "Close"]);
+    expect(rows().map((row) => row.words)).toEqual(["Stop the drawing", "Home", "Pick a project", "Full size", "Close"]);
   });
 
   test("fits the panel: two columns with room for them, else one", () => {

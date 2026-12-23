@@ -9,7 +9,7 @@ const HEADING_HEIGHT = 26;
 const ONE_LINE = 32;
 const SHOWN = 7;
 
-const shortFolder = (folder, home) => (home && folder.startsWith(`${home}/`) ? `~${folder.slice(home.length)}` : folder);
+export const shortFolder = (folder, home) => (home && folder.startsWith(`${home}/`) ? `~${folder.slice(home.length)}` : folder);
 
 export function pickerRows(projects) {
   return [{ kind: "follow" }, ...projects.map((project) => ({ kind: "project", project })), { kind: "choose" }];

@@ -6,12 +6,17 @@ const atRest = {
   focused: () => null,
   home: () => "/home",
   layout: () => null,
+  nextCommand: () => new Promise(() => {}),
   notify: () => null,
+  pickFolder: async () => null,
   panes: () => [],
   props: () => ({}),
   run: () => null,
+  setShared: () => null,
   settings: () => ({}),
+  shared: () => null,
   spaces: () => [],
+  theme: () => ({}),
   watchFolder: () => new Promise(() => {}),
 };
 

@@ -14,7 +14,7 @@ export class Keys {
       }
       return;
     }
-    if (this.isTyping) {
+    if (this.isTyping && !this.isHome) {
       if (e.key === "escape") {
         this.handle.focus();
         cx.stop_propagation();
@@ -25,7 +25,7 @@ export class Keys {
     if (m.platform || m.control || m.alt) return;
     // On an AZERTY keyboard `/` takes shift, and `?` is not on its key.
     const k = e.key_char === "/" || e.key_char === "?" ? e.key_char : m.shift && e.key === "u" ? "U" : e.key;
-    if (this.listKey(k, cx) || (this.isPicking ? this.pickerKey(k, cx) : this.chartKey(k, cx))) {
+    if (this.listKey(k, cx) || (this.isHome ? this.homeKeyPressed(k, cx) : this.isPicking ? this.pickerKey(k, cx) : this.chartKey(k, cx))) {
       cx.stop_propagation();
       cx.notify();
     }
@@ -64,6 +64,7 @@ export class Keys {
     const canAsk = Boolean(this.folder) && !this.place?.on;
     const canDrawAgain = this.canDrawAgain();
     return {
+      isHome: Boolean(this.isHome),
       canAsk,
       canDrawAgain,
       hasView: Boolean(view),
@@ -137,6 +138,7 @@ export class Keys {
         this.hide();
       }
     } else if (k === "p") this.togglePicker(cx);
+    else if (k === "h") this.goHome(cx);
     else if (view && k === "/") this.openSearch(cx);
     else if (k === "f" && !isTab()) this.openFullSize();
     else if (k === "u") this.draw(cx);

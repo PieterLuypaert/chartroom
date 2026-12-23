@@ -1,12 +1,13 @@
 const key = (keys, words, works = true) => ({ keys, words, works: Boolean(works) });
 
 export function keyColumns(s) {
+  if (s.isHome) return [[{ title: "Keys", keys: [key(["↑", "↓"], "Pick a chart"), key(["↵"], "Open it"), ...(s.isTab ? [] : [key(["esc"], "Close")])] }]];
   return s.hasView ? chartColumns(s) : [[{ title: "Keys", keys: screenKeys(s) }]];
 }
 
 function screenKeys(s) {
   const close = s.isTab ? [] : [key(["esc"], "Close")];
-  const others = [key(["p"], "Pick a project"), ...(s.hasFullSize ? [key(["f"], "Full size")] : [])];
+  const others = [key(["h"], "Home"), key(["p"], "Pick a project"), ...(s.hasFullSize ? [key(["f"], "Full size")] : [])];
   if (s.isDrawing) return [key(["s"], "Stop the drawing"), ...others, ...(s.hasChart ? [key(["esc"], "See the chart")] : close)];
   if (s.isBig) return [key(["↵"], "Draw it"), ...others, key(["esc"], "Not now")];
   return [...(s.canDraw ? [key(["u"], s.isUnfinished ? "Go on from here" : "Draw the chart")] : []), ...others, ...close];
@@ -19,6 +20,7 @@ function chartColumns(s) {
     key(["⌫"], "Up a level", s.isInside),
     key(["/"], "Search the chart"),
     key(["p"], "Pick a project"),
+    key(["h"], "Home"),
   ] };
   const card = { title: "The card you picked", keys: [
     key(["e"], "Explain it", s.canExplain),
