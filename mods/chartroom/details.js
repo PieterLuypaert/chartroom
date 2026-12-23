@@ -1,8 +1,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { answers, askBox, explained } from "./asking-view.js";
+import { answers, askBox, explainButton, explained, notExplained } from "./asking-view.js";
 import { ICONS, TYPE, ROW_HEIGHT, plural, kindOf, section, thin } from "./ui-kit.js";
-import { impactSection, affectedBy, impactLine } from "./impact-details.js";
+import { impactSection, affectedBy, impactButton, impactWords } from "./impact-details.js";
 
 export function detailsView({ t, details, level, chart, onPick, onOpen, ask, explain, impact = null, onEdit = null }) {
   const body = details ? cardDetails(t, details, onPick, onOpen, explain, impact, onEdit) : levelDetails(t, level, chart);
@@ -31,12 +31,19 @@ function cardDetails(t, { card, uses, usedBy }, onPick, onOpen, explain, impact,
   return [
     head(t, card.label, kindOf(card).word, card.isOpenable ? openButton(t, card, onOpen) : onEdit ? editButton(t, onEdit) : null),
     text(t, card.summary),
-    ...(isSource ? impactSection(t, impact) : impactLine(t, impact)),
+    ...actions([explainButton(t, explain), impactButton(t, impact)]),
+    ...notExplained(t, explain),
+    ...(isSource ? impactSection(t, impact) : impactWords(t, impact)),
     ...affectedBy(t, impact?.affected),
     ...explained(t, explain, card.label),
     ...(card.kind === "file" ? fileFacts(t, card, onEdit) : []),
     ...(isSource ? [] : [...section(t, "Uses", uses, "to", onPick), ...section(t, "Used by", usedBy, "from", onPick)]),
   ];
+}
+
+function actions(all) {
+  const buttons = all.filter(Boolean);
+  return buttons.length ? [h_flex().flex_wrap().px(8).pt(4).pb(2).gap(6).children(buttons)] : [];
 }
 
 function head(t, title, pill, action = null) {

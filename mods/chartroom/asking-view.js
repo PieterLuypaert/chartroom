@@ -1,7 +1,7 @@
-import { div, svg } from "gpui-kit";
+import { div, PathBuilder, svg } from "gpui-kit";
 import { h_flex, Popup, Textarea, TextView, v_flex } from "gpui-base";
 import { MODELS, modelLabel } from "./models.js";
-import { heading, ICONS, iconOf, ROW_HEIGHT, stopPress, thin, TYPE } from "./ui-kit.js";
+import { heading, ICONS, iconOf, keyHint, ROW_HEIGHT, stopPress, thin, TYPE } from "./ui-kit.js";
 
 const ASK_CONTEXT = "ChartroomAsk";
 export const ASK_KEYS = [{ keystroke: "enter", action: "chartroom_ask", context: `${ASK_CONTEXT} > Input` }];
@@ -57,8 +57,7 @@ function answerCard(t, one, ask) {
 
 export function explained(t, explain, label) {
   const one = explain?.record;
-  if (!one) return [];
-  if (one.status !== "asking" && one.status !== "done") return [explainButton(t, one, explain)];
+  if (one?.status !== "asking" && one?.status !== "done") return [];
   const isAsking = one.status === "asking";
   const title = isAsking ? `Your Claude explains ${label}` : one.model ? `Explained by your Claude · ${modelLabel(one.model)}` : "Explained by your Claude";
   const body = isAsking ? waiting(t, { id: "explaining", color: thin(t.accent, "33"), words: "Your Claude is reading it", onStop: explain.onStop })
@@ -72,19 +71,30 @@ export function explained(t, explain, label) {
     .child(body)];
 }
 
-function explainButton(t, one, explain) {
-  const isFirst = one.status === "none";
-  return v_flex().mx(4).mt(6).mb(4).gap(5)
-    .when(!isFirst, (el) => el.child(div().px(4).text_size(TYPE.label).text_color(t.dim).child(`Not explained: ${one.error ?? "it stopped"}`)))
-    .child(h_flex().id("explain").min_h(48).px(10).py(8).gap(10).items_center().rounded(10).border_1().border_color(thin(t.accent, "55")).bg(thin(t.accent, "10"))
-      .cursor_pointer().hover((s) => s.bg(thin(t.accent, "22")).border_color(t.accent))
-      .on_mouse_down("left", stopPress).on_click((_e, cx) => explain.onExplain(cx))
-      .child(div().size(28).flex_none().rounded(7).bg(thin(t.accent, "2e")).flex().items_center().justify_center()
-        .child(svg(`${ICONS}/${isFirst ? "search" : "square-pen"}.svg`).size(14).text_color(t.accent)))
-      .child(v_flex().flex_1().min_w(0).gap(2)
-        .child(div().text_size(TYPE.strong).font_semibold().text_color(t.accent).child(isFirst ? "Explain this" : "Try again"))
-        .child(div().text_size(TYPE.label).line_height(TYPE.labelLine).text_color(t.muted).child("Your Claude reads it: what it does, how it works, what to watch out for")))
-      .child(div().flex_none().px(6).py(1).rounded(5).border_1().border_color(t.border).bg(t.background).text_size(TYPE.small).font_medium().text_color(t.muted).child("e")));
+function star(color) {
+  const shape = PathBuilder.fill().move_to("50%", "0%").curve_to("100%", "50%", "57%", "43%").curve_to("50%", "100%", "57%", "57%")
+    .curve_to("0%", "50%", "43%", "57%").curve_to("50%", "0%", "43%", "43%").close().build();
+  return globalThis.window.paint_path(shape, color).size(11).flex_none();
+}
+
+export function explainButton(t, explain) {
+  const status = explain?.record?.status ?? (explain?.canExplain ? "unknown" : null);
+  if (!status || status === "asking" || status === "done") return null;
+  const button = h_flex().id("explain").flex_none().h(24).px(8).gap(6).items_center().rounded(6).border_1()
+    .border_color(thin(t.accent, "44")).bg(thin(t.accent, "12")).text_size(TYPE.label).text_color(t.accent)
+    .child(star(t.accent))
+    .child(status === "none" || status === "unknown" ? "Explain" : "Try again")
+    .child(keyHint("e", thin(t.accent, "99")));
+  if (status === "unknown") return button.opacity(0);
+  return button.cursor_pointer().hover((s) => s.bg(thin(t.accent, "24")).border_color(thin(t.accent, "88")))
+    .tooltip("Your Claude reads it: what it does, how it works, what to watch out for (e)")
+    .on_mouse_down("left", stopPress).on_click((_e, cx) => explain.onExplain(cx));
+}
+
+export function notExplained(t, explain) {
+  const one = explain?.record;
+  if (one?.status !== "failed" && one?.status !== "stopped") return [];
+  return [div().px(8).pb(2).text_size(TYPE.label).line_height(TYPE.labelLine).text_color(t.dim).child(`Not explained: ${one.error ?? "it stopped"}`)];
 }
 
 export function askBox(t, ask) {
