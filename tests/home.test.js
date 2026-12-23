@@ -1,0 +1,665 @@
+import { afterAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
+import { herdr, resetHerdr } from "./fake-herdr.js";
+
+const { FIND_HOME, FIND_MAP, START_DRAW, COUNT_FILES } = await import("../mods/chartroom/find.js");
+const { agoWords, atOf, homeOf, homeSources, movedAt, rowOf, shortened, withOpened } = await import("../mods/chartroom/home-model.js");
+const { default: Chartroom } = await import("../mods/chartroom/main.js");
+
+const chartFile = JSON.parse(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
+const COLORS = Object.fromEntries(["background", "chrome", "raised", "selected", "hover", "border", "foreground", "muted", "dim", "accent", "solid", "solid_foreground", "working", "blocked"].map((name) => [name, `#${name}`]));
+const NOW = Date.parse("2026-12-23T12:00:00");
+const before = (hours) => new Date(NOW - hours * 3600000).toISOString();
+const { localStorage: hadStorage, window: hadWindow } = globalThis;
+const chartOf = (name, hours) => JSON.stringify({ ...chartFile, meta: { ...chartFile.meta, generatedAt: before(hours), repos: [] }, project: { name, summary: `What ${name} does.` } });
+
+let disk;
+let memory;
+let layoutNow;
+let ran;
+let later;
+let ticks;
+let started;
+let focused;
+let open;
+
+const nearest = (folder) => Object.keys(disk).filter((root) => (folder === root || folder.startsWith(`${root}/`)) && (disk[root].chart || disk[root].progress)).sort((a, b) => b.length - a.length)[0];
+const cx = {
+  notify() {}, bind_keys() {}, stop_propagation() {},
+  focus_handle: () => ({ focus: () => (focused += 1) }),
+  spawn: (work) => void work(cx),
+  timer: { every: (ms, work) => ticks.push([ms, work]), after: (_ms, work) => later.push(work) },
+};
+const settle = async () => {
+  for (let turn = 0; turn < 12; turn += 1) {
+    later.splice(0).forEach((work) => work(cx));
+    await Bun.sleep(0);
+  }
+};
+
+beforeEach(() => {
+  resetHerdr();
+  setSystemTime(NOW);
+  disk = {
+    "/code/tide": { chart: chartOf("Tide tables", 2) },
+    "/code/ferry": { chart: chartOf("Ferry planner", 30) },
+    "/code/lighthouse": { chart: chartOf("Lighthouse", 80) },
+    "/code/harbour": {},
+  };
+  memory = new Map();
+  Object.assign(globalThis, { localStorage: fakeStorage(), window: { paint_path: () => element("path") } });
+  [ran, later, ticks, started] = [[], [], [], []];
+  focused = 0;
+  layoutNow = { id: "root", children: [{ id: "chartroom", hidden: false }] };
+  const space = (id, name, folder, isActive = false, machine = null) => ({ id, name, folder, machine, active: isActive, tabs: [{ id: `${id}-terminal`, active: true }] });
+  const list = [space("s1", "tide", "/code/tide", true), space("s2", "ferry", "/code/ferry"), space("s3", "harbour", "/code/harbour")];
+  Object.assign(herdr, {
+    spaces: () => list, layout: () => layoutNow, theme: () => COLORS, home: () => "/home/me",
+    shared: (key) => (memory.has(key) ? JSON.parse(memory.get(key)) : undefined), setShared: (key, value) => void memory.set(key, JSON.stringify(value)),
+    run: (name, args) => void ran.push([name, args]),
+    exec: async (_command, [, script, , ...args], { on } = {}) => {
+      if (on === "gone") throw new Error("no route to host");
+      if (script === FIND_HOME) return { code: 0, stderr: "", stdout: args.map((folder) => {
+        const root = nearest(folder);
+        const one = disk[root] ?? {};
+        return [folder, root ?? "", one.isDrawing ? "running" : "idle", one.progress ? JSON.stringify(one.progress) : "", (one.chart ?? "").slice(0, 8000), ""].join("\n").slice(0, -1);
+      }).join("\n") + "\n" };
+      if (script === FIND_MAP) {
+        const root = nearest(args[0]);
+        if (!root) return { code: 3, stdout: "", stderr: "" };
+        const { chart, progress, isDrawing, isBroken } = disk[root];
+        if (isBroken) return { code: 1, stdout: "", stderr: "permission denied" };
+        return { code: 0, stderr: "", stdout: [root, isDrawing ? "running" : "idle", progress ? JSON.stringify(progress) : "", "", chart ? `chartroom ${chart.length}:1` : "none", chart ?? ""].join("\n") };
+      }
+      if (script === START_DRAW) {
+        started.push(args[0]);
+        return { code: 0, stdout: "started\n", stderr: "" };
+      }
+      if (script.startsWith('cd "$1" && pwd')) return { code: 0, stdout: "/repo/mods/chartroom\n", stderr: "" };
+      if (script === COUNT_FILES) return { code: 0, stdout: "12\n", stderr: "" };
+      return { code: 1, stdout: "", stderr: "" };
+    },
+  });
+  open = (props = {}) => {
+    herdr.props = () => props;
+    const panel = new Chartroom();
+    panel.init(props, cx);
+    panel.resized({ width: 1100, height: 760 }, cx);
+    return panel;
+  };
+});
+afterAll(() => {
+  resetHerdr();
+  setSystemTime();
+  for (const [name, had] of Object.entries({ localStorage: hadStorage, window: hadWindow })) {
+    if (had === undefined) delete globalThis[name];
+    else globalThis[name] = had;
+  }
+});
+
+function fakeStorage() {
+  const kept = new Map();
+  return { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value), removeItem: (key) => void kept.delete(key) };
+}
+
+const words = (panel) => wordsIn(panel.render(cx));
+const press = (panel, key) => panel.onKey({ key, modifiers: {} }, cx);
+const cards = (panel) => allIn(panel.render(cx)).filter((one) => called(one, "id")[0]?.[0]?.startsWith("home-") && called(one, "border_1").length && called(one, "tooltip")[0][0] !== "Your Claude starts drawing").map((one) => wordsIn(one)[0]);
+const picked = (panel) => {
+  const now = panel.homeNow();
+  return [...now.charts, ...now.others].find((one) => one.id === atOf(now, panel.homeAt))?.label ?? "Choose";
+};
+const openCard = async (panel, folder) => {
+  click(panel.render(cx), `home-:${folder}`, cx);
+  await settle();
+};
+const ready = async (props) => {
+  const panel = open(props);
+  panel.render(cx);
+  await settle();
+  return panel;
+};
+const TAB = { tab: true, space: "s1", project: { folder: "/code/tide", on: null, label: "tide" } };
+
+describe("opening the Chartroom", () => {
+  for (const [name, props] of [["the side panel", {}], ["a tab of its own", TAB]]) {
+    test(`shows home in ${name}: the charts, newest first, and the projects without one`, async () => {
+      const panel = await ready(props);
+      expect(panel.isHome).toBe(true);
+      expect(cards(panel)).toEqual(["Tide tables", "Ferry planner"]);
+      expect(words(panel)).toEqual(expect.arrayContaining(["Your charts", "What Tide tables does.", "drawn 2 h ago", "drawn yesterday", "This space", "No chart yet", "harbour", "Draw", "Choose a folder…"]));
+      expect(words(panel)).not.toContain("Update");
+    });
+  }
+
+  test("comes back to home each time the side panel is shown again", async () => {
+    const panel = await ready();
+    press(panel, "enter");
+    await settle();
+    expect([panel.isHome, words(panel).includes("Update")]).toEqual([false, true]);
+    layoutNow.children[0].hidden = true;
+    panel.render(cx);
+    expect(panel.isHome).toBe(false);
+    layoutNow.children[0].hidden = false;
+    expect(words(panel)).toContain("Your charts");
+    await settle();
+    expect(panel.isHome).toBe(true);
+  });
+
+  const buttonOf = (tab) => {
+    const button = new Chartroom();
+    herdr.props = () => ({ button: true });
+    button.init({}, cx);
+    herdr.panes = () => (tab ? [{ mod: "chartroom", tab }] : []);
+    return button;
+  };
+
+  test("the button opens a tab that starts at home, and brings one that is open back to home", async () => {
+    const button = buttonOf(null);
+    button.toggleFullSize();
+    const [, made] = ran.find(([name]) => name === "tab.new");
+    const panel = await ready(made.props);
+    expect(panel.isHome).toBe(true);
+    await openCard(panel, "/code/tide");
+    expect([panel.isHome, words(panel).includes("Update")]).toEqual([false, true]);
+    herdr.spaces()[0].tabs.push({ id: "ours", active: false });
+    buttonOf("ours").toggleFullSize();
+    expect(ran.at(-1)).toEqual(["tab.select", { id: "ours" }]);
+    herdr.props = () => made.props;
+    expect(words(panel)).toContain("Your charts");
+  });
+
+  test("a tab stays as it was when another space's tab is opened, or when it is only drawn again", async () => {
+    const panel = await ready(TAB);
+    await openCard(panel, "/code/tide");
+    memory.set("chartroom.opened", JSON.stringify({ at: NOW + 5, space: "s2", folder: "/code/ferry", on: null, project: null }));
+    panel.render(cx);
+    await settle();
+    panel.render(cx);
+    expect(panel.isHome).toBe(false);
+  });
+
+  test("a tab made before the button named its space is known by its folder", async () => {
+    const panel = await ready({ tab: true, project: TAB.project });
+    await openCard(panel, "/code/tide");
+    memory.set("chartroom.opened", JSON.stringify({ at: NOW + 5, space: "s1", folder: "/code/tide", on: null, project: null }));
+    expect(words(panel)).toContain("Your charts");
+  });
+
+  test("a tab without a project, whose space is closed, is not told anything", async () => {
+    const panel = await ready({ tab: true, space: "closed", project: null });
+    press(panel, "enter");
+    await settle();
+    memory.set("chartroom.opened", JSON.stringify({ at: NOW + 5, space: "s1", on: null, project: null }));
+    panel.render(cx);
+    expect(panel.isHome).toBe(false);
+  });
+
+  test("a tab on its chart does not go home for a click from before it was made", async () => {
+    memory.set("chartroom.opened", JSON.stringify({ at: NOW - 5, space: "s1", folder: "/code/tide", on: null, project: null }));
+    expect((await ready({ ...TAB, isDirect: true })).isHome).toBe(false);
+  });
+
+  test("full size from the side panel goes straight to the chart, also in a tab that is at home", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/ferry");
+    press(panel, "f");
+    const [, made] = ran.find(([name]) => name === "tab.new");
+    const direct = await ready(made.props);
+    expect([direct.isHome, direct.chart.name]).toEqual([false, "Ferry planner"]);
+
+    const tab = await ready(TAB);
+    herdr.props = () => ({});
+    herdr.spaces()[0].tabs.push({ id: "ours", active: false });
+    herdr.panes = () => [{ mod: "chartroom", tab: "ours" }];
+    setSystemTime(NOW + 1000);
+    press(panel, "f");
+    expect(ran.at(-1)).toEqual(["tab.select", { id: "ours" }]);
+    herdr.props = () => TAB;
+    tab.render(cx);
+    await settle();
+    expect([tab.isHome, tab.chart.name]).toEqual([false, "Ferry planner"]);
+  });
+});
+
+describe("home and the chart under it", () => {
+  test("h and Chartroom in the header go home, and enter goes back to the exact spot", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    const goHome = [() => press(panel, "h"), () => click(panel.render(cx), "home-button", cx)];
+    for (const go of goHome) {
+      Object.assign(panel, { focus: "api", selected: "f:api/src/server.ts", zoom: 1.4, pan: { x: 30, y: 40 } });
+      go();
+      expect(words(panel)).toContain("Your charts");
+      expect(picked(panel)).toBe("Tide tables");
+      press(panel, "enter");
+      expect(panel.isHome).toBe(false);
+      await settle();
+      expect(panel).toMatchObject({ isHome: false, focus: "api", selected: "f:api/src/server.ts", zoom: 1.4, pan: { x: 30, y: 40 } });
+    }
+  });
+
+  test("a chart left for another one is where it was, too", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    Object.assign(panel, { focus: "api", zoom: 1.4 });
+    press(panel, "h");
+    await openCard(panel, "/code/ferry");
+    expect(panel.chart.name).toBe("Ferry planner");
+    press(panel, "h");
+    expect(picked(panel)).toBe("Ferry planner");
+    await openCard(panel, "/code/tide");
+    expect(panel).toMatchObject({ focus: "api", zoom: 1.4 });
+    expect(panel.chart.name).toBe("Tide tables");
+  });
+
+  test("a tab made on a folder inside the project is where it was, too", async () => {
+    const panel = await ready({ ...TAB, isDirect: true, project: { folder: "/code/tide/api", on: null, label: "api" } });
+    Object.assign(panel, { focus: "api", zoom: 1.4 });
+    press(panel, "h");
+    await openCard(panel, "/code/tide");
+    expect(panel).toMatchObject({ isHome: false, focus: "api", zoom: 1.4 });
+  });
+
+  test("a tab that followed the focused space keeps the last spot, not the one from before it followed", async () => {
+    const panel = await ready({ ...TAB, isDirect: true });
+    Object.assign(panel, { focus: "api", zoom: 1.4 });
+    panel.pin(null, cx);
+    await settle();
+    Object.assign(panel, { focus: "web", zoom: 2 });
+    press(panel, "h");
+    press(panel, "enter");
+    await settle();
+    expect(panel).toMatchObject({ isHome: false, focus: "web", zoom: 2, pinned: { folder: "/code/tide" } });
+  });
+
+  test("enter goes back to the chart opened last, also after the focus moved to another space", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    Object.assign(panel, { focus: "api", zoom: 1.4 });
+    press(panel, "h");
+    for (const space of herdr.spaces()) space.active = space.id === "s2";
+    panel.render(cx);
+    await settle();
+    expect([panel.isHome, panel.chart.name, picked(panel)]).toEqual([true, "Ferry planner", "Tide tables"]);
+    press(panel, "enter");
+    await settle();
+    expect([panel.isHome, panel.chart.name, panel.focus, panel.zoom]).toEqual([false, "Tide tables", "api", 1.4]);
+  });
+
+  test("the keys of the chart do nothing at home, and ? lists those that do", async () => {
+    const panel = await ready();
+    const at = JSON.stringify([panel.detailsFolded, panel.zoom, panel.isSearching, panel.isPicking, panel.focus]);
+    for (const key of ["u", "s", "d", "0", "-", "/", "p", "f", "a", "backspace", "h", "i"]) press(panel, key);
+    await settle();
+    expect([JSON.stringify([panel.detailsFolded, panel.zoom, panel.isSearching, panel.isPicking, panel.focus]), started, ran, panel.isHome]).toEqual([at, [], [], true]);
+    press(panel, "?");
+    expect(words(panel)).toEqual(expect.arrayContaining(["Pick a chart", "Open it", "Close"]));
+    press(panel, "escape");
+    expect(ran).toEqual([]);
+    press(panel, "escape");
+    expect(ran[0]).toEqual(["layout.hide", { id: "chartroom" }]);
+  });
+
+  test("esc does not close a tab of its own", async () => {
+    const panel = await ready(TAB);
+    press(panel, "escape");
+    expect(ran).toEqual([]);
+  });
+
+  test("going home closes what was open over the chart, and takes the keyboard from the question", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    Object.assign(panel, { isPicking: true, isSearching: true, isModelOpen: true, isDrawMenuOpen: true, isTyping: true });
+    focused = 0;
+    panel.goHome(cx);
+    expect(panel).toMatchObject({ isPicking: false, isSearching: false, isModelOpen: false, isDrawMenuOpen: false });
+    expect(focused).toBe(1);
+    press(panel, "right");
+    expect(picked(panel)).toBe("Ferry planner");
+  });
+});
+
+describe("opening from home", () => {
+  test("stays there until the chart is read, and never shows the other one", async () => {
+    const panel = await ready();
+    expect(panel.chart.name).toBe("Tide tables");
+    click(panel.render(cx), "home-:/code/ferry", cx);
+    expect(words(panel)).toContain("Your charts");
+    expect(allIn(withId(panel.render(cx), "home-:/code/ferry")).some((one) => called(one, "spin").length)).toBe(true);
+    await settle();
+    expect([panel.isHome, panel.chart.name]).toEqual([false, "Ferry planner"]);
+  });
+
+  test("stays there with the reason when it cannot be read, and another one still opens", async () => {
+    const panel = await ready();
+    disk["/code/ferry"].isBroken = true;
+    await openCard(panel, "/code/ferry");
+    expect(panel.isHome).toBe(true);
+    expect(words(panel).filter((one) => one === "The chart could not be read: permission denied")).toHaveLength(1);
+    expect(allIn(panel.render(cx)).some((one) => called(one, "spin").length)).toBe(false);
+    await openCard(panel, "/code/tide");
+    expect([panel.isHome, panel.chart.name]).toEqual([false, "Tide tables"]);
+  });
+
+  test("a chart under home that cannot be read says nothing until you open it", async () => {
+    disk["/code/tide"].isBroken = true;
+    const panel = await ready();
+    expect(words(panel)).toContain("Your charts");
+    expect(words(panel)).not.toContain("The chart could not be read: permission denied");
+  });
+
+  test("Draw that could not look first does not draw later by itself", async () => {
+    const panel = await ready();
+    disk["/code/harbour"].isBroken = true;
+    disk["/code/harbour"].progress = { step: "stopped" };
+    click(panel.render(cx), "home-draw-:/code/harbour", cx);
+    await settle();
+    expect(panel.isHome).toBe(true);
+    disk["/code/harbour"] = {};
+    await openCard(panel, "/code/harbour");
+    expect([panel.isHome, started]).toEqual([false, []]);
+  });
+
+  test("follows the focused space from this space's chart, and keeps to any other", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    expect(panel.pinned).toBeNull();
+    press(panel, "h");
+    await openCard(panel, "/code/ferry");
+    expect(panel.pinned).toMatchObject({ folder: "/code/ferry", on: null });
+    press(panel, "h");
+    await openCard(panel, "/code/tide");
+    expect(panel.pinned).toBeNull();
+    const tab = await ready(TAB);
+    for (const folder of ["/code/tide", "/code/ferry", "/code/tide"]) {
+      await openCard(tab, folder);
+      expect(tab.pinned).toMatchObject({ folder });
+      press(tab, "h");
+    }
+  });
+
+  test("a project without a chart opens on its own screen, and Draw starts the drawing", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/harbour");
+    expect(words(panel)).toEqual(expect.arrayContaining(["No chart of harbour yet", "Draw the chart"]));
+    expect(started).toEqual([]);
+    press(panel, "h");
+    await settle();
+    click(panel.render(cx), "home-draw-:/code/harbour", cx);
+    await settle();
+    expect(started).toEqual(["/code/harbour"]);
+    expect(words(panel)).toContain("Drawing the chart of harbour");
+  });
+
+  test("Draw draws nothing over a chart that came meanwhile", async () => {
+    const panel = await ready();
+    disk["/code/harbour"].chart = chartOf("Harbour", 0);
+    click(panel.render(cx), "home-draw-:/code/harbour", cx);
+    await settle();
+    expect([started, panel.isHome, panel.chart.name]).toEqual([[], false, "Harbour"]);
+  });
+
+  test("a chosen folder opens, and is kept once it has a chart", async () => {
+    const panel = await ready();
+    herdr.pickFolder = async () => "/code/lighthouse";
+    click(panel.render(cx), "home-choose", cx);
+    await settle();
+    expect([panel.isHome, panel.chart.name]).toEqual([false, "Lighthouse"]);
+    const another = await ready(TAB);
+    expect(cards(another)).toEqual(["Tide tables", "Ferry planner", "Lighthouse"]);
+    herdr.pickFolder = async () => null;
+    click(another.render(cx), "home-choose", cx);
+    await settle();
+    expect(another.isHome).toBe(true);
+    herdr.pickFolder = async () => "/code/lighthouse";
+    another.homeAt = "choose";
+    press(another, "enter");
+    await settle();
+    expect([another.isHome, another.chart.name]).toEqual([false, "Lighthouse"]);
+  });
+});
+
+describe("what home knows", () => {
+  test("a drawing comes first, with how far it is, and is looked at again while it runs", async () => {
+    disk["/code/ferry"] = { ...disk["/code/ferry"], isDrawing: true, progress: { step: "describe", done: 20, total: 80, kept: 20, files: 80 } };
+    const panel = await ready();
+    expect(cards(panel)).toEqual(["Ferry planner", "Tide tables"]);
+    expect(words(panel)).toContain("Drawing, 49%");
+    disk["/code/ferry"].progress.kept = 60;
+    const [, tick] = ticks.find(([ms]) => ms === 5000);
+    tick(cx);
+    await settle();
+    expect(words(panel)).toContain("Drawing, 76%");
+    disk["/code/ferry"].isDrawing = false;
+    tick(cx);
+    await settle();
+    expect(cards(panel)).toEqual(["Tide tables", "Ferry planner"]);
+    const { exec } = herdr;
+    let asked = 0;
+    herdr.exec = (...args) => (asked += 1, exec(...args));
+    tick(cx);
+    await settle();
+    expect(asked).toBe(0);
+  });
+
+  test("a chart is kept when it is opened, not when it only lies under home", async () => {
+    const panel = await ready();
+    expect(memory.has("chartroom.charts")).toBe(false);
+    await openCard(panel, "/code/tide");
+    expect(JSON.parse(memory.get("chartroom.charts"))).toEqual([{ folder: "/code/tide", on: null, name: "Tide tables", summary: "What Tide tables does.", files: chartFile.files.length, drawnAt: before(2) }]);
+  });
+
+  test("shows the charts it kept before the disk has answered, and drops one that is gone", async () => {
+    memory.set("chartroom.charts", JSON.stringify([{ folder: "/code/lighthouse", on: null, name: "Lighthouse", summary: "", files: 3, drawnAt: before(80) }, { folder: "/code/sunk", on: null, name: "Sunk", summary: "", files: 1, drawnAt: before(1) }]));
+    const panel = open();
+    expect(cards(panel)).toEqual(["Sunk", "Lighthouse"]);
+    await settle();
+    expect(cards(panel)).toEqual(["Tide tables", "Ferry planner", "Lighthouse"]);
+    expect(words(panel).filter((one) => /sunk/i.test(one))).toEqual([]);
+    expect(picked(panel)).toBe("Lighthouse");
+  });
+
+  test("says it is looking before anything is known, and welcomes someone without a chart", async () => {
+    disk = { "/code/tide": {}, "/code/ferry": {}, "/code/harbour": {} };
+    const panel = open();
+    expect(words(panel)).toEqual(expect.arrayContaining(["Your charts", "Looking for your charts…"]));
+    expect(words(panel)).not.toContain("Choose a folder…");
+    await settle();
+    expect(words(panel)).toEqual(expect.arrayContaining(["Welcome aboard", "Your projects", "tide", "ferry", "harbour"]));
+    expect(picked(panel)).toBe("tide");
+  });
+
+  test("a machine that does not answer keeps its charts on the screen and says so", async () => {
+    memory.set("chartroom.charts", JSON.stringify([{ folder: "/srv/beacon", on: "gone", name: "Beacon", summary: "Blinks.", files: 9, drawnAt: before(3) }]));
+    herdr.spaces().push({ id: "s4", name: "dock", folder: "/srv/dock", machine: "gone", active: false, tabs: [] });
+    const panel = await ready();
+    expect(cards(panel)).toEqual(["Tide tables", "Beacon", "Ferry planner"]);
+    expect(words(panel)).toEqual(expect.arrayContaining(["Not reached", "gone did not answer: no route to host"]));
+    expect(withId(panel.render(cx), "home-draw-gone:/srv/dock")).toBeUndefined();
+  });
+
+  test("asks a machine again only once it has answered, and only one that draws while it draws", async () => {
+    disk["/code/ferry"] = { ...disk["/code/ferry"], isDrawing: true, progress: { step: "scan", done: 1, total: 2 } };
+    herdr.spaces().push({ id: "s4", name: "dock", folder: "/srv/dock", machine: "slow", active: false, tabs: [] });
+    const { exec } = herdr;
+    const asked = [];
+    let answer;
+    herdr.exec = (command, args, options) => {
+      if (args[1] === FIND_HOME) asked.push(options.on);
+      return options?.on === "slow" ? new Promise((resolve) => (answer = () => resolve({ code: 0, stderr: "", stdout: "/srv/dock\n\nidle\n\n\n" }))) : exec(command, args, options);
+    };
+    const panel = await ready();
+    const [, tick] = ticks.find(([ms]) => ms === 5000);
+    asked.splice(0);
+    for (let turn = 0; turn < 3; turn += 1) {
+      tick(cx);
+      await settle();
+    }
+    expect(asked).toEqual([null, null, null]);
+    panel.goHome(cx);
+    panel.goHome(cx);
+    await settle();
+    expect(asked.filter((on) => on === "slow")).toEqual([]);
+    answer();
+    await settle();
+    expect(asked.filter((on) => on === "slow")).toEqual(["slow"]);
+    expect(words(panel)).toContain("dock");
+  });
+
+  test("does not ask a slow machine a second time while it draws", async () => {
+    memory.set("chartroom.charts", JSON.stringify([{ folder: "/srv/dock", on: "slow", name: "Dock", summary: "", files: 1, drawnAt: before(1) }]));
+    const { exec } = herdr;
+    let asked = 0;
+    let isSlow = false;
+    herdr.exec = (command, args, options) => {
+      if (options?.on !== "slow" || args[1] !== FIND_HOME) return exec(command, args, options);
+      asked += 1;
+      return isSlow ? new Promise(() => {}) : Promise.resolve({ code: 0, stderr: "", stdout: "/srv/dock\n/srv/dock\nrunning\n{}\n\n" });
+    };
+    await ready();
+    const [, tick] = ticks.find(([ms]) => ms === 5000);
+    isSlow = true;
+    asked = 0;
+    for (let turn = 0; turn < 3; turn += 1) {
+      tick(cx);
+      await settle();
+    }
+    expect(asked).toBe(1);
+  });
+
+  test("looks again when another copy of the Chartroom opened or drew one", async () => {
+    const panel = await ready();
+    disk["/code/ferry"].chart = chartOf("Ferry planner", 1);
+    memory.set("chartroom.charts", JSON.stringify([{ folder: "/code/ferry", on: null, name: "Ferry planner", summary: "", files: 1, drawnAt: before(1) }]));
+    panel.render(cx);
+    await settle();
+    expect(cards(panel)).toEqual(["Ferry planner", "Tide tables"]);
+  });
+
+  test("survives a kept list that is not one", async () => {
+    for (const broken of ['"charts"', "[null, 3, {}]"]) {
+      memory.set("chartroom.charts", broken);
+      expect(cards(await ready())).toEqual(["Tide tables", "Ferry planner"]);
+    }
+  });
+
+  test("a drawing that stopped can go on from home", async () => {
+    disk["/code/harbour"].progress = { step: "stopped", parts: [{ label: "Site", kind: "ui", files: 4, done: 1 }], kept: 1, files: 4 };
+    expect(words(await ready())).toContain("Go on");
+  });
+});
+
+describe("the home model", () => {
+  const source = (folder, more = {}) => ({ folder, on: null, isOpenSpace: true, ...more });
+  const chart = (root, hours, more = {}) => ({ root, hasChart: true, isDrawing: false, name: root, drawnAt: before(hours), ...more });
+  const homeWith = (count, others = 2) => homeOf({
+    sources: Array.from({ length: count + others }, (_, index) => source(`/p${index}`)),
+    found: new Map(Array.from({ length: count + others }, (_, index) => [`:/p${index}`, index < count ? chart(`/p${index}`, index + 1) : { root: null, hasChart: false }])),
+    here: null,
+  });
+
+  test("folders inside one project are one card, and this space is the nearest project around it", () => {
+    const sources = homeSources({ kept: [], projects: [{ folder: "/a", on: null, label: "a" }, { folder: "/a/web", on: null, label: "web" }, { folder: "/a/web/deep", on: null, label: "deep" }], here: { cwd: "/a/web/deep/er", on: null }, homeFolder: "/home/me" });
+    const home = homeOf({ sources, here: { cwd: "/a/web/deep/er", on: null }, found: new Map([[":/a", chart("/a", 1)], [":/a/web", chart("/a/web", 2)], [":/a/web/deep", chart("/a/web", 2)]]) });
+    expect(home.charts.map((one) => [one.folder, one.isHere])).toEqual([["/a", false], ["/a/web", true]]);
+  });
+
+  test("a terminal outside every space's folder adds its own, but the home folder is no project", () => {
+    const from = (cwd) => homeSources({ kept: [], projects: [{ folder: "/home/me", on: null, label: "me" }, { folder: "/home/me", on: "ship", label: "me" }], here: { cwd, on: null }, homeFolder: "/home/me" }).map((one) => `${one.on ?? ""}:${one.folder}`);
+    expect(from("/work/app")).toEqual(["ship:/home/me", ":/work/app"]);
+    expect(from("/home/me")).toEqual(["ship:/home/me"]);
+  });
+
+  test("a folder is one project however its accents and its last slash are written", () => {
+    const [composed, decomposed] = ["/priv\u00e9/app", "/prive\u0301/app"];
+    const sources = homeSources({ kept: [{ folder: composed, on: null, name: "App", drawnAt: before(1) }], projects: [{ folder: decomposed, on: null, label: "app" }, { folder: `${composed}/`, on: null, label: "app" }], here: { cwd: `${decomposed}/src`, on: null }, homeFolder: "/home/me" });
+    expect(sources.length).toBe(1);
+    expect(homeOf({ sources, found: new Map(), here: { cwd: `${decomposed}/src`, on: null } }).charts.map((one) => one.isHere)).toEqual([true]);
+  });
+
+  test("two charts with one name show their folders", () => {
+    const home = homeOf({ sources: [source("/a"), source("/b"), source("/c")], here: null, found: new Map([[":/a", chart("/a", 1, { name: "App" })], [":/b", chart("/b", 2, { name: "App" })], [":/c", chart("/c", 3)]]) });
+    expect(home.charts.map((one) => one.isTwin)).toEqual([true, true, false]);
+  });
+
+  test("the arrows walk the cards as they stand, then the list under them", () => {
+    const home = homeWith(5);
+    const walk = (at, ...keys) => keys.reduce((now, key) => movedAt(home, now, key, 3), at);
+    expect(walk(":/p0", "right", "down")).toBe(":/p4");
+    expect(walk(":/p2", "down")).toBe(":/p4");
+    expect(walk(":/p3", "down")).toBe(":/p5");
+    expect(walk(":/p5", "up")).toBe(":/p3");
+    expect(walk(":/p4", "up")).toBe(":/p1");
+    expect(walk(":/p1", "up")).toBe(":/p1");
+    expect(walk(":/p5", "down", "down", "down")).toBe("choose");
+    expect(walk(":/p0", "left")).toBe(":/p0");
+    const bare = homeWith(0);
+    expect([movedAt(bare, ":/p0", "up", 3), movedAt(bare, ":/p0", "down", 3)]).toEqual([":/p0", ":/p1"]);
+  });
+
+  test("the picked one is scrolled to by the row it stands in", async () => {
+    const panel = await ready();
+    const rowsWith = (at) => {
+      panel.homeAt = at;
+      const rows = withId(panel.render(cx), "home").kids;
+      return rows.findIndex((row) => withId(row, at === "choose" ? "home-choose" : `home-${at}`));
+    };
+    const now = panel.homeNow();
+    for (const at of [":/code/harbour", "choose"]) expect(rowOf(now, at, 3)).toBe(rowsWith(at));
+    expect(rowOf(now, ":/code/tide", 3)).toBe(0);
+    const scrolled = [];
+    panel.homeScroll.scroll_to_item = (row) => scrolled.push(row);
+    panel.homeAt = ":/code/ferry";
+    press(panel, "down");
+    expect(scrolled).toEqual([rowsWith(":/code/harbour")]);
+    panel.resized({ width: 460, height: 700 }, cx);
+    for (const at of [":/code/ferry", ":/code/harbour", "choose"]) expect(rowOf(now, at, 1)).toBe(rowsWith(at));
+    disk = {};
+    const bare = await ready();
+    bare.homeAt = ":/code/ferry";
+    expect(rowOf(bare.homeNow(), ":/code/ferry", 3)).toBe(withId(bare.render(cx), "home").kids.findIndex((row) => withId(row, "home-:/code/ferry")));
+  });
+
+  test("keeps the latest thirty, the one opened last first, and writes nothing for the same one", () => {
+    const one = (index) => ({ folder: `/p${index}`, on: null, name: "x", summary: "", files: 1, drawnAt: null });
+    const kept = Array.from({ length: 30 }, (_, index) => one(index));
+    expect(withOpened(kept, { ...one(0) })).toBe(kept);
+    expect(withOpened(kept, one(7)).map((each) => each.folder).slice(0, 3)).toEqual(["/p7", "/p0", "/p1"]);
+    expect(withOpened(kept, one(99)).length).toBe(30);
+    expect(withOpened(kept, { ...one(0), drawnAt: "later" })[0].drawnAt).toBe("later");
+  });
+
+  test("says when in words", () => {
+    const said = (hours) => agoWords(before(hours), NOW);
+    expect([said(0), said(0.5), said(3), said(13), said(36), said(37), said(24 * 5), said(24 * 11), said(24 * 400), agoWords(null, NOW)]).toEqual(["just now", "30 min ago", "3 h ago", "yesterday", "yesterday", "2 days ago", "5 days ago", "12 Dec", "18 Nov 2025", ""]);
+  });
+
+  test("cuts a long summary at a sentence, else at a word, by the lines it takes", () => {
+    expect(shortened("Short.", 10, 3)).toBe("Short.");
+    expect(shortened("Shows the tides. Warns the harbour by mail.", 10, 3)).toBe("Shows the tides.");
+    expect(shortened("Shows the tides. Warns the harbour.", 17, 1)).toBe("Shows the tides.");
+    expect(shortened("Shows the tides of every port, and warns", 16, 2)).toBe("Shows the tides of every port…");
+    expect(shortened("one two six ten", 7, 2)).toBe("one two six ten");
+    expect(shortened("one two six ten more", 7, 2)).toBe("one two six…");
+    expect(shortened("a harbourmaster b c d", 8, 3)).toBe("a harbourmaster b…");
+    expect(shortened("x".repeat(50), 10, 2)).toBe(`${"x".repeat(19)}…`);
+  });
+
+  test("a summary has the height of its own lines, and only the room under it grows", async () => {
+    const panel = await ready();
+    const summaryOf = (width) => {
+      panel.resized({ width, height: 700 }, cx);
+      const card = withId(panel.render(cx), "home-:/code/tide");
+      const summary = allIn(card).find((one) => one.kids.includes("What Tide tables does."));
+      return { summary, growing: card.kids.filter((one) => called(one, "flex_1").length) };
+    };
+    for (const width of [560, 900, 1600]) {
+      const { summary, growing } = summaryOf(width);
+      expect([called(summary, "flex_1").length, called(summary, "flex_none").length, growing.length]).toEqual([0, 1, 1]);
+      const [[line], [most]] = [called(summary, "line_height")[0], called(summary, "max_h")[0]];
+      expect(most % parseFloat(line)).toBe(0);
+    }
+  });
+});

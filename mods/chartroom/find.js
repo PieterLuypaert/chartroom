@@ -39,6 +39,12 @@ export const FIND_EDITOR = `[ -f "$1" ] || exit 3;
 
 export const FIND_CHARTS = `${FUNCTIONS} for d in "$@"; do printf "%s\\t%s\\n" "$d" "$(charted "$d")"; done`;
 
+const ABOUT_BYTES = 8000;
+export const FIND_HOME = `${FUNCTIONS} for d in "$@"; do r=$(nearest "$d"); c="$r/.chartroom"; printf "%s\\n%s\\n" "$d" "$r";
+if [ -n "$r" ] && drawing "$c"; then echo running; else echo idle; fi;
+if [ -n "$r" ] && [ -f "$c/progress.json" ]; then tr -d "\\n" < "$c/progress.json"; fi; printf "\\n";
+if [ -n "$r" ] && [ -f "$c/chart.json" ]; then head -c ${ABOUT_BYTES} "$c/chart.json" | tr -d "\\n"; fi; printf "\\n"; done`;
+
 export const START_DRAW = `${FUNCTIONS} [ "\${1%/}" != "\${HOME%/}" ] || { echo "the home folder is not a project: pick one" >&2; exit 4; };
 command -v bun >/dev/null 2>&1 || { echo "bun is not on the PATH the Herdr app runs programs with" >&2; exit 4; };
 [ -f "$2" ] || { echo "there is no $2: run install.sh again" >&2; exit 4; };
@@ -72,20 +78,44 @@ export function fromScratchWords({ name, files }) {
 
 export const STOP_DRAW = `${FUNCTIONS} drawing "$1/.chartroom" || { echo "no drawing runs there" >&2; exit 1; }; kill "$(cat "$1/.chartroom/pid")"`;
 
+function progressFrom(line, folder) {
+  if (!line) return null;
+  try {
+    return JSON.parse(line);
+  } catch (error) {
+    console.log(`chartroom: ${folder}/.chartroom/progress.json is not JSON yet: ${error.message}`);
+    return null;
+  }
+}
+
 export function mapFrom(stdout) {
   const lines = stdout.split("\n");
   const [folder, state, progressLine, log, chartLine] = lines;
   const [kind, stamp = null] = (chartLine || "none").split(" ");
   const size = stamp ? Number(stamp.split(":")[0]) : 0;
-  let progress = null;
-  if (progressLine) {
-    try {
-      progress = JSON.parse(progressLine);
-    } catch (error) {
-      console.log(`chartroom: ${folder}/.chartroom/progress.json is not JSON yet: ${error.message}`);
-    }
+  return { folder, isDrawing: state === "running", progress: progressFrom(progressLine, folder), log: (log ?? "").trim(), kind, stamp, size, text: size > INLINE_BYTES ? null : lines.slice(5).join("\n") };
+}
+
+function aboutFrom(start, folder) {
+  const end = start.indexOf(',"nodes":[');
+  if (end < 0) return {};
+  try {
+    const { meta, project } = JSON.parse(`${start.slice(0, end)}}`);
+    return { name: project?.name ?? null, summary: project?.summary ?? "", files: meta?.counts?.files ?? null, drawnAt: meta?.generatedAt ?? null };
+  } catch (error) {
+    console.log(`chartroom: the start of the chart in ${folder} could not be read: ${error.message}`);
+    return {};
   }
-  return { folder, isDrawing: state === "running", progress, log: (log ?? "").trim(), kind, stamp, size, text: size > INLINE_BYTES ? null : lines.slice(5).join("\n") };
+}
+
+export function homeFrom(stdout) {
+  const lines = stdout.split("\n");
+  const found = new Map();
+  for (let at = 0; at + 5 <= lines.length; at += 5) {
+    const [folder, root, state, progress, start] = lines.slice(at, at + 5);
+    found.set(folder, { root: root || null, isDrawing: state === "running", progress: progressFrom(progress, root), hasChart: Boolean(start), ...aboutFrom(start, root) });
+  }
+  return found;
 }
 
 export function chartedFrom(stdout) {

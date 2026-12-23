@@ -50,7 +50,7 @@ describe("the header of a wide view", () => {
   test("holds the path, the search and the details toggle in one row", () => {
     const all = rows("api.routes");
     expect(all.length).toBe(1);
-    expect(ids(all[0])).toEqual(["up", "path", "trail-1", "trail-2", "redraw", "details-toggle", "full-size", "hide"]);
+    expect(ids(all[0])).toEqual(["home-button", "up", "path", "trail-1", "trail-2", "redraw", "details-toggle", "full-size", "hide"]);
     expect(wordsIn(withId(all[0], "path"))).toEqual(["Server", "Requests"]);
     expect(allIn(all[0]).filter((one) => one.kind === "Popup").map((one) => one.made[0])).toEqual(["project-list", "search", "draw-ways-list"]);
   });
@@ -71,11 +71,19 @@ describe("the header of a wide view", () => {
     const [header, ...more] = rows(null);
     const project = allIn(header).find((one) => one.made[0] === "project-list").made[1];
     expect(more).toEqual([]);
-    expect(ids(header)).toEqual(["redraw", "details-toggle", "full-size", "hide"]);
+    expect(ids(header)).toEqual(["home-button", "redraw", "details-toggle", "full-size", "hide"]);
     expect(ids(project)).toEqual(["project"]);
     expect(wordsIn(project)).toEqual(["Tide Tables"]);
     click(project, "project", cx);
     expect(did).toEqual(["projects"]);
+  });
+
+  test("has one arrow back: to home at the top, a level up inside, and only the arrow when it is short", () => {
+    const button = (focus) => withId(rows(focus)[0], "home-button");
+    const arrows = (focus) => allIn(button(focus)).filter((one) => one.kind === "svg").length;
+    expect([arrows(null), arrows("api.routes"), wordsIn(button("api.routes"))]).toEqual([1, 0, ["Chartroom"]]);
+    panel.size = { width: 419, height: 700 };
+    expect([arrows("api.routes"), wordsIn(button("api.routes"))]).toEqual([1, []]);
   });
 
   test("gives way in the search first, but not while you type in it", () => {
@@ -113,7 +121,7 @@ describe("the header of a narrow view", () => {
   test("keeps the path and the details toggle in a row of their own", () => {
     const [header, trail, ...more] = rows("api.routes");
     expect(more).toEqual([]);
-    expect(ids(header)).toEqual(["redraw", "full-size", "hide"]);
+    expect(ids(header)).toEqual(["home-button", "redraw", "full-size", "hide"]);
     expect(ids(trail)).toEqual(["up", "trail-0", "trail-1", "trail-2", "details-toggle"]);
     expect(wordsIn(trail)).toEqual(["Tide Tables", "Server", "Requests"]);
     click(trail, "trail-0", cx);

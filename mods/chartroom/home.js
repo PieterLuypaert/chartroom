@@ -1,0 +1,162 @@
+import { exec, home, props, setShared, shared, spaces } from "herdr";
+import { FIND_HOME, homeFrom } from "./find.js";
+import { atOf, CHOOSE, homeOf, homeSources, keyOf, movedAt, rowOf, withOpened } from "./home-model.js";
+import { homeRoom, homeScreen } from "./home-view.js";
+import { PINNED, isOpen, isTab, location, store } from "./shared.js";
+
+const KEPT = "chartroom.charts";
+const OPENED = "chartroom.opened";
+
+export const tellOpened = (space, project = null) => setShared(OPENED, { at: Date.now(), space: space.id, folder: space.folder, on: space.machine ?? null, project });
+export const lastTold = () => shared(OPENED)?.at ?? null;
+
+export class Home {
+  kept() {
+    const kept = shared(KEPT);
+    return Array.isArray(kept) ? kept.filter((one) => typeof one?.folder === "string") : [];
+  }
+
+  keep() {
+    if (this.isHome || !this.folder || !(this.chart || this.isDrawing)) return;
+    const { chart } = this;
+    const kept = this.kept();
+    const next = withOpened(kept, {
+      folder: this.folder, on: this.place?.on ?? null, name: chart?.name ?? null, summary: chart?.summary ?? null, files: chart?.files.size ?? null, drawnAt: chart?.meta?.generatedAt ?? null,
+    });
+    if (next !== kept) setShared(KEPT, next);
+  }
+
+  homeSources() {
+    return homeSources({ kept: this.kept(), projects: this.projects(), here: location(), homeFolder: home() });
+  }
+
+  homeNow() {
+    return homeOf({ sources: this.homeSources(), found: this.homeFound, here: location() });
+  }
+
+  // Also called while rendering, where a notify would loop.
+  goHome(cx) {
+    this.endDive();
+    Object.assign(this, { isHome: true, homeAt: null, homeError: "", opening: null, drawFor: null, isPicking: false, isSearching: false, isKeysOpen: false, isModelOpen: false, isDrawMenuOpen: false });
+    this.homeScroll.scroll_to_item(0);
+    this.checkHome(cx);
+    cx.spawn(async () => this.handle.focus());
+  }
+
+  watchHome(cx) {
+    const told = shared(OPENED);
+    if (told && told.at !== this.toldAt) {
+      this.toldAt = told.at;
+      if (this.isTold(told)) {
+        if (!told.project) this.goHome(cx);
+        else if (this.isHome) cx.timer.after(0, (cx) => this.openProject({ ...told.project, id: keyOf(told.project) }, cx));
+      }
+    }
+    if (this.isHome && isOpen() && this.homeKey !== JSON.stringify(this.homeSources())) this.checkHome(cx);
+  }
+
+  isTold({ space, folder, on }) {
+    const { space: own, project } = props() ?? {};
+    if (spaces().some((one) => one.id === own)) return own === space;
+    return Boolean(project) && project.folder === folder && (project.on ?? null) === on;
+  }
+
+  checkHome(cx) {
+    const sources = this.homeSources();
+    this.homeKey = JSON.stringify(sources);
+    for (const on of new Set(sources.map((one) => one.on))) {
+      if (this.homeChecks.has(on)) this.homeChecks.set(on, true);
+      else cx.spawn((cx) => this.checkMachine(on, cx));
+    }
+  }
+
+  checkDrawings(cx) {
+    if (!this.isHome || !isOpen()) return;
+    const drawing = this.homeNow().charts.filter((one) => one.isDrawing && !this.homeChecks.has(one.on));
+    for (const on of new Set(drawing.map((one) => one.on))) cx.spawn((cx) => this.checkMachine(on, cx));
+  }
+
+  async checkMachine(on, cx) {
+    this.homeChecks.set(on, false);
+    const sources = this.homeSources().filter((one) => one.on === on);
+    let answers;
+    try {
+      const result = await exec("sh", ["-c", FIND_HOME, "find", ...sources.map((one) => one.folder)], { on });
+      if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for charts ended with ${result.code}`);
+      const found = homeFrom(result.stdout);
+      answers = sources.map((one) => [keyOf(one), found.get(one.folder) ?? { root: null, hasChart: false }]);
+    } catch (error) {
+      answers = sources.map((one) => [keyOf(one), { error: `${on ?? "This computer"} did not answer: ${error.message ?? error}` }]);
+    }
+    for (const [key, answer] of answers) this.homeFound.set(key, answer);
+    const isAskedAgain = this.homeChecks.get(on);
+    this.homeChecks.delete(on);
+    cx.notify();
+    if (isAskedAgain) await this.checkMachine(on, cx);
+  }
+
+  homeKeyPressed(k, cx) {
+    const now = this.homeNow();
+    const at = atOf(now, this.homeAt);
+    const { columns } = homeRoom(this.size);
+    if (k === "up" || k === "down" || k === "left" || k === "right") {
+      this.homeAt = movedAt(now, at, k, columns);
+      this.homeScroll.scroll_to_item(rowOf(now, this.homeAt, columns));
+    } else if (k === "enter") {
+      if (at === CHOOSE) this.chooseFolder(cx);
+      else this.openProject([...now.charts, ...now.others].find((one) => one.id === at), cx);
+    } else if (k === "escape" && !isTab()) this.hide();
+    else return false;
+    return true;
+  }
+
+  openProject(one, cx, { isDraw = false } = {}) {
+    const isThis = (folder, on) => Boolean(folder) && keyOf({ folder, on }) === keyOf(one);
+    const isLoaded = this.isChecked && !this.error && isThis(this.folder, this.place?.on);
+    if (!isThis(this.pinned?.folder, this.pinned?.on)) {
+      this.pinned = one.isHere && !isTab() ? null : { folder: one.folder, on: one.on, label: one.label };
+      store(PINNED, this.pinned);
+    }
+    const place = this.where();
+    const context = JSON.stringify(place);
+    if (isLoaded) Object.assign(this, { context, place });
+    else if (!this.views.has(context)) {
+      const seen = [...this.views].find(([key, view]) => isThis(view.folder, JSON.parse(key).on));
+      if (seen) this.views.set(context, seen[1]);
+    }
+    const isKnown = isLoaded || isThis(this.views.get(context)?.folder, one.on);
+    Object.assign(this, { homeAt: one.id, homeError: "", opening: context, drawFor: isDraw ? context : null });
+    this.handle.focus();
+    this.refresh(cx);
+    if (isKnown) this.leaveHome();
+    cx.notify();
+  }
+
+  leaveHome() {
+    Object.assign(this, { isHome: false, opening: null });
+    this.keep();
+  }
+
+  wasRead(context, cx) {
+    if (this.opening === context) this.leaveHome();
+    else this.keep();
+    if (this.drawFor !== context) return;
+    this.drawFor = null;
+    if (this.kind === "none" && !this.isDrawing) this.draw(cx);
+  }
+
+  wasNotRead(context) {
+    if (this.opening !== context) return;
+    Object.assign(this, { opening: null, drawFor: null, homeError: this.error });
+  }
+
+  homeBody(t) {
+    const now = this.homeNow();
+    return homeScreen({
+      t, home: now, at: atOf(now, this.homeAt), size: this.size, error: this.homeError, opening: this.opening ? this.homeAt : null, homeFolder: home(), scroll: this.homeScroll,
+      onOpen: (one, cx) => this.openProject(one, cx),
+      onDraw: (one, cx) => this.openProject(one, cx, { isDraw: true }),
+      onChoose: (cx) => this.chooseFolder(cx),
+    });
+  }
+}

@@ -36,6 +36,7 @@ const maker = (kind) => (...made) => element(kind, ...made);
 const component = (kind) => ({ new: maker(kind), vertical: maker(kind), markdown: maker(kind) });
 
 mock.module("gpui-kit", () => ({
+  View: class {},
   Background: { linear_gradient: (...args) => args },
   PathBuilder: { stroke: () => recorder("stroke"), fill: () => recorder("fill") },
   div: maker("div"),

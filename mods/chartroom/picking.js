@@ -1,6 +1,8 @@
 import { exec, focused, notify, pickFolder, run, spaces } from "herdr";
 import { pickerItems, projectsOf } from "./model.js";
 import { chartedFrom, FIND_CHARTS } from "./find.js";
+import { keyOf } from "./home-model.js";
+import { tellOpened } from "./home.js";
 import { pickerRows } from "./projects.js";
 import { BLOCK, MOD, PINNED, PICKED, baseName, store } from "./shared.js";
 
@@ -72,7 +74,9 @@ export class Picking {
         if (!folder) return;
         this.picked = [folder, ...this.picked.filter((one) => one !== folder)].slice(0, MAX_PICKED);
         store(PICKED, this.picked);
-        this.pin({ folder, on: null, label: baseName(folder) }, cx);
+        const project = { folder, on: null, label: baseName(folder) };
+        if (this.isHome) this.openProject({ ...project, id: keyOf(project) }, cx);
+        else this.pin(project, cx);
       } catch (error) {
         notify({ title: "Chartroom", body: `The folder picker did not open: ${error.message ?? error}`, level: "error" });
       }
@@ -89,10 +93,14 @@ export class Picking {
     if (!place?.cwd) return;
     const space = spaces().find((one) => one.active);
     const ours = space ? this.fullSizeTab(space) : null;
-    if (ours) return run("tab.select", { id: ours });
     const folder = this.folder ?? place.cwd;
+    if (ours) {
+      tellOpened(space, { folder, on: place.on ?? null, label: this.chart?.name ?? baseName(folder) });
+      return run("tab.select", { id: ours });
+    }
     const project = this.pinned ?? { folder, on: place.on, label: this.chart?.name ?? baseName(folder) };
-    run("tab.new", { space: this.spaceFor(place), name: "Chartroom", mod: MOD, props: { tab: true, project, focus: this.focus, selected: this.selected } });
+    const at = this.spaceFor(place);
+    run("tab.new", { space: at, name: "Chartroom", mod: MOD, props: { tab: true, space: at, isDirect: true, project, focus: this.focus, selected: this.selected } });
   }
 
   hide() {

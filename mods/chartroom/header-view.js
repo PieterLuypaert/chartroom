@@ -9,6 +9,7 @@ import { bigScreen, drawingScreen, endedScreen, firstScreen, lookingNote } from 
 import { ICONS, find, panel, isTab, baseName, location } from "./shared.js";
 
 const BUTTON = "chartroom-button";
+const SHORT_HEADER = 420;
 // An image through the link install.sh makes draws; an SVG through it does not.
 const ICON = "mods/chartroom/icons/chart.png";
 
@@ -62,7 +63,31 @@ export class HeaderView {
   }
 
   headerRows(t, view) {
+    if (this.isHome) return [this.homeHeader(t)];
     return [this.header(t, view), ...(view && !this.isWide() ? [this.trail(t, view.level)] : [])];
+  }
+
+  homeHeader(t) {
+    return h_flex().h(42).flex_none().pl(16).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
+      .child(div().flex_none().font_semibold().child("Chartroom"))
+      .child(div().flex_1())
+      .when(!isTab(), (el) => el.child(this.hideButton(t)));
+  }
+
+  homeButton(t, isInside) {
+    const isShort = this.size.width < SHORT_HEADER;
+    return h_flex().id("home-button").flex_none().h(24).pl(isInside ? 8 : 0).pr(isShort ? 0 : 4).gap(2).items_center().rounded(6).font_semibold().cursor_pointer().hover((s) => s.bg(t.hover))
+      .tooltip("Home: your latest charts (h)")
+      .on_click((_e, cx) => {
+        this.goHome(cx);
+        cx.notify();
+      })
+      .when(!isInside, (el) => el.child(svg(`${ICONS}/chevron-left.svg`).size(14).flex_none().text_color(t.muted)))
+      .when(!isShort, (el) => el.child("Chartroom"));
+  }
+
+  hideButton(t) {
+    return this.iconButton(t, "hide", svg(`${ICONS}/x.svg`).size(14), "Close (esc)", () => this.hide());
   }
 
   header(t, view) {
@@ -70,8 +95,8 @@ export class HeaderView {
     const isInside = isWide && view.level.focus !== null;
     const canUpdate = Boolean(this.chart) && !this.isDrawing && !this.place?.on;
     const isOwn = this.kind === "chartroom";
-    return h_flex().h(42).flex_none().pl(16).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
-      .child(div().flex_none().font_semibold().child("Chartroom"))
+    return h_flex().h(42).flex_none().pl(8).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
+      .child(this.homeButton(t, isInside))
       .when(isInside, (el) => el.child(this.upButton(t)))
       .child(this.projectButton(t, isInside))
       .when(isInside, (el) => el.child(h_flex().id("path").flex_shrink_1().min_w(0).gap(4).items_center().text_size(12).children(this.crumbs(t, view.level.trail, 1))))
@@ -82,7 +107,7 @@ export class HeaderView {
       .when(canUpdate, (el) => el.child(this.updateButton(t, isOwn)))
       .when(isWide, (el) => el.child(this.detailsToggle(t)))
       .when(!isTab() && Boolean(this.place?.cwd), (el) => el.child(this.iconButton(t, "full-size", svg(`${ICONS}/square.svg`).size(13), "Full size, in a tab of its own (f)", () => this.openFullSize())))
-      .when(!isTab(), (el) => el.child(this.iconButton(t, "hide", svg(`${ICONS}/x.svg`).size(14), "Close (esc)", () => this.hide())));
+      .when(!isTab(), (el) => el.child(this.hideButton(t)));
   }
 
   updateButton(t, isOwn) {
