@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -9,9 +10,11 @@ import { scan } from "./scan.js";
 
 const UNASSIGNED_SHARE = 0.15;
 const PARTS_TOOLS = ["Read", "Grep", "Glob"];
+const SAVE_EVERY = 10;
 
 const folder = process.argv[2];
 const isUpdate = process.argv.includes("--update");
+const isFresh = process.argv.includes("--fresh");
 const out = join(folder ?? ".", ".chartroom");
 const progress = { pid: process.pid, step: "scan", isUpdate, startedAt: new Date().toISOString(), done: 0, total: 0, note: "", error: null };
 
@@ -27,6 +30,22 @@ function report(patch) {
   writing = writing.catch(() => {}).then(() => writeWhole(join(out, "progress.json"), text));
   return writing;
 }
+
+let saving = Promise.resolve();
+function saveState(state) {
+  const text = JSON.stringify({ version: 1, ...state });
+  saving = saving.catch(() => {}).then(() => writeWhole(join(out, "state.json"), text));
+  return saving;
+}
+
+let working = null;
+async function keepWork() {
+  if (!working) return;
+  const { parts, files, endpoints, before } = working;
+  await saveState({ isPartial: true, parts, files: { ...before?.files, ...files }, endpoints: { ...before?.endpoints, ...endpoints } });
+}
+
+const keepLast = () => keepWork().catch((error) => console.error("chartroom: the descriptions so far could not be kept:", error));
 
 async function readJson(name) {
   const text = await readFile(join(out, name), "utf8").catch(() => null);
@@ -51,41 +70,57 @@ async function partsFor(scanned, earlier) {
   return { parts, owner: assign(scanned.files, parts.parts) };
 }
 
-async function describedFor(scanned, parts, owner, earlier) {
+async function describedFor(scanned, parts, owner, earlier, before) {
   const files = { ...earlier?.files };
   const endpoints = { ...earlier?.endpoints };
+  working = { parts, files, endpoints, before };
   const fresh = scanned.files.filter((file) => files[file.path]?.hash !== file.hash || !files[file.path]?.name);
   const hashOf = new Map(fresh.map((file) => [file.path, file.hash]));
-  await report({ step: "describe", done: 0, total: fresh.length, note: "" });
+  let kept = scanned.files.length - fresh.length;
+  let batches = 0;
+  await report({ step: "describe", done: 0, total: fresh.length, note: "", files: scanned.files.length, kept });
   const partsById = new Map(parts.parts.map((part) => [part.id, part]));
-  const answer = await describeAll({ root: scanned.root, project: parts.project, parts: partsById, batches: batchesOf(fresh, owner), scan: scanned, onDone: (done) => report({ done }) });
-  if (fresh.length && answer.errors.length && !answer.files.length) throw new Error(answer.errors[0]);
-  for (const file of answer.files) if (hashOf.has(file.path)) files[file.path] = { hash: hashOf.get(file.path), name: file.name, d: file.description };
-  for (const endpoint of answer.endpoints) endpoints[endpoint.key] = { name: endpoint.name, d: endpoint.description };
-  const kept = new Set(scanned.files.map((file) => file.path));
+  const onBatch = async (done, answer) => {
+    for (const file of answer.files) {
+      if (!hashOf.has(file.path)) continue;
+      if (files[file.path]?.hash !== hashOf.get(file.path) || !files[file.path].name) kept += 1;
+      files[file.path] = { hash: hashOf.get(file.path), name: file.name, d: file.description };
+    }
+    for (const endpoint of answer.endpoints) endpoints[endpoint.key] = { name: endpoint.name, d: endpoint.description };
+    batches += 1;
+    if (batches % SAVE_EVERY === 0) await keepWork();
+    await report({ done, kept });
+  };
+  const errors = await describeAll({ root: scanned.root, project: parts.project, parts: partsById, batches: batchesOf(fresh, owner), scan: scanned, onBatch });
+  if (fresh.length && errors.length && kept === scanned.files.length - fresh.length) throw new Error(errors[0]);
+  const paths = new Set(scanned.files.map((file) => file.path));
   const keys = new Set(scanned.routes.map(routeKey));
   return {
-    files: Object.fromEntries(Object.entries(files).filter(([path]) => kept.has(path))),
+    files: Object.fromEntries(Object.entries(files).filter(([path]) => paths.has(path))),
     endpoints: Object.fromEntries(Object.entries(endpoints).filter(([key]) => keys.has(key))),
-    note: answer.errors.length ? `${answer.errors.length} batch${answer.errors.length === 1 ? "" : "es"} could not be described; an update asks again` : "",
+    note: errors.length ? `${errors.length} batch${errors.length === 1 ? "" : "es"} could not be described; an update asks again` : "",
   };
 }
 
 async function draw() {
   const scanned = await scan(folder, { onFile: (done, total) => (done % 250 === 0 || done === total) && report({ done, total }) });
   if (!scanned.files.length) throw new Error("there is no code here to chart");
-  const earlier = isUpdate ? await readJson("state.json") : null;
+  const state = await readJson("state.json");
+  const earlier = isUpdate || (state?.isPartial && !isFresh) ? state : null;
   const { parts, owner } = await partsFor(scanned, earlier);
-  const described = await describedFor(scanned, parts, owner, earlier);
+  const described = await describedFor(scanned, parts, owner, earlier, isFresh ? state : null);
   await report({ step: "build", note: described.note });
   const chart = buildChart({ scan: scanned, parts, owner, described });
-  await writeWhole(join(out, "state.json"), JSON.stringify({ version: 1, parts, files: described.files, endpoints: described.endpoints }));
+  working = null;
+  await saveState({ parts, files: described.files, endpoints: described.endpoints });
   await writeWhole(join(out, "chart.json"), chartText(chart));
   await report({ step: "done", done: progress.total });
 }
 
 async function stop() {
   stopAll();
+  progress.step = "stopped";
+  await keepLast();
   await report({ step: "stopped" });
   await letGo();
   process.exit(1);
@@ -119,7 +154,7 @@ async function letGo() {
 }
 
 async function main() {
-  if (!folder) throw new Error("usage: bun draw/draw.js <folder> [--update]");
+  if (!folder) throw new Error("usage: bun draw/draw.js <folder> [--update | --fresh]");
   if ((await realpath(folder)) === (await realpath(homedir()))) throw new Error("the home folder is not a project: pick one");
   await mkdir(out, { recursive: true });
   await writeFile(join(out, ".gitignore"), "*\n");
@@ -134,8 +169,11 @@ async function main() {
     await draw();
   } catch (error) {
     console.error(error);
-    await report({ step: progress.step === "stopped" ? "stopped" : "failed", error: error.message });
     process.exitCode = 1;
+    await keepLast();
+    if (progress.step === "stopped") await report({ error: error.message });
+    else if (error.limit) await report({ step: "failed", error: `${error.message} ${existsSync(join(out, "chart.json")) ? "Update" : "The next drawing"} goes on where this stopped.`, limit: { resets: error.limit.resets } });
+    else await report({ step: "failed", error: error.message });
   } finally {
     await letGo();
   }
