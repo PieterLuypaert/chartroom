@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asksFor, asksFrom, CHANGED, chartedFrom, chartInParts, FIND_ASKS, FIND_CHARTS, FIND_MAP, fromScratchWords, INLINE_BYTES, mapFrom, START_ASK, START_DRAW, STOP_ASK, STOP_DRAW } from "../mods/chartroom/find.js";
+import { asksFor, asksFrom, CHANGED, chartedFrom, chartInParts, FIND_ASKS, FIND_CHARTS, FIND_HOME, FIND_MAP, fromScratchWords, homeFrom, INLINE_BYTES, mapFrom, START_ASK, START_DRAW, STOP_ASK, STOP_DRAW } from "../mods/chartroom/find.js";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-")));
 const write = (path, text) => {
@@ -101,6 +101,25 @@ describe("FIND_CHARTS", () => {
   test("says for each folder where its chart is, if anywhere", () => {
     const charted = chartedFrom(sh(FIND_CHARTS, join(mapped, "src"), drawing, failed, bare).stdout);
     expect([...charted]).toEqual([[join(mapped, "src"), mapped], [drawing, drawing], [failed, null], [bare, null]]);
+  });
+});
+
+describe("FIND_HOME", () => {
+  const meta = { generatedAt: "2026-12-20T10:00:00.000Z", counts: { files: 312 } };
+  const about = { name: "Tide \"tables\"", summary: "Shows the tides,\n and says \"nodes\":[ now and then." };
+  const whole = project("harbour-light", { ".chartroom/chart.json": `${JSON.stringify({ schema: "chartroom/chart@1", meta, project: about, nodes: [{ id: "a", summary: "x".repeat(20000) }] })}\n`, ".chartroom/progress.json": '{\n"step":"done"\n}' });
+
+  test("says of each folder which project it is in, and what its chart is about", () => {
+    const home = homeFrom(sh(FIND_HOME, join(whole, "src"), drawing, bare, join(whole, "gone", "deep")).stdout);
+    expect([...home.keys()]).toEqual([join(whole, "src"), drawing, bare, join(whole, "gone", "deep")]);
+    expect(home.get(join(whole, "src"))).toEqual({ root: whole, isDrawing: false, hasChart: true, progress: { step: "done" }, ...about, files: 312, drawnAt: meta.generatedAt });
+    expect(home.get(drawing)).toMatchObject({ root: drawing, isDrawing: true, hasChart: true });
+    expect(home.get(bare)).toEqual({ root: null, isDrawing: false, hasChart: false, progress: null });
+    expect(home.get(join(whole, "gone", "deep"))).toMatchObject({ root: whole });
+  });
+
+  test("knows a project whose first drawing stopped", () => {
+    expect(homeFrom(sh(FIND_HOME, failed).stdout).get(failed)).toMatchObject({ root: failed, hasChart: false, progress: { step: "failed" } });
   });
 });
 
