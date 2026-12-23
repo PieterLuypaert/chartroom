@@ -9,7 +9,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - Going inside a part zooms in on its card before the level inside appears, and going up backs away from the card you came from, so you see where a level sits in the one above. Levels of more than 60 cards open at once, as before.
 - **Open** in a file's details, or `o`, opens the file in your editor (`$VISUAL`, else `$EDITOR`, else `vi`), and a click on one of its endpoints opens it at that line. A project on another machine opens it there.
 - A drawing that is stopped, fails or dies keeps the files it described, and the next one asks Claude only for the rest.
-- A first drawing shows the chart appear: the app's parts come up as cards that fill as their files are described, with how far it is and about how long it still takes. A drawing that ended early keeps that map on screen, with **Go on from here**. Drawing again from scratch shows the same screen, with the old chart one press away.
+- A first drawing shows the chart appear: the app's parts come up as cards that fill as their files are described, with how far it is and about how long it still takes. A drawing that ended early keeps that map on screen, with **Go on from here**. Drawing again from scratch shows the same screen, and an update shows which parts changed and fills those, both with the old chart one press away.
 - Before a first drawing of more than 5,000 code files, the Chartroom says how many files, calls to Claude and minutes it takes, and waits for **Draw it**.
 
 ### Changed

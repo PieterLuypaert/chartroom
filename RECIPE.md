@@ -33,10 +33,9 @@ Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` 
   one is medium `t.foreground`. On the right: zoom controls `−` `NN%` `+` (22px, 12px, only with ELK's
   layout) and a 24px details toggle (`t.selected` while the details show; panel-right icon in a wide view,
   panel-left in a narrow one).
-- **Strips, when they apply.** During an update: 34px, a `t.working` spinner, "Updating · Describing every
-  file: 120 of 300 files" and **Stop** ("Drawing from scratch · …" with **See the drawing** beside it when the old chart is looked at
-  during a drawing from scratch). When the
-  code has moved on: 36px, a 7px `t.accent` dot, "The code moved on since this chart: 2 commits, 3 files not
+- **Strips, when they apply.** While an update or a drawing from scratch runs and the old chart is looked at:
+  34px, a `t.working` spinner, "Updating · Describing every file: 120 of 300 files" ("Drawing from
+  scratch · …" for a drawing from scratch), **See the drawing** and **Stop**. When the code has moved on: 36px, a 7px `t.accent` dot, "The code moved on since this chart: 2 commits, 3 files not
   committed" and a solid **Update the chart** (`t.solid`, `t.solid_foreground` text). Before a drawing from
   scratch, in its place: the dot, "Draw Chartroom again from scratch?" (medium), under it "Your Claude names
   the parts again and describes all 35 files: about 2 calls, under a minute. The chart stays until the new
@@ -174,14 +173,17 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   chart; neither before the parts are named, as nothing was kept). A busy server ("not your usage limit") is no full limit.
 - **Chart behind the code.** Every 30s while open, git counts the commits past each repo's charted head
   and the uncommitted files changed after `chart.json` was written. Above zero, Update lights up and the
-  strip shows. `u` updates, describing only the files that changed.
+  strip shows. `u` updates, describing only the files that changed. The drawing screen takes the chart's place,
+  titled "Updating <name>": "Claude is describing what changed: 3 of 7 files.", the parts with changed files
+  first, each filling by those ("2 of 4 changed files"), the others quiet with "nothing changed", and a
+  percentage of what changed. **See the chart** or `esc` shows the old chart with the strip on top, **See the
+  drawing** or `⇧U` goes back, and the updated chart takes over once it is written.
 - **Drawing again from scratch.** `⇧U`, or **Draw again from scratch…** in the menu beside Update, asks
   first in a strip: the files the chart holds, about how many calls (one for the parts, one per 40 files)
   and about how long (four calls at once, about 20 seconds each), from `fromScratchWords` in `find.js`.
   Only **Draw again** starts it: `draw.js --fresh`, which names the parts and describes every
-  file anew. The drawing screen takes the chart's place, titled "Drawing <name> again"; **See the chart** or
-  `esc` shows the old chart with the strip on top, **See the drawing** or `⇧U` goes back, and the new chart
-  takes over once it is written. `esc` or **Not now** drops the strip, and so
+  file anew. The drawing screen takes the chart's place, titled "Drawing <name> again", with the same
+  way to the old chart and back as an update. `esc` or **Not now** drops the strip, and so
   does another project. Only for the Chartroom's own chart, on this computer.
 - **Moving around.** Click a card to pick it: its lines light and fade in; hovering lights a card's lines
   too; arrow keys step through the cards in reading order. A click on the card picked, or on the chart
