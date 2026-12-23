@@ -68,7 +68,7 @@ export default class Chartroom extends View {
     });
     const model = stored(ASK_MODEL, null);
     Object.assign(this, { askModel: isModelName(model) ? model : null, isModelOpen: false, modelCursor: 0, modelList: cx.focus_handle() });
-    Object.assign(this, { isDrawMenuOpen: false, drawMenuCursor: 0, drawMenuList: cx.focus_handle(), isAskingAgain: false });
+    Object.assign(this, { isDrawMenuOpen: false, drawMenuCursor: 0, drawMenuList: cx.focus_handle(), isAskingAgain: false, partsShownOf: null });
     Object.assign(this, { isSearching: false, found: [], foundCursor: 0, searchIndex: null, indexedChart: null, indexing: null, levelAsked: 0 });
     this.searchField = InputState.new({ placeholder: "Search the chart" });
     this.foundScroll = VirtualListScrollHandle.new();
@@ -199,7 +199,7 @@ export default class Chartroom extends View {
       })))
       .when(Boolean(view) && !this.isAskingAgain && !this.isDrawing && this.isBehind(), (el) => el.child(changedStrip({ t, changed: this.changed, isOwn: this.kind === "chartroom", onUpdate: (cx) => this.draw(cx) })))
       .when(Boolean(error), (el) => el.child(div().flex_none().px(16).py(6).text_size(12).line_height("17px").text_color(t.blocked).child(error)))
-      .child(this.body(t, view))
+      .child(this.body(t, view, cx))
       .child(h_flex().flex_none().h(28).px(14).items_center().border_t(1).border_color(t.border).text_size(11.8).text_color(t.dim)
         .child(div().truncate().child(this.statusNote || this.hints(view))));
   }

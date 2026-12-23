@@ -5,7 +5,8 @@ import { detailsOf } from "./level-model.js";
 import { detailsSize, headingType } from "./layout.js";
 import { chartView } from "./chart.js";
 import { detailsView } from "./details.js";
-import { endedWords, keptWords, stepWords } from "./drawing.js";
+import { endedWords } from "./drawing.js";
+import { isUnfinished } from "./drawing-model.js";
 import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, isTab, baseName, store } from "./shared.js";
 
 const LOW_VIEW = 700;
@@ -146,7 +147,6 @@ export class DetailsView {
     if (!this.place?.cwd) return note("No folder to chart: focus a terminal in a project, or pick one (p).");
     if (!this.isChecked) return note("Looking for a chart…");
     const ended = this.isDrawing ? "" : endedWords(this.progress, this.log);
-    const kept = ended ? keptWords(this.progress) : "";
     const button = (id, label, isSolid, action) => div().id(id).h(32).px(14).flex().items_center().rounded(8).text_size(12).cursor_pointer()
       .when(isSolid, (el) => el.bg(t.solid).text_color(t.solid_foreground))
       .when(!isSolid, (el) => el.border_1().border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)))
@@ -154,11 +154,10 @@ export class DetailsView {
     return v_flex().flex_1().min_h(0).px(16).py(14).gap(10)
       .child(div().font_medium().child(`No chart of ${baseName(this.folder ?? this.place.cwd)} yet`))
       .when(Boolean(ended), (el) => el.child(div().text_size(12).line_height("17px").text_color(t.blocked).child(ended)))
-      .when(Boolean(kept), (el) => el.child(div().text_size(12).line_height("17px").text_color(t.muted).child(kept)))
       .child(div().text_size(12).line_height("17px").text_color(t.muted)
         .child("The Chartroom reads the code and asks your own Claude to name the app's parts and describe every file. It runs in the background on your subscription and takes a few minutes; the only thing it adds to the project is a .chartroom folder that keeps itself out of git."))
       .child(h_flex().gap(8)
-        .when(!this.place.on, (el) => el.child(button("draw", ended ? (kept ? "Go on from here" : "Try again") : "Draw the chart", true, (_e, cx) => this.draw(cx))))
+        .when(!this.place.on, (el) => el.child(button("draw", ended ? "Try again" : "Draw the chart", true, (_e, cx) => this.draw(cx))))
         .child(button("pick", "Pick another project", false, (_e, cx) => this.togglePicker(cx))))
       .when(Boolean(this.place.on), (el) => el.child(div().text_size(11.5).text_color(t.dim).child("Drawing a chart needs the project on this computer.")));
   }
@@ -169,8 +168,8 @@ export class DetailsView {
     if (view && this.isModelOpen) return "↑↓ pick  ·  ↵ ask on it  ·  esc back";
     if (view && this.isDrawMenuOpen) return "↑↓ pick  ·  ↵ do it  ·  esc back";
     const close = isTab() ? [] : ["esc close"];
-    if (this.isDrawing && !view) return [stepWords(this.progress), "s stop", ...close].join("  ·  ");
-    if (!view) return [this.place?.cwd && !this.place.on ? "u draw" : "", "p project", ...close].filter(Boolean).join("  ·  ");
+    if (this.isDrawing && !view) return ["s stop", ...close].join("  ·  ");
+    if (!view) return [this.place?.cwd && !this.place.on ? (isUnfinished(this.progress) ? "u go on" : "u draw") : "", "p project", ...close].filter(Boolean).join("  ·  ");
     const card = this.cardOf(view, this.selected);
     const keys = ["↑↓ pick", "/ search"];
     if (this.liveImpact()) keys.push("i impact off");

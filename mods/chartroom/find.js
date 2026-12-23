@@ -50,9 +50,13 @@ const CALLS_AT_ONCE = 4;
 const CALL_SECONDS = 20;
 export const grouped = (count) => String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
-export function fromScratchWords({ name, files }) {
+export function costOf(files) {
   const calls = Math.ceil(files / FILES_A_CALL) + 1;
-  const seconds = Math.ceil(calls / CALLS_AT_ONCE) * CALL_SECONDS;
+  return { calls, seconds: Math.ceil(calls / CALLS_AT_ONCE) * CALL_SECONDS };
+}
+
+export function fromScratchWords({ name, files }) {
+  const { calls, seconds } = costOf(files);
   const minutes = Math.round(seconds / 60);
   const hours = Math.round((seconds / 3600) * 2) / 2;
   const long = seconds < 60 ? "under a minute" : minutes < 90 ? `about ${minutes} minute${minutes === 1 ? "" : "s"}` : `about ${hours} hour${hours === 1 ? "" : "s"}`;

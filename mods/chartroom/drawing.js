@@ -1,30 +1,9 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, Popup, v_flex } from "gpui-base";
 import { dropdownFrame } from "./dropdown.js";
-import { grouped } from "./find.js";
+import { STEPS } from "./drawing-model.js";
 
 const ICONS = "mods/workspace-chrome";
-const STEPS = [
-  { step: "scan", label: "Reading the code", about: "The repos, every code file, and what each imports, answers and asks for", share: 0.1 },
-  { step: "parts", label: "Finding the app's parts", about: "Claude names the parts of the app and the services they use", isClaude: true, share: 0.25 },
-  { step: "describe", label: "Describing every file", about: "A plain name and a line for every file and endpoint, a batch at a time", isClaude: true, share: 0.55 },
-  { step: "build", label: "Drawing the chart", about: "Everything put together into the chart, ready to explore", share: 0.1 },
-];
-
-export function doneShare(progress) {
-  if (progress?.step === "done") return 1;
-  const at = STEPS.findIndex((one) => one.step === progress?.step);
-  if (at < 0) return 0;
-  const before = STEPS.slice(0, at).reduce((sum, one) => sum + one.share, 0);
-  const part = progress.total ? Math.min(1, progress.done / progress.total) : 0.15;
-  return before + STEPS[at].share * part;
-}
-
-function sinceWords(startedAt) {
-  const seconds = Math.max(0, Math.round((Date.now() - Date.parse(startedAt ?? "")) / 1000));
-  if (!Number.isFinite(seconds)) return "";
-  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
-}
 
 export function countOf(progress) {
   if (!progress) return "";
@@ -33,7 +12,7 @@ export function countOf(progress) {
   return "";
 }
 
-export function stepWords(progress) {
+function stepWords(progress) {
   if (progress?.step === "done") return "Finishing";
   const step = STEPS.find((one) => one.step === progress?.step);
   if (!step) return "Starting";
@@ -46,47 +25,6 @@ export function stopButton(t, onStop) {
     .text_size(12).text_color(t.foreground).cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Stop drawing (s)")
     .on_click((_e, cx) => onStop(cx)).child("Stop");
 }
-
-export function firstDrawing({ t, name, progress, onStop }) {
-  const at = progress?.step === "done" ? STEPS.length : Math.max(0, STEPS.findIndex((one) => one.step === progress?.step));
-  const share = doneShare(progress);
-  const row = (one, index) => {
-    const isDone = index < at;
-    const isNow = index === at;
-    const mark = isDone ? svg(`${ICONS}/check.svg`).size(13).text_color(t.accent)
-      : isNow ? svg(`${ICONS}/spinner.svg`).size(13).text_color(t.working).spin(900)
-        : div().size(6).rounded_full().bg(t.border);
-    return h_flex().flex_none().px(10).py(8).gap(12).items_start().rounded(8)
-      .when(isNow, (el) => el.bg(t.background).border_1().border_color(t.border))
-      .child(div().w(22).h(22).flex_none().rounded_full().flex().items_center().justify_center()
-        .bg(isDone ? thinOf(t.accent, "26") : isNow ? t.raised : t.chrome).child(mark))
-      .child(v_flex().flex_1().min_w(0).gap(2)
-        .child(h_flex().gap(6).items_center()
-          .child(div().flex_none().text_size(13).font_medium().text_color(isDone || isNow ? t.foreground : t.dim).child(one.label))
-          .when(Boolean(one.isClaude), (el) => el.child(div().flex_none().px(5).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child("Claude")))
-          .child(div().flex_1())
-          .when(isNow, (el) => el.child(div().flex_none().text_size(11.5).text_color(t.muted).child(countOf(progress)))))
-        .child(div().text_size(11.5).line_height("16px").text_color(t.dim).child(one.about)));
-  };
-  return v_flex().flex_1().min_h(0).items_center().justify_center().px(16).py(16)
-    .child(v_flex().w_full().max_w(520).p(18).gap(14).rounded(12).border_1().border_color(t.border).bg(t.chrome)
-      .child(h_flex().gap(12).items_center()
-        .child(div().size(40).flex_none().rounded(10).bg(thinOf(t.accent, "22")).flex().items_center().justify_center()
-          .child(svg(`${ICONS}/layers.svg`).size(20).text_color(t.accent)))
-        .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(div().truncate().text_size(15).font_semibold().child(`Drawing the chart of ${name}`))
-          .child(div().text_size(11.5).text_color(t.dim).child("Your own Claude reads the code. You can close the panel meanwhile.")))
-        .child(stopButton(t, onStop)))
-      .child(v_flex().gap(6)
-        .child(h_flex().text_size(11).text_color(t.dim)
-          .child(div().flex_1().child(`${Math.round(share * 100)}%`))
-          .when(Boolean(progress?.startedAt), (el) => el.child(div().flex_none().child(`running ${sinceWords(progress.startedAt)}`))))
-        .child(div().h(6).w_full().rounded_full().bg(t.border).overflow_hidden()
-          .child(div().h_full().w(`${Math.max(2, share * 100)}%`).rounded_full().bg(t.accent).transition("width", { duration: 400, easing: "ease-out" }))))
-      .child(v_flex().gap(4).children(STEPS.map(row))));
-}
-
-const thinOf = (color, alpha) => (/^#[0-9a-f]{6}$/i.test(color) ? `${color}${alpha}` : color);
 
 export function updateStrip({ t, progress, onStop }) {
   const doing = progress?.isUpdate === false ? "Drawing from scratch" : "Updating";
@@ -150,8 +88,6 @@ export function changedStrip({ t, changed, isOwn, onUpdate }) {
       .cursor_pointer().tooltip(isOwn ? "Your Claude reads only what changed (u)" : "Your Claude draws the Chartroom's own chart (u)")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => onUpdate(cx)).child(isOwn ? "Update the chart" : "Draw it"));
 }
-
-export const keptWords = (progress) => (progress?.kept ? `${grouped(progress.kept)} of ${grouped(progress.files)} files are described and kept.` : "");
 
 export function endedWords(progress, log = "") {
   if (progress?.limit) return progress.error;
