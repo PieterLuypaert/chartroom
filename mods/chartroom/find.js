@@ -33,6 +33,10 @@ export async function chartInParts(run, folder, stamp, size) {
   return text;
 }
 
+// Apps opened from the Finder or the Dock miss what a shell's own files set.
+export const FIND_EDITOR = `[ -f "$1" ] || exit 3;
+"\${SHELL:-/bin/sh}" -ilc "echo chartroom:visual; printenv VISUAL; echo chartroom:editor; printenv EDITOR; echo chartroom:end" </dev/null 2>/dev/null; exit 0`;
+
 export const FIND_CHARTS = `${FUNCTIONS} for d in "$@"; do printf "%s\\t%s\\n" "$d" "$(charted "$d")"; done`;
 
 export const START_DRAW = `${FUNCTIONS} [ "\${1%/}" != "\${HOME%/}" ] || { echo "the home folder is not a project: pick one" >&2; exit 4; };

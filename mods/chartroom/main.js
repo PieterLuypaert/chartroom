@@ -14,6 +14,7 @@ import { Dive } from "./dive.js";
 import { Impact } from "./impact.js";
 import { Finding } from "./finding.js";
 import { Picking } from "./picking.js";
+import { Editing } from "./editing.js";
 import { Keys } from "./keys.js";
 import { HeaderView } from "./header-view.js";
 import { DetailsView } from "./details-view.js";
@@ -82,6 +83,7 @@ export default class Chartroom extends View {
     this.impactDirection = stored(IMPACT_WAY_SETTING, "usedBy") === "uses" ? "uses" : "usedBy";
     this.impactDirectOnly = stored(IMPACT_DIRECT_SETTING, false) === true;
     this.headingHeight = null;
+    this.isOpeningFile = false;
     Object.assign(this, { levelCount: 0, litCount: 0, moveCount: 0, isEntering: false, isLitEntering: false, isMoving: false, dive: null });
     this.handle = cx.focus_handle();
     Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null });
@@ -203,7 +205,7 @@ export default class Chartroom extends View {
   }
 }
 
-for (const mixin of [Charting, Asking, Viewport, Levels, Dive, Impact, Finding, Picking, Keys, HeaderView, DetailsView]) {
+for (const mixin of [Charting, Asking, Viewport, Levels, Dive, Impact, Finding, Picking, Editing, Keys, HeaderView, DetailsView]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) {
     if (name !== "constructor") Object.defineProperty(Chartroom.prototype, name, Object.getOwnPropertyDescriptor(mixin.prototype, name));
   }

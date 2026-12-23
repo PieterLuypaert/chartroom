@@ -25,7 +25,8 @@ export class DetailsView {
     const isWide = this.isWide();
     const onPick = (card, isOpening, cx) => this.pick(card, isOpening, cx);
     const explain = { record: this.explanation?.card === this.selected ? this.explanation : null, onExplain: (cx) => this.explainSoon(cx, true) };
-    const aside = detailsView({ t, details, level: view.level, chart: this.chart, onPick, onOpen: (card, cx) => this.open(card, cx), ask: this.askView(), explain, impact: details ? this.impactAsk(details.card, view.level) : null });
+    const onEdit = details?.card.kind === "file" && this.editorPlace() ? (line, cx) => this.openFile(details.card, line, cx) : null;
+    const aside = detailsView({ t, details, level: view.level, chart: this.chart, onPick, onOpen: (card, cx) => this.open(card, cx), ask: this.askView(), explain, impact: details ? this.impactAsk(details.card, view.level) : null, onEdit });
     const body = isWide ? h_flex() : v_flex();
     const isDragging = Boolean(this.drag && this.didDrag);
     return body.flex_1().min_h(0).min_w(0)
@@ -173,6 +174,7 @@ export class DetailsView {
     if (this.liveImpact()) keys.push("i impact off");
     else if (card) keys.push("i impact");
     if (card?.isOpenable) keys.push("↵ inside");
+    if (card?.kind === "file" && this.editorPlace()) keys.push("o open");
     if (view.level.focus !== null) keys.push("⌫ up");
     if (view.laid?.lines) keys.push("−+ zoom");
     if (this.folder && !this.place?.on) keys.push("a ask", "m model", "e explain");

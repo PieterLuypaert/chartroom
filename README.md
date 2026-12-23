@@ -23,6 +23,7 @@ Go inside a part to see its files:
 | **Explore** | Each level in three bands: what uses a part, what is inside it, what it uses. Lines show what uses what. Double-click a card to go inside, scroll to zoom, drag to move. |
 | **Find** | Go straight to a part or file by its name, a path, or a route such as `GET /orders`. |
 | **Impact** | Everything that depends on the card picked, any number of steps away, lit on the chart. The details group it by step and show the chain back to it. No Claude needed, so it is instant. |
+| **Open** | A file or endpoint opens in your editor (`$VISUAL` or `$EDITOR`, else `vi`), an endpoint at its line. |
 | **Explain** | Your Claude explains any card: what it does and how it fits in. |
 | **Ask** | Ask about a card or a level, and see the cards in the answer lit on the chart. Pick the model it is asked on. |
 | **Stay current** | The panel sees when the code moves on. An update re-describes only the files that changed, and keeps the explanations of the rest. |

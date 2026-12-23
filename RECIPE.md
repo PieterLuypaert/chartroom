@@ -50,7 +50,7 @@ Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` 
   details follow the pointer, and the chart is laid out again once, when the drag ends. The panel's own
   strip, not Herdr's `h_resizable`, whose handle takes neither a double-click nor the theme's accent.
 - **Status bar, 28px** (11.8px `t.dim`, top border): only the keys that work now, joined by "  ·  ", such
-  as "↑↓ pick · / search · ↵ inside · ⌫ up · −+ zoom · a ask · e explain · d details on · p project · u update".
+  as "↑↓ pick · / search · ↵ inside (or `o open` on a file) · ⌫ up · −+ zoom · a ask · e explain · d details on · p project · u update".
 
 **The chart** reads left to right (three bands side by side) when the chart area is at least 860px wide,
 top to bottom when narrower. In a wide view a heading sits over the cards and moves and zooms with them
@@ -83,11 +83,11 @@ empty level: "Nothing on this level."
 
 **Details.** With no card picked: the level's name, a pill ("6 parts · 4 files"), its summary, and "Pick a
 card to see what it uses and what uses it. Double-click one with › to go inside." With a card picked: its
-name, a pill with its kind word, **Inside ›** when it opens, and its summary. Then **Explain this** (10px
+name, a pill with its kind word, **Inside ›** when it opens or **Open** (a pen icon) when it is a file, and its summary. Then **Explain this** (10px
 radius, accent frame at alpha `55` on accent at alpha `10`, a search icon, "Your Claude reads it: what it
 does, how it works, what to watch out for", an `e` keycap); once asked, an 8px box with a 6px accent dot,
 "Explained by your Claude · Sonnet" (the model it ran on), "N lit on the chart" and the Markdown text. For a file: its path, line count and
-routes. Then "Uses  N" and "Used by  N", one 28px row per card: icon, name, what the link carries ("3
+routes, each a row that lights under the pointer and opens the file at its line. Then "Uses  N" and "Used by  N", one 28px row per card: icon, name, what the link carries ("3
 links" when nothing is named). Then "Asked  N", at most 8 answer cards (8px radius, `t.background`, accent
 frame while lit): the question in medium with the model it was asked on beside it in 11px `t.dim`
 ("Opus"), then the answer in Markdown, "Your Claude is reading the
@@ -224,6 +224,15 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   files light one by one, and a card picked by hand becomes the source. `i`, `esc` or a click on the chart
   around the cards turns it off, as do reading the chart again and another project; with no card picked, `i` says in the status bar for 2.5s
   "Pick a card first: i lights what depends on it". The status bar lists `i impact`, or `i impact off`.
+- **Open in the editor.** **Open** or `o` on a file card opens the file in the person's editor, a click on one
+  of its endpoints at that endpoint's line. The editor is `$VISUAL`, else `$EDITOR`, else `vi`, as the login
+  shell sets them, since apps opened from the Finder miss `.zshrc`. It starts in a new terminal to the right of
+  the focused pane, in the project's folder, and gets the line as `+<line>`. VS Code, Cursor and Zed have a
+  window of their own: they start without a terminal, get the line their own way, and a `-w` or `--wait` is
+  left out. A project on another machine opens the file in a tab of a space there (its own, else the one
+  shown, else any), in `vi` when the editor asked for needs a window; with no space there, there is no
+  **Open**. Parts and outside services have none either. A file gone since the chart was drawn, or an editor
+  that will not start, is said in the status bar.
 - **Explain.** Picking a card shows its kept explanation at once if the card has not changed since, else
   **Explain this**. That button or `e` has Claude explain the card in the background (about 120 words); the
   cards it names light up. Explanations are kept per card until its code or links change: an update that
@@ -304,10 +313,12 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `find.js`: shell snippets run as `exec("sh", ["-c", SNIPPET, name, ...args], { on })`. `FIND_MAP` (chart,
   progress, log tail, whether a drawing runs), `FIND_CHARTS` (which folders have a chart), `START_DRAW` /
   `STOP_DRAW` (`nohup bun draw.js <folder> [--update]`, and kill), `START_ASK` / `STOP_ASK` / `FIND_ASKS` /
-  `FIND_EXPLAIN`, and `CHANGED` (commits past the charted heads, uncommitted files newer than the chart).
+  `FIND_EXPLAIN`, `FIND_EDITOR` (what the login shell sets, once the file is there), and `CHANGED` (commits past the charted heads, uncommitted files newer than the chart).
+- `editor.js`, pure: `editorFrom` (the editor asked for), `editorArgv` (the command, through `sh` so that an
+  editor's own options and quotes count) and `placeFor` (where it opens). `editing.js` runs them.
 - From `"herdr"`: `appHome, exec, focused, home, layout, nextCommand, notify, panes, pickFolder, props, run,
   settings, spaces, theme, watchFolder`. Commands: `tab.new {space, name: "Chartroom", mod: "chartroom",
-  props}`, `tab.select`, `layout.hide {id: "chartroom"}`, `pane.focus`, `pane.go`.
+  props}`, `tab.new {space, name, folder, argv}`, `terminal.open {place, name, folder, argv}`, `tab.select`, `layout.hide {id: "chartroom"}`, `pane.focus`, `pane.go`.
   `watchFolder(<folder>/.chartroom)` reads again on changes to `chart.json`, `progress.json` or `pid`.
   `localStorage`, one per copy, keeps `pinned`, `picked`, `detailsFolded`, `detailsWidth` and `detailsHeight`.
 - Programs: `sh`, `bun`, `git`, `ps`, `kill`, `claude`. The `draw/` pipeline, `bun draw/draw.js <folder>
@@ -481,6 +492,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   from them to Server; Mail and the database dim. Inside Website › Pages both pages show 3, the kit 2.
 - `e` on a card shows "Explained by your Claude", then the text. Picking another card and coming back shows
   it again without asking, and so does an update that changed a file in another part.
+- `o` on a file card opens it in your editor on the right, and a click on `GET /tides/:port` in the details of
+  the tide tables' `tides.ts` opens it at line 4. With `$VISUAL` and `$EDITOR` unset, that is `vi`.
 - A question asked with a card picked is listed only on that card; with nothing picked, only that level's
   questions show. Clicking an answer lights its cards.
 - After a commit, the "The code moved on since this chart" strip appears within 30s, and **Update the
