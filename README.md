@@ -4,17 +4,25 @@
 
 Chartroom is an add-on for the [Herdr app](https://herdr.dev) that draws an interactive map of a codebase. The app's parts show up as cards, with lines showing what uses what, and you can open each part to see what's inside. The developer's own Claude names the parts and describes every file, so people can find their way around a project, search it, see what a change would affect, and ask questions about any piece of it.
 
-![The Chartroom's own chart: the whole app, the part Chart drawing picked with its lines lit, and beside the chart what it does, what it uses (git and Claude Code among them) and what uses it](docs/chartroom-whole-app.png)
+![The Chartroom's own chart: the whole app, the part Chart drawing picked with its lines lit, and beside the chart Claude's explanation of it: how it works, what it is connected to and what to watch out for](docs/whole-app-explained.png)
+
+Go inside a part to see what it is made of:
+
+![Inside Chart drawing: its four parts, Chart builder picked with its lines lit, and beside the chart what it does, what it uses and what uses it](docs/inside-chart-drawing.png)
 
 **Impact** shows what a change to a part or file can reach. Pick a card and press `i`: every card that depends on it lights up, marked with how many steps away it is, and the rest dims. The details count the parts and files, group them by step, and show the chain back to the card picked. **Uses** turns the question around, to what the card relies on, and **Direct only** keeps what is one step away. It comes straight from the imports and requests in the code, without Claude, so it is instant.
 
-Here, everything that depends on Chart drawing: the panel and the Description checker use it directly, the Herdr app through the panel, and six of the tests:
+Here, everything that Chart builder relies on: Project scan, Claude helpers, the panel and ELK layout directly, and Connection finder and git through Project scan:
 
-![The impact of Chart drawing, all steps: Chart panel in Herdr, Description checker and Tests lit one step away, the Herdr app two, the rest dimmed, and the Impact section in the details: 4 parts and 11 files depend on it](docs/chartroom-impact.png)
+![What Chart builder relies on, all steps: Project scan, Claude helpers, the Chart panel and ELK layout lit one step away, Connection finder and git two, the rest dimmed, and in the details: 6 parts and 35 files it relies on](docs/impact-chart-builder.png)
 
-Go inside a part to see its files:
+**Explain** has your own Claude tell what a card does, how it works and what to watch out for. Press `e`, and the explanation takes its place in the details when it is done:
 
-![Inside Chart drawing: the file Project scan picked with its lines lit, and beside the chart what it does, what it uses and what uses it](docs/panel-inside-a-part.png)
+![Claude explaining Project scan: the card lit on the chart, and in the details the place of the explanation, with "Your Claude is reading it" and a button to stop](docs/explaining-project-scan.png)
+
+**Ask** a question about a card or a whole level, on the model you pick:
+
+![The question "Where do I start reading?" about Chart builder, asked on Sonnet 5.5, while Claude is reading the code](docs/asking-chart-builder.png)
 
 ## Features
 
