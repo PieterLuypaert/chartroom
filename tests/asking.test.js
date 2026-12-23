@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK } from "../mods/chartroom/find.js";
 import { levelOf } from "../mods/chartroom/level-model.js";
 import { readChart } from "../mods/chartroom/model.js";
-import { allIn, called, click, withId, wordsIn } from "./fake-gpui.js";
+import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const { Asking, settled } = await import("../mods/chartroom/asking.js");
@@ -25,6 +25,7 @@ for (const mixin of [Viewport, Levels, DetailsView, Asking]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) if (name !== "constructor") Panel.prototype[name] = mixin.prototype[name];
 }
 
+const hadWindow = globalThis.window;
 let panel;
 let asks;
 let explains;
@@ -66,7 +67,7 @@ const explained = (card) => explaining(card, { status: "done", answer: "It answe
 
 beforeEach(() => {
   resetHerdr();
-  Object.assign(globalThis, { localStorage: { getItem: () => null, setItem() {} } });
+  Object.assign(globalThis, { localStorage: { getItem: () => null, setItem() {} }, window: { paint_path: () => element("path") } });
   [asks, explains, ran, timers, clock] = [[], new Map(), [], [], 0];
   setSystemTime(new Date(START));
   herdr.exec = async (_command, [, script, , ...args]) => {
@@ -90,7 +91,11 @@ beforeEach(() => {
   });
 });
 afterEach(() => setSystemTime());
-afterAll(resetHerdr);
+afterAll(() => {
+  resetHerdr();
+  if (hadWindow === undefined) delete globalThis.window;
+  else globalThis.window = hadWindow;
+});
 
 const pick = async (card) => {
   panel.selected = card;
@@ -98,9 +103,9 @@ const pick = async (card) => {
   await settle();
 };
 const box = () => askBox(theme, panel.askView());
-const details = () => {
+const details = (impact = null) => {
   panel.canvas = () => ({ kids: [], calls: [] });
-  panel.impactAsk = () => null;
+  panel.impactAsk = () => impact;
   panel.heading = panel.canvas;
   panel.editorPlace = () => null;
   return withId(panel.chartBody(theme, { level: levelOf(panel.chart, panel.focus), laid: null }), "details");
@@ -239,6 +244,60 @@ describe("the card asked about", () => {
   });
 });
 
+describe("the Explain button", () => {
+  const off = { isOn: false, counts: null, onToggle() {} };
+  const ids = (root) => allIn(root).flatMap((one) => called(one, "id").map(([id]) => id)).filter((id) => id === "explain" || id === "details-impact");
+
+  test("stands before Show impact and starts the explanation", async () => {
+    await pick(API);
+    expect(ids(details(off))).toEqual(["explain", "details-impact"]);
+    expect(wordsIn(withId(details(off), "explain"))).toEqual(["Explain", "e"]);
+    click(details(off), "explain", cx);
+    await settle();
+    expect(ranScript(START_ASK).length).toBe(1);
+    expect(ids(details(off))).toEqual(["details-impact"]);
+  });
+
+  test("keeps its place unseen until the panel knows whether the card is explained", async () => {
+    panel.selected = API;
+    const early = withId(details(off), "explain");
+    expect(called(early, "opacity")).toEqual([[0]]);
+    expect(called(early, "on_click")).toEqual([]);
+    await pick(API);
+    expect(called(withId(details(off), "explain"), "opacity")).toEqual([]);
+    explained(API);
+    await pick(API);
+    expect(ids(details(off))).toEqual(["details-impact"]);
+  });
+
+  test("stays above the impact list, where Show impact goes", async () => {
+    await pick(API);
+    const section = { title: "Impact of Server", direction: "usedBy", counts: { parts: 1, files: 2 }, groups: [], elsewhere: [], tests: null };
+    const words = wordsIn(details({ isOn: true, counts: section.counts, section, onToggle() {} }));
+    expect(words.indexOf("Explain")).toBeGreaterThan(-1);
+    expect(words.indexOf("Explain")).toBeLessThan(words.indexOf("Impact of Server"));
+    expect(words).not.toContain("Hide impact");
+  });
+
+  test("offers another try with the reason when it could not start", async () => {
+    await pick(API);
+    answersTo[START_ASK] = () => {
+      throw new Error("bun is not there");
+    };
+    click(details(off), "explain", cx);
+    await settle();
+    answersTo[START_ASK] = () => "started";
+    expect(wordsIn(withId(details(off), "explain"))).toEqual(["Try again", "e"]);
+    expect(wordsIn(details(off))).toContain("Not explained: bun is not there");
+  });
+
+  test("is not there for a project on another machine", async () => {
+    panel.place = { on: "far" };
+    await pick(API);
+    expect(ids(details(off))).toEqual(["details-impact"]);
+  });
+});
+
 describe("an explanation", () => {
   const start = async () => {
     await pick(API);
@@ -256,7 +315,7 @@ describe("an explanation", () => {
     expect(breathing(details())).toContain("explaining-dot");
   });
 
-  test("breathes with a Stop that puts Explain this back", async () => {
+  test("breathes with a Stop that puts Explain back", async () => {
     await start();
     expect(wordsIn(details())).toContain("Your Claude explains Server");
     expect([...panel.cardsRead()]).toEqual([API]);

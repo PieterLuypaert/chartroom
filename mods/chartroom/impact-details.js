@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ICONS, iconOf, plural, TYPE, heading, chainWords, section, thin } from "./ui-kit.js";
+import { ICONS, iconOf, keyHint, plural, TYPE, heading, chainWords, section, thin } from "./ui-kit.js";
 
 export function impactSection(t, impact) {
   const { section } = impact;
@@ -67,21 +67,25 @@ export function affectedBy(t, affected) {
       .child(`Back to ${affected.source}`).child(svg(`${ICONS}/chevron-right.svg`).size(12)))];
 }
 
-export function impactLine(t, impact) {
-  if (!impact) return [];
-  const button = h_flex().id("details-impact").flex_none().h(24).px(8).items_center().rounded(6).border_1()
+export function impactButton(t, impact) {
+  if (!impact || impact.section) return null;
+  return h_flex().id("details-impact").flex_none().h(24).px(8).gap(6).items_center().rounded(6).border_1()
     .border_color(impact.isOn ? t.accent : t.border).text_size(TYPE.label).text_color(impact.isOn ? t.accent : t.muted)
     .hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
     .tooltip(impact.isOn ? "Hide what depends on it (i)" : "Light everything that depends on it, any number of steps away (i)")
     .on_click((_e, cx) => impact.onToggle(cx))
-    .child(impact.isOn ? "Hide impact" : "Show impact");
-  const rows = [h_flex().px(8).pt(4).pb(2).child(button)];
-  if (!impact.isOn) return rows;
+    .child(impact.isOn ? "Hide impact" : "Show impact")
+    .child(keyHint("i", t.dim));
+}
+
+export function impactWords(t, impact) {
+  if (!impact?.isOn) return [];
   const { counts } = impact;
   const words = !counts ? "Working out what depends on it…"
     : counts.parts === 0 ? "Nothing on the chart depends on it."
       : `${plural(counts.parts, "part")} and ${plural(counts.files, "file")} depend on it`;
-  return [...rows,
+  return [
     div().px(8).pt(2).text_size(TYPE.label).line_height(TYPE.labelLine).text_color(t.foreground).child(words),
-    div().px(8).pb(4).text_size(TYPE.small).text_color(t.dim).child("From the imports and requests the scan found.")];
+    div().px(8).pb(4).text_size(TYPE.small).text_color(t.dim).child("From the imports and requests the scan found."),
+  ];
 }

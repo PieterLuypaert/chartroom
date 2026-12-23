@@ -83,9 +83,13 @@ empty level: "Nothing on this level."
 
 **Details.** With no card picked: the level's name, a pill ("6 parts · 4 files"), its summary, and "Pick a
 card to see what it uses and what uses it. Double-click one with › to go inside." With a card picked: its
-name, a pill with its kind word, **Inside ›** when it opens or **Open** (a pen icon) when it is a file, and its summary. Then **Explain this** (10px
-radius, accent frame at alpha `55` on accent at alpha `10`, a search icon, "Your Claude reads it: what it
-does, how it works, what to watch out for", an `e` keycap); once asked, an 8px box with a 6px accent dot,
+name, a pill with its kind word, **Inside ›** when it opens or **Open** (a pen icon) when it is a file, and its summary. Then
+a row of two buttons, 24px high with a 6px radius and 12px words: **Explain** (an 11px star painted as a path, as
+Herdr has no such icon, words in `t.accent`, frame at alpha `44`, ground at alpha `12`, an `e` in 11px; its tooltip
+says "Your Claude reads it: what it does, how it works, what to watch out for") and **Show impact** with an `i`.
+**Explain** holds its place unseen until the panel knows whether the card is explained, so **Show impact** does
+not move, and it goes once asked. When it could not start it says **Try again**, with "Not explained: …" under
+the row. Once asked, an 8px box with a 6px accent dot,
 "Your Claude explains <card>" over the wait, then "Explained by your Claude · Sonnet" (the model it ran on), "N lit on the chart" and the Markdown text. For a file: its path, line count and
 routes, each a row that lights under the pointer and opens the file at its line. Then "Uses  N" and "Used by  N", one 28px row per card: icon, name, what the link carries ("3
 links" when nothing is named). Then "Asked  N", at most 8 answer cards (8px radius, `t.background`, accent
@@ -113,7 +117,7 @@ Sonnet 5.5, Sonnet 5, Sonnet 4.6), `t.selected` under the keys and a
 `t.accent` check on the chosen one.
 
 The details' type (`TYPE` in `chart.js`): names 13px; a summary, an explanation, an answer and the field
-13px with a 20px line height; a question asked and "Explain this" 13px; what a line carries, the hint, a
+13px with a 20px line height; a question asked 13px; what a line carries, the hint, a
 suggestion and "Not explained" 12px; the headings ("Uses", "Used by", "Asked") 11px medium in
 `t.muted`, and a path, the pill, a method chip, "Explained by your Claude" and "lit on the chart" 11px.
 Nothing in the details is under 11px. Herdr has no text size setting for mods: its zoom scales them all.
@@ -276,8 +280,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   **Open**. Parts and outside services have none either. A file gone since the chart was drawn, or an editor
   that will not start, is said in the status bar.
 - **Explain.** Picking a card shows its kept explanation at once if the card has not changed since, else
-  **Explain this**. That button or `e` has Claude explain the card in the background (about 120 words); the
-  cards it names light up. It goes on when another card is picked; **Stop** ends it and puts **Explain this**
+  the **Explain** button. That or `e` has Claude explain the card in the background (about 120 words); the
+  cards it names light up. It goes on when another card is picked; **Stop** ends it and puts **Explain**
   back. Explanations are kept per card until its code or links change: an update that
   leaves a card alone leaves its explanation.
 - **Ask.** `a` focuses the field, `↵` or **Ask** sends, `⇧↵` starts a new line, `esc` leaves the field. A
@@ -287,7 +291,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   **Stop** ends one still running, and one still running after 31 minutes counts as failed. An answer that
   came while another card was picked leaves a dot on its card until that card is picked. The model button or `m` opens the list of models: `↑↓` move, `↵` or a
   click picks, `esc` closes. A question is asked on the model picked (Default: the person's Claude Code
-  default, no `--model`), remembered per copy in `localStorage`. "Explain this" always runs on `sonnet` (or
+  default, no `--model`), remembered per copy in `localStorage`. An explanation always runs on `sonnet` (or
   `$CHARTROOM_DESCRIBE_MODEL`), whatever the list says.
 - **Details.** `d` folds them away or back, remembered. Picking a new card with the mouse unfolds them.
   Dragging their edge sizes them, remembered too; folded and back, they keep the size dragged to.

@@ -33,6 +33,8 @@ export const TYPE = { read: 13, readLine: "20px", strong: 13, label: 12, labelLi
 
 export const stopPress = (_e, cx) => cx.stop_propagation();
 
+export const keyHint = (key, color) => div().flex_none().text_size(TYPE.small).font_medium().text_color(color).child(key);
+
 export const heading = (t, words) => div().px(8).pt(8).pb(2).text_size(TYPE.small).font_medium().text_color(t.muted).child(words);
 
 const LONGEST_CHAIN = 6;
