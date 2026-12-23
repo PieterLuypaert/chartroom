@@ -170,10 +170,17 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   which goes no further. A picked
   project shows a pin and stays picked after a restart. The chart lives in `.chartroom/` of the folder or the
   nearest folder above it, short of home.
-- **No chart yet.** "No chart of <name> yet", a paragraph on what drawing does, a solid **Draw the chart**
-  and **Pick another project**. After a failed drawing the button reads **Try again**, with the reason in
-  `t.blocked`. With no folder: "No folder to chart: focus a terminal in a project, or pick one (p)."; while
-  looking: "Looking for a chart…".
+- **No chart yet.** The drawing screen (below) at rest, so nothing moves when it starts: "No chart of <name> yet",
+  "Your Claude names the app's parts and describes every file.", the map with its empty cards still at 55%, "Takes a
+  few minutes" (15px medium `t.muted`) where the percentage comes, the four steps with nothing filled, and one line on
+  whose Claude does the work and what is added to the project. In the middle of the map stand a solid **Draw the
+  chart** (`u`) and an outlined **Pick another project** (`p`), below each other where they do not fit side by side. On
+  a click the button reads "Starting…" at 70% and the cards start to breathe.
+  After a failed drawing the button reads **Try again**, with the reason in `t.blocked` under the title, up to eight
+  lines, for which the map gives up rows. On another machine: "It is on <machine>. Drawing a chart needs the project on
+  this computer." and only **Pick another project**. With no folder: "No project to chart", "Focus a terminal in a
+  project, or pick one here." and a solid **Pick a project**. Neither shows the steps, and nor does a panel under 410px
+  tall. While looking: "Looking for a chart…".
 - **Before a big first drawing.** Up to 5,000 code files a first drawing starts at once. Above that (`draw.js
   --count`, the scan's own rules, reading no file) a column of at most 620px takes the place of "no chart
   yet": "<name> is a big one", "Your Claude describes its files 40 at a time, four calls at once.", one
@@ -373,7 +380,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   box (`TextView.markdown`, `Textarea`). In a `Textarea` `↵` adds a line before it submits, so `ASK_KEYS` binds
   it to asking, in the box's own key context. `search-box.js`: `searchBox` (the header's box, its field with
   `SEARCH_KEYS`, and the dropdown). `dropdown.js`: `dropdownFrame` (the frame both dropdowns share). `keys-model.js`: `keyColumns` (every key with what it does and whether it does
-  anything now, from `keyState` in `keys.js`); `keys-view.js`: the `?`, its list and the notes. `drawing-screen.js`: the screens of a first drawing, one that ended early and
+  anything now, from `keyState` in `keys.js`); `keys-view.js`: the `?`, its list and the notes. `drawing-screen.js`: the screens of a project without a chart, a first drawing, one that ended early and
   the card before a big one, with their sums in `drawing-model.js`, pure (steps, share, time left, how many cards fit).
   `drawing.js`: the update strip, changed strip,
   `drawMenu` and `DRAW_WAYS` (the menu beside Update), `againStrip`, `endedWords`. `projects.js`: the picker's rows and dropdown, its projects grouped by `pickerItems` (in
