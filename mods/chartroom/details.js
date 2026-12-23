@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { answers, askBar, explained } from "./asking-view.js";
+import { answers, askBox, explained } from "./asking-view.js";
 import { ICONS, TYPE, ROW_HEIGHT, plural, kindOf, section, thin } from "./ui-kit.js";
 import { impactSection, affectedBy, impactLine } from "./impact-details.js";
 
@@ -10,7 +10,7 @@ export function detailsView({ t, details, level, chart, onPick, onOpen, ask, exp
     .child(v_flex().id("details").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(ask.scroll).px(8).py(8).gap(2)
       .child(v_flex().flex_none().gap(2).children(body))
       .children(answers(t, ask)))
-    .child(askBar(t, ask));
+    .child(askBox(t, ask));
 }
 
 function levelDetails(t, level, chart) {

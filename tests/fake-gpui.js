@@ -42,6 +42,6 @@ mock.module("gpui-kit", () => ({
   image: maker("image"),
   svg: maker("svg"),
 }));
-const COMPONENTS = ["Input", "InputState", "Popup", "Scrollbar", "ScrollHandle", "TextView", "VirtualListScrollHandle"];
+const COMPONENTS = ["Input", "InputState", "Popup", "Scrollbar", "ScrollHandle", "Textarea", "TextareaState", "TextView", "VirtualListScrollHandle"];
 const MAKERS = ["h_flex", "v_flex", "v_virtual_list"];
 mock.module("gpui-base", () => Object.fromEntries([...COMPONENTS.map((name) => [name, component(name)]), ...MAKERS.map((name) => [name, maker(name)])]));

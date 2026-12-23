@@ -7,6 +7,7 @@ import { allIn, called, click, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const { Asking, settled } = await import("../mods/chartroom/asking.js");
+const { ASK_KEYS, askBox, suggestionsFor } = await import("../mods/chartroom/asking-view.js");
 const { chartView } = await import("../mods/chartroom/chart.js");
 const { DetailsView } = await import("../mods/chartroom/details-view.js");
 const { Levels } = await import("../mods/chartroom/levels.js");
@@ -75,7 +76,7 @@ beforeEach(() => {
   field = { words: "", rows: [], focused: 0 };
   panel = Object.assign(new Panel(), {
     chart: readChart(text), folder: "/tide", place: { on: null }, asks: [], asksFolder: "/tide", waitingFor: null, shownAnswer: null, isTyping: false,
-    explanation: null, explainCount: 0, asked: null, arriving: null, focus: null, selected: null, askModel: null, isModelOpen: false, modelCursor: 0,
+    explanation: null, explainCount: 0, asked: null, arriving: null, questionRows: 0, focus: null, selected: null, askModel: null, isModelOpen: false, modelCursor: 0,
     size: { width: 1100, height: 760 }, hasSize: true, detailsDragged: { width: null, height: null }, pan: { x: 0, y: 0 }, resizing: null, moveCount: 0,
     detailsScroll: { scroll_to_item: (index) => field.scrolled = index },
     script: async (name) => `/draw/${name}`,
@@ -96,6 +97,7 @@ const pick = async (card) => {
   panel.explainSoon(cx);
   await settle();
 };
+const box = () => askBox(theme, panel.askView());
 const details = () => {
   panel.canvas = () => ({ kids: [], calls: [] });
   panel.impactAsk = () => null;
@@ -329,5 +331,76 @@ describe("an explanation", () => {
     await pass(10 * 1000);
     expect(panel.explanation).toEqual({ card: API, status: "none" });
     expect(timers).toEqual([]);
+  });
+});
+
+describe("the question box", () => {
+  test("says what the question is about and asks nothing while empty", async () => {
+    await pick(API);
+    expect(wordsIn(withId(box(), "ask-subject"))).toEqual(["About", "Server"]);
+    expect(called(withId(box(), "ask"), "on_click")).toEqual([]);
+    field.words = "  \n ";
+    expect(called(withId(box(), "ask"), "on_click")).toEqual([]);
+    field.words = "Why?";
+    click(box(), "ask", cx);
+    expect(panel.asks[0]).toMatchObject({ question: "Why?", card: API });
+  });
+
+  test("↵ asks through its own key, and ⇧↵ only starts a new line", () => {
+    const [key] = ASK_KEYS;
+    expect(key).toMatchObject({ keystroke: "enter", context: `${called(withId(box(), "ask-box"), "key_context")[0][0]} > Input` });
+    field.words = "Why?";
+    panel.submitted({ shift: true }, cx);
+    expect(panel.asks).toEqual([]);
+    const [name, act] = called(withId(box(), "ask-box"), "on_action")[0];
+    expect(name).toBe(key.action);
+    act({}, cx);
+    expect(panel.asks.length).toBe(1);
+    field.words = "And then?";
+    panel.submitted({ shift: false }, cx);
+    expect(panel.asks.length).toBe(2);
+  });
+
+  test("a suggestion fills the box and asks nothing", async () => {
+    await pick(API);
+    click(box(), "ask-suggestion-1", cx);
+    expect(field).toMatchObject({ words: "How does it work?", range: { start: 17, end: 17 }, focused: 1 });
+    expect(panel.asks).toEqual([]);
+    expect(Boolean(withId(box(), "ask-suggestion-0"))).toBe(true);
+  });
+
+  test("suggestions go once something else is typed or asked", async () => {
+    await pick(API);
+    field.words = "My own";
+    expect(withId(box(), "ask-suggestion-0")).toBeUndefined();
+    field.words = "";
+    panel.asks = [{ id: "1", question: "Why?", card: API, status: "done" }];
+    expect(withId(box(), "ask-suggestion-0")).toBeUndefined();
+    await pick(SITE);
+    expect(Boolean(withId(box(), "ask-suggestion-0"))).toBe(true);
+  });
+
+  test("suggestions fit a level, a card and an outside service", () => {
+    const first = (one) => suggestionsFor({ words: "", ...one })[0];
+    expect(first({ isCard: false, kind: "library" })).toBe("How does it fit together?");
+    expect(first({ isCard: true, kind: "file" })).toBe("What breaks if it changes?");
+    expect(first({ isCard: true, kind: "external" })).toBe("What do we use it for?");
+  });
+
+  test("is one row without suggestions in a low side panel, and grows again when dragged higher", async () => {
+    await pick(API);
+    panel.fitQuestion();
+    panel.resized({ width: 460, height: 600 }, cx);
+    expect(wordsIn(withId(box(), "ask-subject"))).toEqual(["Server"]);
+    expect(withId(box(), "ask-suggestion-0")).toBeUndefined();
+    panel.resized({ width: 460, height: 700 }, cx);
+    panel.keepDetailsSize("height", 400, cx);
+    expect(wordsIn(withId(box(), "ask-subject"))).toEqual(["About", "Server"]);
+    expect(field.rows).toEqual([[1, 5], [1, 1], [1, 5]]);
+  });
+
+  test("a project on another machine only says why there is no asking", () => {
+    panel.place = { on: "far" };
+    expect(wordsIn(box())).toEqual(["Asking about a chart needs the project on this computer."]);
   });
 });

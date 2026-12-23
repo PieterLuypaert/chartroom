@@ -3,11 +3,13 @@ import { cardIdOn, isExplanationCurrent } from "./level-model.js";
 import { MODELS } from "./models.js";
 import { asksFor, asksFrom, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK } from "./find.js";
 import { ASK_MODEL, store } from "./shared.js";
+import { suggestionsFor } from "./asking-view.js";
 
 const ASK_POLL_MS = 1500;
 const START_MS = 20 * 1000;
 const LONGEST_ANSWER_MS = 31 * 60 * 1000;
 const ARRIVE_MS = 40;
+const QUESTION_ROWS = 5;
 const NEWEST_ANSWER = 2;
 
 export function settled(record, now = Date.now()) {
@@ -47,6 +49,10 @@ export class Asking {
       }
       cx.notify();
     });
+  }
+
+  submitted(e, cx) {
+    if (!e.shift) this.ask(cx);
   }
 
   ask(cx) {
@@ -225,23 +231,52 @@ export class Asking {
     return focus ? this.chart?.nodes.get(focus)?.label ?? "this part" : this.chart?.name ?? "this app";
   }
 
+  subjectKind(card, focus) {
+    if (card?.startsWith("f:")) return "file";
+    return this.chart?.nodes.get(card ? card.slice(2) : focus)?.kind ?? "library";
+  }
+
   cardLabel(ref) {
     if (ref?.startsWith("n:")) return this.chart?.nodes.get(ref.slice(2))?.label ?? null;
     if (ref?.startsWith("f:")) return this.chart?.files.get(ref.slice(2))?.name ?? ref.slice(2);
     return null;
   }
 
+  fitQuestion() {
+    const rows = this.isLow() ? 1 : QUESTION_ROWS;
+    if (rows === this.questionRows) return;
+    this.questionRows = rows;
+    this.question.set_auto_grow(1, rows);
+  }
+
+  suggest(words, cx) {
+    this.question.set_value(words);
+    this.question.set_selected_range({ start: words.length, end: words.length });
+    this.question.focus();
+    cx.notify();
+  }
+
   askView() {
     const canAsk = Boolean(this.folder) && !this.place?.on;
+    const asks = this.asksHere().slice(0, 8);
+    const kind = this.subjectKind(this.selected, this.focus);
+    const words = this.question.value().trim();
+    const isLow = this.isLow();
     return {
       field: this.question,
       scroll: this.detailsScroll,
+      hasWords: Boolean(words),
+      isLow,
+      kind,
       arriving: this.arriving?.key ?? null,
+      suggestions: isLow || asks.length ? [] : suggestionsFor({ isCard: Boolean(this.selected), kind, words }),
+      onSuggest: (words, cx) => this.suggest(words, cx),
+      onFocus: () => this.question.focus(),
       isTyping: this.isTyping,
       canAsk,
       reason: this.place?.on ? "Asking about a chart needs the project on this computer." : "",
       subject: this.labelOf(this.selected, this.focus),
-      asks: this.asksHere().slice(0, 8),
+      asks,
       shownId: this.shownAnswer,
       onAsk: (cx) => this.ask(cx),
       onShow: (one, cx) => this.showAnswer(one, cx),

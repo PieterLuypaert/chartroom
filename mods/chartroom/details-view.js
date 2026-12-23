@@ -10,6 +10,7 @@ import { isUnfinished } from "./drawing-model.js";
 import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, isTab, baseName, store } from "./shared.js";
 
 const LOW_VIEW = 700;
+const LOW_DETAILS = 320;
 
 export class DetailsView {
   detailsToggle(t) {
@@ -58,6 +59,10 @@ export class DetailsView {
     return detailsSize({ isWide, panel: this.size, dragged: live ?? this.detailsDragged[isWide ? "width" : "height"] });
   }
 
+  isLow() {
+    return !this.isWide() && this.detailsShown(false) < LOW_DETAILS;
+  }
+
   edge(t, isWide) {
     const isLit = this.isOnEdge || Boolean(this.resizing);
     const line = isWide ? div().absolute().top(0).bottom(0).left(2).w(1) : div().absolute().left(0).right(0).top(2).h(1);
@@ -90,6 +95,7 @@ export class DetailsView {
     const zoom = Number(settings()?.zoom) || 1;
     const by = ((isWide ? e.position.x : e.position.y) - from) / zoom;
     this.resizing.size = detailsSize({ isWide, panel: this.size, dragged: start - by });
+    this.fitQuestion();
     cx.notify();
   }
 
@@ -103,6 +109,7 @@ export class DetailsView {
   keepDetailsSize(key, size, cx) {
     this.detailsDragged[key] = size;
     store(key === "width" ? DETAILS_WIDTH_SETTING : DETAILS_HEIGHT_SETTING, size);
+    this.fitQuestion();
     this.moving(cx);
     cx.notify();
   }
