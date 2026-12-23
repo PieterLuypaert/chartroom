@@ -79,6 +79,18 @@ describe("draw.js", () => {
     expect(levelOf(chart(), null).inside.map((card) => card.label)).toContain("The jobs");
   });
 
+  test("counts the code files by the scan's own rules, reading none and leaving nothing behind", () => {
+    const other = join(work, "uncounted");
+    for (const path of ["a.ts", "lib/b.py", "node_modules/c.js", "d.min.js", "README.md", "tsconfig.json"]) {
+      mkdirSync(join(other, path, ".."), { recursive: true });
+      writeFileSync(join(other, path), "x\n");
+    }
+    chmodSync(join(other, "a.ts"), 0o000);
+    const run = Bun.spawnSync(["bun", join(import.meta.dir, "..", "draw", "draw.js"), other, "--count"]);
+    expect([run.exitCode, run.stdout.toString()]).toEqual([0, "2\n"]);
+    expect(existsSync(join(other, ".chartroom"))).toBe(false);
+  });
+
   test("leaves a folder another drawing holds alone, without a word in its progress", () => {
     const standIn = join(work, "stand-in", "draw", "draw.js");
     mkdirSync(join(standIn, ".."), { recursive: true });

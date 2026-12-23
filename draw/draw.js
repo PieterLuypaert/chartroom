@@ -6,7 +6,7 @@ import { askClaude, stopAll } from "./claude.js";
 import { assign, checkParts, PARTS_SCHEMA, partsPrompt } from "./parts.js";
 import { batchesOf, describeAll, routeKey } from "./describe.js";
 import { buildChart, chartText } from "./build.js";
-import { scan } from "./scan.js";
+import { countFiles, scan } from "./scan.js";
 
 const UNASSIGNED_SHARE = 0.15;
 const PARTS_TOOLS = ["Read", "Grep", "Glob"];
@@ -15,6 +15,7 @@ const SAVE_EVERY = 10;
 const folder = process.argv[2];
 const isUpdate = process.argv.includes("--update");
 const isFresh = process.argv.includes("--fresh");
+const isCount = process.argv.includes("--count");
 const out = join(folder ?? ".", ".chartroom");
 const progress = { pid: process.pid, step: "scan", isUpdate, startedAt: new Date().toISOString(), done: 0, total: 0, note: "", error: null };
 
@@ -160,8 +161,9 @@ async function letGo() {
 }
 
 async function main() {
-  if (!folder) throw new Error("usage: bun draw/draw.js <folder> [--update | --fresh]");
+  if (!folder) throw new Error("usage: bun draw/draw.js <folder> [--update | --fresh | --count]");
   if ((await realpath(folder)) === (await realpath(homedir()))) throw new Error("the home folder is not a project: pick one");
+  if (isCount) return console.log(await countFiles(folder));
   await mkdir(out, { recursive: true });
   await writeFile(join(out, ".gitignore"), "*\n");
   if (!(await takeLock())) {

@@ -70,8 +70,7 @@ async function inBatches(items, work) {
   return out;
 }
 
-export async function scan(folder, { onFile = () => {} } = {}) {
-  const root = await realpath(folder);
+async function listedIn(root) {
   const repos = await reposOf(root);
   const listed = [];
   const configs = [];
@@ -83,6 +82,14 @@ export async function scan(folder, { onFile = () => {} } = {}) {
       else if (langOf(full)) listed.push({ path: full, repo: repo.path });
     }
   }
+  return { repos, listed, configs };
+}
+
+export const countFiles = async (folder) => (await listedIn(await realpath(folder))).listed.length;
+
+export async function scan(folder, { onFile = () => {} } = {}) {
+  const root = await realpath(folder);
+  const { repos, listed, configs } = await listedIn(root);
   listed.sort((a, b) => a.path.localeCompare(b.path));
   let read = 0;
   const files = (await inBatches(listed, async (file) => {
