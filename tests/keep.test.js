@@ -69,6 +69,13 @@ describe("a drawing that ends early", () => {
     expect(read("state.json").isPartial).toBeUndefined();
   }, 30000);
 
+  test("at a usage limit that was full from the start promises nothing it did not keep", () => {
+    expect(draw([], { FAKE_CLAUDE_LIMIT_AFTER: "scan" })).toBe(1);
+    expect(asked()).toEqual(["limit"]);
+    expect(read("progress.json")).toMatchObject({ step: "failed", error: "Your Claude's usage limit was reached. It resets at 3pm." });
+    expect(existsSync(join(project, ".chartroom", "state.json"))).toBe(false);
+  }, 30000);
+
   test("at a full usage limit cuts off the calls still running", async () => {
     expect(draw([], { FAKE_CLAUDE_LIMIT_AFTER: "4", FAKE_CLAUDE_HANG_ON: "api/berth0.ts" })).toBe(1);
     expect(asked()).toContain("hang");

@@ -13,7 +13,7 @@ if (process.env.FAKE_CLAUDE_FAIL) {
 const described = () => readFileSync(process.env.FAKE_CLAUDE_LOG, "utf8").split("\n").filter((line) => line.startsWith("describe ")).length;
 const isPast = (count) => Boolean(count) && prompt.includes("\nFILE ") && described() >= Number(count);
 
-if (isPast(process.env.FAKE_CLAUDE_LIMIT_AFTER)) {
+if (isPast(process.env.FAKE_CLAUDE_LIMIT_AFTER) || (process.env.FAKE_CLAUDE_LIMIT_AFTER === "scan" && schema.properties.parts)) {
   log("limit");
   console.log(JSON.stringify({ type: "result", subtype: "success", is_error: true, result: "You've hit your session limit · resets 3pm (Europe/Brussels)" }));
   process.exit(1);

@@ -47,6 +47,11 @@ async function keepWork() {
 
 const keepLast = () => keepWork().catch((error) => console.error("chartroom: the descriptions so far could not be kept:", error));
 
+function goesOnWords() {
+  if (!working) return "";
+  return ` ${existsSync(join(out, "chart.json")) ? "Update" : "The next drawing"} goes on where this stopped.`;
+}
+
 async function readJson(name) {
   const text = await readFile(join(out, name), "utf8").catch(() => null);
   if (text === null) return null;
@@ -172,7 +177,7 @@ async function main() {
     process.exitCode = 1;
     await keepLast();
     if (progress.step === "stopped") await report({ error: error.message });
-    else if (error.limit) await report({ step: "failed", error: `${error.message} ${existsSync(join(out, "chart.json")) ? "Update" : "The next drawing"} goes on where this stopped.`, limit: { resets: error.limit.resets } });
+    else if (error.limit) await report({ step: "failed", error: `${error.message}${goesOnWords()}`, limit: { resets: error.limit.resets } });
     else await report({ step: "failed", error: error.message });
   } finally {
     await letGo();

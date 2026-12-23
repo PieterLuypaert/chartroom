@@ -153,7 +153,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   come to. At a full usage limit (the `claude` CLI has only words for it, `limitIn` in `claude.js`: "You've
   hit your session limit · resets 3pm") it cuts off its other calls and fails with "Your Claude's usage limit
   was reached. It resets at 3pm. Update goes on where this stopped." ("The next drawing goes on …" without a
-  chart). A busy server ("not your usage limit") is no full limit.
+  chart; neither before the parts are named, as nothing was kept). A busy server ("not your usage limit") is no full limit.
 - **Chart behind the code.** Every 30s while open, git counts the commits past each repo's charted head
   and the uncommitted files changed after `chart.json` was written. Above zero, Update lights up and the
   strip shows. `u` updates, describing only the files that changed.
