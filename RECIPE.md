@@ -8,7 +8,7 @@ opens it.
 
 ![Chartroom](preview.png)
 
-![Chartroom: inside a part, a file picked with its lines lit and its details beside the chart](docs/panel-inside-a-part.png)
+![Chartroom: inside a part, a card picked with its lines lit and its details beside the chart](docs/inside-chart-drawing.png)
 
 ## What you see
 
