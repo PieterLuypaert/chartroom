@@ -17,6 +17,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 ### Changed
 
 - When your Claude's usage limit is full, a drawing stops at once and says so, with when it resets, instead of failing batch after batch.
+- **Explain** is a small button beside **Show impact** instead of a block of its own, which leaves more room for what a card uses and what uses it.
 - The details scroll to a question once you ask it, and **Ask** is dim while there is nothing to ask.
 - A question whose process died, such as when the computer restarted, ends as failed after 31 minutes instead of waiting forever.
 
