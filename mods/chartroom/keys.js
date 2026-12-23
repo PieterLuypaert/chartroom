@@ -62,6 +62,7 @@ export class Keys {
     else if (view && k === "enter") this.open(this.cardOf(view, this.selected), cx);
     else if (view && k === "backspace") this.up(cx);
     else if (view && k === "i") this.toggleImpact(cx);
+    else if (view && k === "o") this.openFile(this.cardOf(view, this.selected), null, cx);
     else if (k === "escape" && this.isAskingAgain) this.dropAgain(cx);
     else if (k === "escape" && this.liveImpact()) this.hideImpact(cx);
     else if (k === "escape") {

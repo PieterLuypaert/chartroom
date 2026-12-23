@@ -4,8 +4,8 @@ import { MODELS, modelLabel } from "./models.js";
 import { heading, ICONS, TYPE, stopPress, ROW_HEIGHT, plural, kindOf, section, thin } from "./ui-kit.js";
 import { impactSection, affectedBy, impactLine } from "./impact-details.js";
 
-export function detailsView({ t, details, level, chart, onPick, onOpen, ask, explain, impact = null }) {
-  const body = details ? cardDetails(t, details, onPick, onOpen, explain, impact) : levelDetails(t, level, chart);
+export function detailsView({ t, details, level, chart, onPick, onOpen, ask, explain, impact = null, onEdit = null }) {
+  const body = details ? cardDetails(t, details, onPick, onOpen, explain, impact, onEdit) : levelDetails(t, level, chart);
   return v_flex().size_full().min_h(0)
     .child(v_flex().id("details").flex_1().min_h(0).overflow_y_scrollbar().px(8).py(8).gap(2).children(body)
       .children(answers(t, ask)))
@@ -87,15 +87,15 @@ function levelDetails(t, level, chart) {
   ];
 }
 
-function cardDetails(t, { card, uses, usedBy }, onPick, onOpen, explain, impact) {
+function cardDetails(t, { card, uses, usedBy }, onPick, onOpen, explain, impact, onEdit) {
   const isSource = Boolean(impact?.section);
   return [
-    head(t, card.label, kindOf(card).word, card.isOpenable ? openButton(t, card, onOpen) : null),
+    head(t, card.label, kindOf(card).word, card.isOpenable ? openButton(t, card, onOpen) : onEdit ? editButton(t, onEdit) : null),
     text(t, card.summary),
     ...(isSource ? impactSection(t, impact) : impactLine(t, impact)),
     ...affectedBy(t, impact?.affected),
     ...explained(t, explain),
-    ...(card.kind === "file" ? fileFacts(t, card) : []),
+    ...(card.kind === "file" ? fileFacts(t, card, onEdit) : []),
     ...(isSource ? [] : [...section(t, "Uses", uses, "to", onPick), ...section(t, "Used by", usedBy, "from", onPick)]),
   ];
 }
@@ -147,10 +147,19 @@ function openButton(t, card, onOpen) {
     .child("Inside").child(svg(`${ICONS}/chevron-right.svg`).size(13));
 }
 
-function fileFacts(t, card) {
+function editButton(t, onEdit) {
+  return h_flex().id("details-edit").flex_none().h(24).px(8).gap(5).items_center().rounded(6).text_size(TYPE.label).text_color(t.muted)
+    .hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip("Open the file in your editor (o)")
+    .on_click((_e, cx) => onEdit(null, cx))
+    .child(svg(`${ICONS}/square-pen.svg`).size(12)).child("Open");
+}
+
+function fileFacts(t, card, onEdit) {
   return [
     div().px(8).pb(4).text_size(TYPE.small).text_color(t.dim).truncate().child(`${card.path} · ${plural(card.loc, "line")}`),
-    ...card.routes.map((route) => h_flex().min_h(24).flex_none().px(8).gap(8).items_center().text_size(TYPE.label)
+    ...card.routes.map((route, index) => h_flex().min_h(24).flex_none().px(8).gap(8).items_center().text_size(TYPE.label)
+      .when(Boolean(onEdit), (el) => el.id(`route-${index}`).rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+        .tooltip(route.l ? `Open the file at line ${route.l}` : "Open the file").on_click((_e, cx) => onEdit(route.l ?? null, cx)))
       .child(div().flex_none().px(5).rounded(4).bg(thin(t.accent, "26")).text_size(TYPE.small).font_semibold().text_color(t.accent).child(route.m))
       .child(div().flex_none().max_w(180).truncate().text_color(t.foreground).child(route.p))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(route.name ?? ""))),
