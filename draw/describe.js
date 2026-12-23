@@ -77,16 +77,20 @@ export function headOf(source) {
     .map((line) => line.slice(0, MAX_LINE));
 }
 
-export async function describeAll({ root, project, parts, batches, scan, onBatch }) {
+export async function describeAll({ root, project, parts, batches, scan, onBatch, onTurn }) {
   const { uses, usedBy } = usesOf(scan.links);
   const routesOf = new Map();
   for (const route of scan.routes) push(routesOf, route.file, route);
   const errors = [];
+  const running = new Map();
   let next = 0;
   let done = 0;
-  const work = async () => {
-    while (next < batches.length) {
+  const work = async (_, worker) => {
+    for (;;) {
       const batch = batches[next++];
+      running.set(worker, batch);
+      await onTurn(done, [...running.values()].filter(Boolean).map((one) => one.part));
+      if (!batch) return;
       let answer = { files: [], endpoints: [] };
       try {
         const digests = await Promise.all(batch.files.map(async (file) => digestOf(file, { uses: uses.get(file.path) ?? [], usedBy: usedBy.get(file.path) ?? 0, routes: routesOf.get(file.path) ?? [], head: headOf(await readFile(join(root, file.path), "utf8")) })));
@@ -96,7 +100,7 @@ export async function describeAll({ root, project, parts, batches, scan, onBatch
         errors.push(error.message);
       }
       done += batch.files.length;
-      await onBatch(done, answer);
+      await onBatch(answer);
     }
   };
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, batches.length) }, work));

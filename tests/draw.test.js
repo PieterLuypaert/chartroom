@@ -79,6 +79,25 @@ describe("draw.js", () => {
     expect(levelOf(chart(), null).inside.map((card) => card.label)).toContain("The jobs");
   });
 
+  test("counts the top parts as it describes them, with the files no part claims in a card of their own", () => {
+    write("run.ts", "export const run = () => 1;\n");
+    expect(draw("--update")).toMatchObject({ code: 0 });
+    const { parts, files, kept } = progress();
+    expect(parts).toEqual([
+      { label: "The api", kind: "service", files: 2, done: 2, isNow: false },
+      { label: "The jobs", kind: "service", files: 1, done: 1, isNow: false },
+      { label: "The web", kind: "ui", files: 2, done: 2, isNow: false },
+      { label: "Other files", kind: "misc", files: 1, done: 1, isNow: false },
+    ]);
+    expect([files, kept]).toEqual([6, 6]);
+    expect(levelOf(chart(), null).inside.map((card) => card.label)).toContain("Other files");
+    for (const gone of ["jobs", "run.ts"]) rmSync(join(project, gone), { recursive: true });
+    writeFileSync(claudeLog, "");
+    expect(draw("--update")).toMatchObject({ code: 0 });
+    expect(asked()).toEqual([""]);
+    expect(progress().parts.map((part) => part.label)).toEqual(["The api", "The web"]);
+  });
+
   test("counts the code files by the scan's own rules, reading none and leaving nothing behind", () => {
     const other = join(work, "uncounted");
     for (const path of ["a.ts", "lib/b.py", "node_modules/c.js", "d.min.js", "README.md", "tsconfig.json"]) {
