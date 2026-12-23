@@ -1,7 +1,7 @@
 import { Background, div, PathBuilder, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { bigFigures, cardsIn, endedHead, ghostsIn, heightOf, leftWords, nowWords, roomFor, runningWords, shareOf, stepAt, STEPS } from "./drawing-model.js";
-import { stopButton } from "./drawing.js";
+import { seeChartButton, stopButton } from "./drawing.js";
 import { grouped } from "./find.js";
 import { ICONS, iconOf, plural, stopPress, thin } from "./ui-kit.js";
 
@@ -17,13 +17,13 @@ const filesWords = (count, word = "file") => plural(count, word).replace(String(
 const page = (room, most = room.width) => (children) => v_flex().id("drawing-screen").flex_1().min_h(0).items_center().justify_center().px(room.side).py(16).overflow_hidden()
   .child(v_flex().w_full().max_w(most).gap(18).children(children));
 
-function head(t, room, { title, words, reason = "", action = null }) {
+function head(t, room, { title, words, reason = "", actions = [] }) {
   return h_flex().gap(12).items_start()
     .child(v_flex().flex_1().min_w(0).gap(3)
       .child(div().truncate().text_size(room.isNarrow ? 18 : 22).line_height(room.isNarrow ? "24px" : "28px").font_semibold().text_color(t.foreground).child(title))
       .when(Boolean(reason), (el) => el.child(div().max_h(REASON).overflow_hidden().text_size(13).line_height("19px").text_color(t.blocked).child(reason)))
       .child(div().text_size(13).line_height("19px").text_color(t.muted).child(words)))
-    .when(Boolean(action), (el) => el.child(action));
+    .children(actions);
 }
 
 function button(t, { id, label, isSolid, tip, onClick }) {
@@ -118,15 +118,21 @@ function howFar(t, room, progress, { left = "", lasted = "", isPaused = false })
 
 const partCards = (t, room, progress, how) => cardsIn(progress.parts, room.most).map((part, index) => partCard(t, room, part, index, how));
 
-export function drawingScreen({ t, size, name, progress, isShown, onStop }) {
+export function drawingScreen({ t, size, name, progress, isShown, onStop, onSeeChart = null }) {
   const room = roomFor(size);
   const ghosts = () => Array.from({ length: ghostsIn(room) }, (_, index) => ghost(t, room, index));
   const isCounting = progress?.step === "scan" && progress.total > 0;
   return page(room)([
-    head(t, room, { title: `Drawing the chart of ${name}`, words: nowWords(progress), action: stopButton(t, onStop) }),
+    head(t, room, {
+      title: onSeeChart ? `Drawing ${name} again` : `Drawing the chart of ${name}`,
+      words: nowWords(progress),
+      actions: [...(onSeeChart ? [seeChartButton(t, onSeeChart)] : []), stopButton(t, onStop)],
+    }),
     progress?.parts ? map(t, room, partCards(t, room, progress, { isPaused: false, isShown })) : map(t, room, ghosts(), isCounting ? counting(t, room, progress) : null),
     howFar(t, room, progress, { left: leftWords(progress), lasted: runningWords(progress) }),
-    div().text_size(12).line_height("17px").text_color(t.dim).child("Your own Claude does the work. You can close the panel: it keeps drawing, and stopping keeps what is described."),
+    div().text_size(12).line_height("17px").text_color(t.dim).child(onSeeChart
+      ? "Your own Claude does the work. The chart you had stays until this one is done, also when you stop."
+      : "Your own Claude does the work. You can close the panel: it keeps drawing, and stopping keeps what is described."),
   ]);
 }
 

@@ -168,7 +168,7 @@ export class DetailsView {
     if (view && this.isModelOpen) return "↑↓ pick  ·  ↵ ask on it  ·  esc back";
     if (view && this.isDrawMenuOpen) return "↑↓ pick  ·  ↵ do it  ·  esc back";
     const close = isTab() ? [] : ["esc close"];
-    if (this.isDrawing && !view) return ["s stop", ...close].join("  ·  ");
+    if (this.isDrawing && !view) return ["s stop", ...(this.chart ? ["esc see the chart"] : close)].join("  ·  ");
     if (this.big && !view) return "↵ draw it  ·  esc not now  ·  p project";
     if (!view) return [this.place?.cwd && !this.place.on ? (isUnfinished(this.progress) ? "u go on" : "u draw") : "", "p project", ...close].filter(Boolean).join("  ·  ");
     const card = this.cardOf(view, this.selected);
@@ -183,6 +183,7 @@ export class DetailsView {
     keys.push(`d details ${this.detailsFolded ? "off" : "on"}`);
     keys.push("p project", this.isDrawing ? "s stop" : "u update");
     const isAsking = this.isAskingAgain && this.canDrawAgain();
+    if (this.isDrawnFromScratch()) keys.push("⇧U see the drawing");
     if (this.canDrawAgain()) keys.push(isAsking ? "esc not now" : "⇧U draw again");
     if (!isTab()) keys.push("f full size");
     return [...keys, ...(isAsking ? [] : close)].join("  ·  ");

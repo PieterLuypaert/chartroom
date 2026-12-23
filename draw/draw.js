@@ -17,7 +17,7 @@ const isUpdate = process.argv.includes("--update");
 const isFresh = process.argv.includes("--fresh");
 const isCount = process.argv.includes("--count");
 const out = join(folder ?? ".", ".chartroom");
-const progress = { pid: process.pid, step: "scan", isUpdate, startedAt: new Date().toISOString(), done: 0, total: 0, note: "", error: null };
+const progress = { pid: process.pid, step: "scan", isUpdate, isFresh, startedAt: new Date().toISOString(), done: 0, total: 0, note: "", error: null };
 
 async function writeWhole(path, text) {
   await writeFile(`${path}.tmp`, text);

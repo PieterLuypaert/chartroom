@@ -20,17 +20,20 @@ function stepWords(progress) {
   return count ? `${step.label}: ${count}` : step.label;
 }
 
-export function stopButton(t, onStop) {
-  return div().id("stop-drawing").flex_none().h(24).px(10).flex().items_center().rounded(6).border_1().border_color(t.border)
-    .text_size(12).text_color(t.foreground).cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Stop drawing (s)")
-    .on_click((_e, cx) => onStop(cx)).child("Stop");
-}
+const smallButton = (t, id, label, tip, onClick) => div().id(id).flex_none().h(24).px(10).flex().items_center().rounded(6).border_1().border_color(t.border)
+  .text_size(12).text_color(t.foreground).cursor_pointer().hover((s) => s.bg(t.hover)).tooltip(tip)
+  .on_click((_e, cx) => onClick(cx)).child(label);
 
-export function updateStrip({ t, progress, onStop }) {
+export const stopButton = (t, onStop) => smallButton(t, "stop-drawing", "Stop", "Stop drawing (s)", onStop);
+
+export const seeChartButton = (t, onSee) => smallButton(t, "see-chart", "See the chart", "The chart as it was, while the new one is drawn (esc)", onSee);
+
+export function updateStrip({ t, progress, onStop, onSee = null }) {
   const doing = progress?.isUpdate === false ? "Drawing from scratch" : "Updating";
   return h_flex().h(34).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border).text_size(12)
     .child(svg(`${ICONS}/spinner.svg`).size(12).flex_none().text_color(t.working).spin(900))
     .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(`${doing} · ${stepWords(progress)}`))
+    .when(Boolean(onSee), (el) => el.child(smallButton(t, "see-drawing", "See the drawing", "Back to the new chart being drawn (⇧U)", onSee)))
     .child(stopButton(t, onStop));
 }
 

@@ -52,7 +52,7 @@ beforeEach(() => {
   };
   panel = Object.assign(new Panel(), {
     place: { cwd: "/tide", on: null }, context: "tide", folder: null, kind: "none", chart: null, progress: null, log: "", isDrawing: false, isChecked: true, big: null, size: { width: 1100, height: 720 }, checkout: "/chartroom",
-    hidden: 0, hide() { this.hidden += 1; }, liveImpact: () => null, togglePicker() {},
+    isOldChartShown: false, handle: { focus() {} }, hidden: 0, hide() { this.hidden += 1; }, liveImpact: () => null, togglePicker() {},
   });
 });
 
@@ -160,6 +160,33 @@ describe("the drawing screen", () => {
     click(body(), "draw", cx);
     await settle();
     expect(ran).toEqual([started()]);
+  });
+
+  test("takes the chart's place while drawing again from scratch, with the old chart one press away", () => {
+    const chart = { name: "Tide Tables", nodes: new Map() };
+    Object.assign(panel, { folder: "/tide", kind: "chartroom", chart, isDrawing: true, isOldChartShown: false, progress: { ...unfinished, step: "describe", isFresh: true, done: 0, total: 316 }, view: () => ({ level: { focus: null } }), up: () => false });
+    expect(panel.isChartHidden()).toBe(true);
+    expect(words()).toEqual(expect.arrayContaining(["Drawing Tide Tables again", "See the chart", "Stop", "API"]));
+    press("escape");
+    expect([panel.isChartHidden(), panel.hidden]).toEqual([false, 0]);
+    panel.onKey({ key: "u", modifiers: { shift: true } }, { ...cx, stop_propagation() {} });
+    expect(panel.isChartHidden()).toBe(true);
+    click(body(), "see-chart", cx);
+    expect(panel.isChartHidden()).toBe(false);
+  });
+
+  test("leaves the chart in view during an update, and once a first drawing has written it", () => {
+    for (const progress of [{ step: "describe", isUpdate: true, done: 0, total: 3 }, { step: "build", isUpdate: false, isFresh: false }]) {
+      Object.assign(panel, { chart: { name: "Tide Tables" }, isDrawing: true, progress });
+      expect([panel.isChartHidden(), panel.isDrawnFromScratch()]).toEqual([false, false]);
+    }
+  });
+
+  test("is back when the next one from scratch starts, whatever was in view before", async () => {
+    Object.assign(panel, { folder: "/tide", kind: "chartroom", chart: { name: "Tide Tables" }, isOldChartShown: true });
+    panel.draw(cx, { isFresh: true });
+    await settle();
+    expect(panel.isChartHidden()).toBe(true);
   });
 
   test("is not shown for a chart that was finished, or on a project that is elsewhere without a way to draw", () => {

@@ -124,6 +124,7 @@ describe("a drawing that ends early", () => {
     expect(draw()).toBe(0);
     expect(draw(["--fresh"], { FAKE_CLAUDE_LIMIT_AFTER: "4" })).toBe(1);
     expect(asked()[0]).toBe("parts");
+    expect(read("progress.json")).toMatchObject({ isFresh: true, isUpdate: false });
     expect(read("progress.json").error).toEndWith("Update goes on where this stopped.");
     expect([filesKept().length, hasChart()]).toEqual([FILES, true]);
     expect(draw(["--update"])).toBe(0);

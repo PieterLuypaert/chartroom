@@ -157,6 +157,19 @@ export class Charting {
     return true;
   }
 
+  isDrawnFromScratch() {
+    return this.isDrawing && Boolean(this.chart && this.progress?.isFresh);
+  }
+
+  isChartHidden() {
+    return this.isDrawnFromScratch() && !this.isOldChartShown;
+  }
+
+  showOldChart(isShown, cx) {
+    this.isOldChartShown = isShown;
+    cx.notify();
+  }
+
   leaveBig(cx) {
     this.big = null;
     cx.notify();
@@ -169,7 +182,8 @@ export class Charting {
     const isUpdate = this.kind === "chartroom" && !isFresh;
     const isFirst = this.kind === "none" && !isUnfinished(this.progress);
     const context = this.context;
-    Object.assign(this, { isStarting: true, isAskingAgain: false });
+    Object.assign(this, { isStarting: true, isAskingAgain: false, isOldChartShown: false });
+    if (isFresh) this.handle.focus();
     cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -183,7 +197,7 @@ export class Charting {
         const started = await exec("sh", ["-c", START_DRAW, "draw", folder, script, isUpdate ? "--update" : isFresh ? "--fresh" : ""]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
         if (this.context === context) {
-          Object.assign(this, { folder, big: null, isDrawing: true, progress: { step: "scan", isUpdate, done: 0, total: 0 } });
+          Object.assign(this, { folder, big: null, isDrawing: true, progress: { step: "scan", isUpdate, isFresh, done: 0, total: 0 } });
           this.watch(place, cx);
         }
       } catch (error) {

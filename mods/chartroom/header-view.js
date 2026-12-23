@@ -16,8 +16,8 @@ export class HeaderView {
   body(t, view, cx) {
     if (view) return this.chartBody(t, view);
     const { size, progress } = this;
-    const name = baseName(this.big?.folder ?? this.folder ?? this.place?.cwd ?? "");
-    if (this.isDrawing) return drawingScreen({ t, size, name, progress, isShown: this.arePartsShown(cx), onStop: (cx) => this.stop(cx) });
+    const name = this.chart?.name ?? baseName(this.big?.folder ?? this.folder ?? this.place?.cwd ?? "");
+    if (this.isDrawing) return drawingScreen({ t, size, name, progress, isShown: this.arePartsShown(cx), onStop: (cx) => this.stop(cx), onSeeChart: this.chart ? (cx) => this.showOldChart(true, cx) : null });
     if (this.big) return bigScreen({ t, size, name, files: this.big.files, onDraw: (cx) => this.draw(cx, { isAgreed: true }), onCancel: (cx) => this.leaveBig(cx) });
     if (this.isChecked && isUnfinished(progress)) return endedScreen({ t, size, progress, isShown: this.arePartsShown(cx), canDraw: !this.place.on, onDraw: (cx) => this.draw(cx), onPick: (cx) => this.togglePicker(cx) });
     return this.empty(t);

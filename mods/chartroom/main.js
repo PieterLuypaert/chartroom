@@ -68,7 +68,7 @@ export default class Chartroom extends View {
     });
     const model = stored(ASK_MODEL, null);
     Object.assign(this, { askModel: isModelName(model) ? model : null, isModelOpen: false, modelCursor: 0, modelList: cx.focus_handle() });
-    Object.assign(this, { isDrawMenuOpen: false, drawMenuCursor: 0, drawMenuList: cx.focus_handle(), isAskingAgain: false, big: null, partsShownOf: null });
+    Object.assign(this, { isDrawMenuOpen: false, drawMenuCursor: 0, drawMenuList: cx.focus_handle(), isAskingAgain: false, big: null, partsShownOf: null, isOldChartShown: false });
     Object.assign(this, { isSearching: false, found: [], foundCursor: 0, searchIndex: null, indexedChart: null, indexing: null, levelAsked: 0 });
     this.searchField = InputState.new({ placeholder: "Search the chart" });
     this.foundScroll = VirtualListScrollHandle.new();
@@ -149,6 +149,7 @@ export default class Chartroom extends View {
     this.error = "";
     this.isAskingAgain = false;
     this.big = null;
+    this.isOldChartShown = false;
     this.watchCount = (this.watchCount ?? 0) + 1;
     this.watched = null;
     if (view) Object.assign(this, view, { isChecked: true });
@@ -179,7 +180,7 @@ export default class Chartroom extends View {
     this.watchShown(cx);
     if (isOpen() && JSON.stringify(this.where()) !== this.context) this.refresh(cx);
     if (this.chart) this.followDive();
-    const view = this.chart ? this.view(cx) : null;
+    const view = this.chart && !this.isChartHidden() ? this.view(cx) : null;
     const failed = this.progress?.step === "failed" && !this.isDrawing && this.chart ? endedWords(this.progress, this.log) : "";
     const error = this.error || failed;
     return v_flex().id("chartroom").track_focus(this.handle).size_full().min_h(0).bg(t.chrome).text_size(13).text_color(t.foreground)
@@ -191,7 +192,7 @@ export default class Chartroom extends View {
       .on_hover((isHovered, cx) => !isHovered && this.resizeEnded(cx))
       .child(this.header(t, view))
       .when(Boolean(view), (el) => el.child(this.trail(t, view.level)))
-      .when(Boolean(view) && this.isDrawing, (el) => el.child(updateStrip({ t, progress: this.progress, onStop: (cx) => this.stop(cx) })))
+      .when(Boolean(view) && this.isDrawing, (el) => el.child(updateStrip({ t, progress: this.progress, onStop: (cx) => this.stop(cx), onSee: this.isDrawnFromScratch() ? (cx) => this.showOldChart(false, cx) : null })))
       .when(Boolean(view) && this.isAskingAgain && this.canDrawAgain(), (el) => el.child(againStrip({
         t,
         words: fromScratchWords({ name: this.chart.name, files: this.chart.files.size }),
