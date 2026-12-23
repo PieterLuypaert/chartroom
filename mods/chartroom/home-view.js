@@ -7,8 +7,9 @@ import { ICONS, stopPress, TYPE } from "./ui-kit.js";
 
 const WIDEST = 860;
 const NARROW = 480;
-const LETTER = 6.2;
+const LETTER = 6.4;
 const SUMMARY_LINES = 3;
+const SUMMARY_LINE = 17;
 
 const chip = (t, words) => div().flex_none().px(6).rounded(5).border_1().border_color(t.border).text_size(10.5).line_height("16px").text_color(t.muted).child(words);
 const icon = (t, name) => svg(`${ICONS}/${name}.svg`).size(15).flex_none().text_color(t.muted);
@@ -58,12 +59,12 @@ function footer(t, room, one, folder) {
 function card({ t, room, one, isAt, isOpening, folder, onOpen }) {
   const isRoomy = room.columns > 1;
   const words = one.summary || folder;
-  const summary = div().text_size(TYPE.label).line_height("17px").text_color(t.muted);
+  const summary = div().text_size(TYPE.label).line_height(`${SUMMARY_LINE}px`).text_color(t.muted);
   return v_flex().id(`home-${one.id}`).flex_1().min_w(0).gap(isRoomy ? 6 : 4).px(isRoomy ? 14 : 12).py(isRoomy ? 12 : 10).when(isRoomy, (el) => el.min_h(132))
     .rounded(12).border_1().border_color(isAt ? t.accent : t.border).bg(t.background).hover((s) => s.bg(t.hover)).cursor_pointer().tooltip(one.error ?? folder)
     .on_click((_e, cx) => onOpen(one, cx))
     .child(h_flex().gap(8).items_center().child(div().flex_1().min_w(0).truncate().text_size(13.5).line_height("20px").font_semibold().text_color(t.foreground).child(one.label)).children(chips(t, one, isOpening)))
-    .child(isRoomy ? summary.flex_1().max_h(17 * SUMMARY_LINES).overflow_hidden().child(shortened(words, Math.floor((room.card - 28) / LETTER) * SUMMARY_LINES - 6)) : summary.truncate().child(words))
+    .child(isRoomy ? summary.flex_none().max_h(SUMMARY_LINE * SUMMARY_LINES).overflow_hidden().child(shortened(words, Math.floor((room.card - 30) / LETTER), SUMMARY_LINES)) : summary.truncate().child(words))
     .when(isRoomy, (el) => el.child(div().flex_1()))
     .child(footer(t, room, one, folder));
 }

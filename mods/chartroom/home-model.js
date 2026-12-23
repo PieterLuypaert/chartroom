@@ -117,10 +117,29 @@ export function agoWords(iso, now = Date.now()) {
   return `${date.getDate()} ${MONTHS[date.getMonth()]}${date.getFullYear() === new Date(now).getFullYear() ? "" : ` ${date.getFullYear()}`}`;
 }
 
-export function shortened(text, most) {
-  if (text.length <= most) return text;
-  const start = text.slice(0, most);
-  const sentence = Math.max(start.lastIndexOf(". "), start.lastIndexOf("! "), start.lastIndexOf("? "));
-  if (sentence > most * 0.4) return start.slice(0, sentence + 1);
-  return `${start.slice(0, Math.max(start.lastIndexOf(" "), 1)).replace(/[\s,;:.–-]+$/, "")}…`;
+function endOfWhatFits(text, letters, lines) {
+  let line = 1;
+  let used = 0;
+  let end = 0;
+  for (const { 0: word, index } of text.matchAll(/\S+/g)) {
+    if (used && used + 1 + word.length > letters) {
+      line += 1;
+      used = 0;
+    }
+    used += (used ? 1 : 0) + word.length;
+    line += Math.ceil(used / letters) - 1;
+    used -= (Math.ceil(used / letters) - 1) * letters;
+    if (line > lines) return end || letters * lines - 1;
+    if (line < lines || used < letters) end = index + word.length;
+  }
+  return text.length;
+}
+
+export function shortened(text, letters, lines) {
+  const end = endOfWhatFits(text, letters, lines);
+  if (end >= text.length) return text;
+  const start = text.slice(0, end);
+  const sentence = Math.max(...[". ", "! ", "? "].map((stop) => `${start} `.lastIndexOf(stop)));
+  if (sentence > letters * lines * 0.4) return start.slice(0, sentence + 1);
+  return `${start.replace(/[\s,;:.–-]+$/, "")}…`;
 }

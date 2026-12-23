@@ -636,9 +636,30 @@ describe("the home model", () => {
     expect([said(0), said(0.5), said(3), said(13), said(36), said(37), said(24 * 5), said(24 * 11), said(24 * 400), agoWords(null, NOW)]).toEqual(["just now", "30 min ago", "3 h ago", "yesterday", "yesterday", "2 days ago", "5 days ago", "12 Dec", "18 Nov 2025", ""]);
   });
 
-  test("cuts a long summary at a sentence, else at a word", () => {
-    expect(shortened("Short.", 20)).toBe("Short.");
-    expect(shortened("Shows the tides. Warns the harbour by mail.", 30)).toBe("Shows the tides.");
-    expect(shortened("Shows the tides of every port, and warns", 32)).toBe("Shows the tides of every port…");
+  test("cuts a long summary at a sentence, else at a word, by the lines it takes", () => {
+    expect(shortened("Short.", 10, 3)).toBe("Short.");
+    expect(shortened("Shows the tides. Warns the harbour by mail.", 10, 3)).toBe("Shows the tides.");
+    expect(shortened("Shows the tides. Warns the harbour.", 17, 1)).toBe("Shows the tides.");
+    expect(shortened("Shows the tides of every port, and warns", 16, 2)).toBe("Shows the tides of every port…");
+    expect(shortened("one two six ten", 7, 2)).toBe("one two six ten");
+    expect(shortened("one two six ten more", 7, 2)).toBe("one two six…");
+    expect(shortened("a harbourmaster b c d", 8, 3)).toBe("a harbourmaster b…");
+    expect(shortened("x".repeat(50), 10, 2)).toBe(`${"x".repeat(19)}…`);
+  });
+
+  test("a summary has the height of its own lines, and only the room under it grows", async () => {
+    const panel = await ready();
+    const summaryOf = (width) => {
+      panel.resized({ width, height: 700 }, cx);
+      const card = withId(panel.render(cx), "home-:/code/tide");
+      const summary = allIn(card).find((one) => one.kids.includes("What Tide tables does."));
+      return { summary, growing: card.kids.filter((one) => called(one, "flex_1").length) };
+    };
+    for (const width of [560, 900, 1600]) {
+      const { summary, growing } = summaryOf(width);
+      expect([called(summary, "flex_1").length, called(summary, "flex_none").length, growing.length]).toEqual([0, 1, 1]);
+      const [[line], [most]] = [called(summary, "line_height")[0], called(summary, "max_h")[0]];
+      expect(most % parseFloat(line)).toBe(0);
+    }
   });
 });
