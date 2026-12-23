@@ -3,7 +3,7 @@ import { LINE_WIDTH, BUSY_LINES, quietAlpha, FADE, frameOf, geometryOf, litGeome
 import { thin } from "./ui-kit.js";
 import { elkCard, plainCard } from "./cards.js";
 
-export function chartView({ t, laid, selected, hovered, lighted = new Set(), impact = null, isInstant = false, onPick, onHover, levelKey, fade = FADE, isEntering, isLitEntering, isMoving }) {
+export function chartView({ t, laid, selected, hovered, lighted = new Set(), reading = new Set(), news = new Set(), impact = null, isInstant = false, onPick, onHover, levelKey, fade = FADE, isEntering, isLitEntering, isMoving }) {
   const drawn = laid.drawn ?? laid;
   const frame = laid.drawn ? frameOf(laid) : null;
   const lines = drawn.lines ?? drawn.curves;
@@ -22,7 +22,7 @@ export function chartView({ t, laid, selected, hovered, lighted = new Set(), imp
     const one = impact.cards.get(box.id) ?? null;
     return { impact: one, isSource: impact.sources.has(box.id), isDimmed: !impact.sources.has(box.id) && !one, chain: one && impact.chainOf ? impact.chainOf(one.ref) : null };
   };
-  const card = (box) => (isElk ? elkCard : plainCard)(t, { ...box, isLighted: lighted.has(box.id), isInstant, ...impactFor(box) }, box.id === selected, onPick, onHover, zoom, laid.direction);
+  const card = (box) => (isElk ? elkCard : plainCard)(t, { ...box, isLighted: lighted.has(box.id), isRead: reading.has(box.id), hasNews: news.has(box.id), isInstant, ...impactFor(box) }, box.id === selected, onPick, onHover, zoom, laid.direction);
   const litKey = impact ? `impact-${[...impact.lines].sort().join("|")}` : `${selected}-${lighted.size}`;
   return div().id(`level-${levelKey}`).relative().when(isElk, (el) => el.w(laid.width)).when(!isElk, (el) => el.w_full()).h(laid.height)
     .opacity(isEntering ? 0 : 1).transition("opacity", fade)

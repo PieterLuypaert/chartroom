@@ -46,6 +46,7 @@ export class Viewport {
     const isChange = this.hasSize && Math.round(size.width) !== Math.round(this.size.width);
     this.size = size;
     this.hasSize = true;
+    this.fitQuestion();
     if (isChange && this.chart) this.moving(cx);
     cx.notify();
   }

@@ -59,6 +59,7 @@ export class Charting {
     this.searchField?.release();
     this.foundScroll?.release();
     this.projectScroll?.release();
+    this.detailsScroll?.release();
     this.modelList?.release();
     this.drawMenuList?.release();
   }

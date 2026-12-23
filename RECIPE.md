@@ -86,24 +86,35 @@ card to see what it uses and what uses it. Double-click one with › to go insid
 name, a pill with its kind word, **Inside ›** when it opens or **Open** (a pen icon) when it is a file, and its summary. Then **Explain this** (10px
 radius, accent frame at alpha `55` on accent at alpha `10`, a search icon, "Your Claude reads it: what it
 does, how it works, what to watch out for", an `e` keycap); once asked, an 8px box with a 6px accent dot,
-"Explained by your Claude · Sonnet" (the model it ran on), "N lit on the chart" and the Markdown text. For a file: its path, line count and
+"Your Claude explains <card>" over the wait, then "Explained by your Claude · Sonnet" (the model it ran on), "N lit on the chart" and the Markdown text. For a file: its path, line count and
 routes, each a row that lights under the pointer and opens the file at its line. Then "Uses  N" and "Used by  N", one 28px row per card: icon, name, what the link carries ("3
 links" when nothing is named). Then "Asked  N", at most 8 answer cards (8px radius, `t.background`, accent
 frame while lit): the question in medium with the model it was asked on beside it in 11px `t.dim`
-("Opus"), then the answer in Markdown, "Your Claude is reading the
-code…" with **Stop**, or "No answer: …" in `t.blocked`; a finished answer that names cards adds "3 on the
-chart: click to light them". At the foot: "Ask your Claude about <card or level>", a 30px field (accent
-frame while typing; placeholder "What does it do? What breaks if it goes?"), the model button and a solid
-**Ask** button. The model button is 30px high with an 8px radius and a 1px `t.border` frame (`t.accent`
-while open): the model chosen in 12px `t.muted` and a 12px chevron-down. Open, a list hangs over it from its
-right edge, 170px wide on `t.background` with a `t.border` frame and an 8px radius: "Ask on" in 11px medium
-`t.muted`, then a 28px row per model (Default, Opus 5.5, Opus 5, Opus 4.8, Sonnet 5.5, Sonnet 5, Sonnet 4.6),
-`t.selected` under the keys and a
+("Opus"), then the answer in Markdown, the wait, or "No answer: …" in `t.blocked`; a finished answer that
+names cards adds "3 on the chart: click to light them".
+
+The wait stands where the text will come: three 9px lines of 97, 90 and 58% that breathe (`loop` on their
+opacity, 35 to 100%, each at a pace of its own), then a breathing 6px `t.working` dot, "Your Claude is reading
+the code" (an explanation: "Your Claude is reading it") and a framed **Stop**. The text fades in over it in
+400 ms. On the chart, the card asked about breathes under an accent frame and an accent ground at alpha `2b`,
+and one whose answer came while another card was picked carries a 9px accent dot on its top right corner. A
+card inside a part shows both on that part on the levels above.
+
+At the foot, the question box: 12px radius on `t.background`, its frame `t.accent` while typing. In it, "About
+<card or level>" in 11px with its kind's icon, the field (placeholder "Ask your Claude about it", one line
+growing to five), and a row with the model button, "↵ ask · ⇧↵ new line" once there are words, and a solid
+**Ask**, `t.raised` and inert without words. Above it, until something is asked about this card or level or
+other words are typed, two or three suggestions as 24px pills. In a side panel whose details are under 320px
+high it is one row (icon, name, field, model, **Ask**) without suggestions. The model button is 26px high,
+frameless, `t.hover` under the pointer and `t.selected` while open: the model chosen in 12px `t.muted` and a
+12px chevron-down. Open, a list hangs over it, 170px wide on `t.background` with a `t.border` frame and an 8px
+radius: "Ask on" in 11px medium `t.muted`, then a 28px row per model (Default, Opus 5.5, Opus 5, Opus 4.8,
+Sonnet 5.5, Sonnet 5, Sonnet 4.6), `t.selected` under the keys and a
 `t.accent` check on the chosen one.
 
 The details' type (`TYPE` in `chart.js`): names 13px; a summary, an explanation, an answer and the field
-13px with a 20px line height; a question asked and "Explain this" 13px; what a line carries, the hint, "Your
-Claude reads it…" and "Not explained" 12px; the headings ("Uses", "Used by", "Asked") 11px medium in
+13px with a 20px line height; a question asked and "Explain this" 13px; what a line carries, the hint, a
+suggestion and "Not explained" 12px; the headings ("Uses", "Used by", "Asked") 11px medium in
 `t.muted`, and a path, the pill, a method chip, "Explained by your Claude" and "lit on the chart" 11px.
 Nothing in the details is under 11px. Herdr has no text size setting for mods: its zoom scales them all.
 
@@ -266,12 +277,15 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   that will not start, is said in the status bar.
 - **Explain.** Picking a card shows its kept explanation at once if the card has not changed since, else
   **Explain this**. That button or `e` has Claude explain the card in the background (about 120 words); the
-  cards it names light up. Explanations are kept per card until its code or links change: an update that
+  cards it names light up. It goes on when another card is picked; **Stop** ends it and puts **Explain this**
+  back. Explanations are kept per card until its code or links change: an update that
   leaves a card alone leaves its explanation.
-- **Ask.** `a` focuses the field, `↵` or **Ask** sends, `esc` leaves the field. Answers are listed per card
+- **Ask.** `a` focuses the field, `↵` or **Ask** sends, `⇧↵` starts a new line, `esc` leaves the field. A
+  suggestion fills the field and sends nothing. The details scroll to the question just asked. Answers are listed per card
   (a picked card lists only the questions about it, from any level) and per level (with nothing picked,
   only that level's own). Clicking a finished answer lights the cards it names; again turns them off.
-  **Stop** ends one still running. The model button or `m` opens the list of models: `↑↓` move, `↵` or a
+  **Stop** ends one still running, and one still running after 31 minutes counts as failed. An answer that
+  came while another card was picked leaves a dot on its card until that card is picked. The model button or `m` opens the list of models: `↑↓` move, `↵` or a
   click picks, `esc` closes. A question is asked on the model picked (Default: the person's Claude Code
   default, no `--model`), remembered per copy in `localStorage`. "Explain this" always runs on `sonnet` (or
   `$CHARTROOM_DESCRIBE_MODEL`), whatever the list says.
@@ -331,9 +345,10 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   A step takes about 7 ms on a level of 24 cards and 12 ms on one of 60. `dive-model.js`, pure: `nearZoom` (how
   near a card is brought), `cameraAt` (the zoom and the card's place at a share of the way) and `inSight`.
 - `chart.js`: `chartView` (cards; lines as `PathBuilder` paths through `window.paint_path`; port rings;
-  bands), `detailsView` (details, explanation, answers, ask bar; `TextView.markdown`, `Input`),
-  `searchBox` (the header's box, its field with `SEARCH_KEYS`, and the dropdown), `dropdownFrame` (the
-  frame both dropdowns share). `drawing-screen.js`: the screens of a first drawing, one that ended early and
+  bands), `detailsView` (the details). `asking-view.js`: the explanation, the answers, the wait and the question
+  box (`TextView.markdown`, `Textarea`). In a `Textarea` `↵` adds a line before it submits, so `ASK_KEYS` binds
+  it to asking, in the box's own key context. `search-box.js`: `searchBox` (the header's box, its field with
+  `SEARCH_KEYS`, and the dropdown). `dropdown.js`: `dropdownFrame` (the frame both dropdowns share). `drawing-screen.js`: the screens of a first drawing, one that ended early and
   the card before a big one, with their sums in `drawing-model.js`, pure (steps, share, time left, how many cards fit).
   `drawing.js`: the update strip, changed strip,
   `drawMenu` and `DRAW_WAYS` (the menu beside Update), `againStrip`, `endedWords`. `projects.js`: the picker's rows and dropdown, its projects grouped by `pickerItems` (in
@@ -527,6 +542,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   it again without asking, and so does an update that changed a file in another part.
 - `o` on a file card opens it in your editor on the right, and a click on `GET /tides/:port` in the details of
   the tide tables' `tides.ts` opens it at line 4. With `$VISUAL` and `$EDITOR` unset, that is `vi`.
+- While an answer or an explanation is on its way its place breathes, and so does its card on the chart, also
+  with another card picked; when it comes then, the card carries a dot until it is picked.
+- `⇧↵` starts a new line in the question box and `↵` asks. A suggestion only fills it.
 - A question asked with a card picked is listed only on that card; with nothing picked, only that level's
   questions show. Clicking an answer lights its cards.
 - After a commit, the "The code moved on since this chart" strip appears within 30s, and **Update the

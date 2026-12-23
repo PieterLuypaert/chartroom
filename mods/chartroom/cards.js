@@ -33,6 +33,14 @@ function framed(el, t, box, isSelected, onPick, onHover, zoom = 1) {
 
 const DIMMED = 0.35;
 
+function askMarks(t, box, radius, zoom = 1) {
+  return [
+    ...(box.isRead ? [div().id(`reading-${box.id}`).absolute().top(-1).left(-1).w(box.w).h(box.h).rounded(radius).border_1().border_color(t.accent).bg(thin(t.accent, "2b"))
+      .loop("opacity", { from: 0.25, to: 1, period: 2200 })] : []),
+    ...(box.hasNews ? [div().id(`news-${box.id}`).absolute().top(-4 * zoom).right(-4 * zoom).size(9 * zoom).rounded_full().bg(t.accent)] : []),
+  ];
+}
+
 const STEP_TINTS = ["40", "26", "14"];
 
 const impactTint = (t, box) => (box.impact ? thin(t.accent, STEP_TINTS[Math.min(box.impact.steps, STEP_TINTS.length) - 1]) : null);
@@ -58,6 +66,7 @@ export function elkCard(t, box, isSelected, onPick, onHover, zoom, direction) {
   const isMarked = Boolean(box.isSource || box.impact);
   if (!box.isInside || box.kind === "external") {
     return framed(h_flex(), t, box, isSelected, onPick, onHover, zoom).rounded(box.h / 2).bg(ground).pl(13 * zoom).pr(11 * zoom).gap(7 * zoom).items_center()
+      .children(askMarks(t, box, box.h / 2, zoom))
       .child(isMarked ? impactMark(t, box, 15 * zoom, zoom, true) : svg(iconOf(box)).size(13 * zoom).flex_none().text_color(t.muted))
       .child(div().flex_1().min_w(0).truncate().text_size(12.5 * zoom).text_color(t.muted).child(box.label))
       .when(box.isOpenable, (el) => el.child(chevron(t, 11 * zoom)));
@@ -75,6 +84,7 @@ export function elkCard(t, box, isSelected, onPick, onHover, zoom, direction) {
   const lead = isMarked ? impactMark(t, box, 20 * zoom, zoom)
     : div().size(20 * zoom).flex_none().rounded(5 * zoom).bg(t.raised).flex().items_center().justify_center().child(svg(iconOf(box)).size(12 * zoom).text_color(t.muted));
   return framed(h_flex(), t, box, isSelected, onPick, onHover, zoom).rounded(9 * zoom).bg(ground).pl(14 * zoom).pr(11 * zoom).gap(8 * zoom).items_center()
+    .children(askMarks(t, box, 9 * zoom, zoom))
     .child(lead)
     .child(v_flex().flex_1().min_w(0).gap(4 * zoom).justify_center().child(name).children(words)
       .when(Boolean(route), (el) => el.child(routeChip(t, route, box.routes.length - 1, zoom))));
@@ -98,6 +108,7 @@ export function plainCard(t, box, isSelected, onPick, onHover) {
     : div().size(16).flex_none().flex().items_center().justify_center().child(svg(iconOf(box)).size(13).text_color(isInside ? t.muted : t.dim));
   return framed(h_flex(), t, box, isSelected, onPick, onHover).pl(13).pr(10).gap(6).items_center().rounded(8)
     .bg(isSelected ? t.selected : impactTint(t, box) ?? (isInside ? t.background : t.chrome))
+    .children(askMarks(t, box, 8))
     .child(lead)
     .child(v_flex().flex_1().min_w(0).gap(2).justify_center().child(name).child(second));
 }

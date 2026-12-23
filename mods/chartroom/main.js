@@ -1,7 +1,8 @@
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, InputState, VirtualListScrollHandle } from "gpui-base";
+import { v_flex, h_flex, InputState, ScrollHandle, TextareaState, VirtualListScrollHandle } from "gpui-base";
 import { nextCommand, panes, props, run, spaces, theme } from "herdr";
 import { SEARCH_KEYS } from "./search-box.js";
+import { ASK_KEYS } from "./asking-view.js";
 import { isModelName } from "./models.js";
 import { fromScratchWords } from "./find.js";
 import { againStrip, changedStrip, endedWords, updateStrip } from "./drawing.js";
@@ -51,13 +52,15 @@ export default class Chartroom extends View {
     Object.assign(this, { layouts: new Map(), laying: new Set(), chartVersion: 0, lastVersion: 0, zoom: null, hovered: null, aheadCount: 0 });
     Object.assign(this, { plain: new Map(), plainLaying: new Set() });
     Object.assign(this, { asks: [], asksFolder: null, waitingFor: null, shownAnswer: null, isTyping: false });
-    Object.assign(this, { explanation: null, explainCount: 0, explaining: null });
+    Object.assign(this, { explanation: null, explainCount: 0, asked: null, arriving: null, questionRows: 0 });
     this.detailsFolded = stored(FOLDED_SETTING, false) === true;
     const size = (key) => (typeof stored(key, null) === "number" ? stored(key, null) : null);
     this.detailsDragged = { width: size(DETAILS_WIDTH_SETTING), height: size(DETAILS_HEIGHT_SETTING) };
     Object.assign(this, { resizing: null, isOnEdge: false });
-    this.question = InputState.new({ placeholder: "What does it do? What breaks if it goes?" });
-    this.question.on("submit", (_e, cx) => this.ask(cx));
+    this.question = TextareaState.new({ placeholder: "Ask your Claude about it" });
+    this.fitQuestion();
+    this.question.on("change", (_e, cx) => cx.notify());
+    this.question.on("submit", (e, cx) => this.submitted(e, cx));
     this.question.on("focus", (_e, cx) => {
       this.isTyping = true;
       cx.notify();
@@ -73,10 +76,11 @@ export default class Chartroom extends View {
     this.searchField = InputState.new({ placeholder: "Search the chart" });
     this.foundScroll = VirtualListScrollHandle.new();
     this.projectScroll = VirtualListScrollHandle.new();
+    this.detailsScroll = ScrollHandle.new();
     this.searchField.on("change", (_e, cx) => this.searchFor(cx));
     this.searchField.on("submit", (_e, cx) => this.jumpTo(this.found[this.foundCursor], cx));
     this.searchField.on("blur", (_e, cx) => this.leaveSearch(cx));
-    cx.bind_keys(SEARCH_KEYS);
+    cx.bind_keys([...SEARCH_KEYS, ...ASK_KEYS]);
     Object.assign(this, { pan: { x: 0, y: 0 }, drag: null, didDrag: false, viewSize: null, isWheeling: false, wheelCount: 0 });
     this.isCardClick = false;
     Object.assign(this, { impact: null, impactAsked: 0, impactPlaced: new WeakMap(), statusNote: "", noteCount: 0 });

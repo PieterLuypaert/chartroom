@@ -11,10 +11,14 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A drawing that is stopped, fails or dies keeps the files it described, and the next one asks Claude only for the rest.
 - A first drawing shows the chart appear: the app's parts come up as cards that fill as their files are described, with how far it is and about how long it still takes. A drawing that ended early keeps that map on screen, with **Go on from here**. Drawing again from scratch shows the same screen, and an update shows which parts changed and fills those, both with the old chart one press away.
 - Before a first drawing of more than 5,000 code files, the Chartroom says how many files, calls to Claude and minutes it takes, and waits for **Draw it**.
+- While your Claude answers or explains, the answer's place and the card you asked about breathe, also with another card picked, and an answer that came meanwhile leaves a dot on its card. An explanation can be stopped too.
+- The question box grows with your question up to five lines (`⇧↵` starts a new one), says what you ask about, and suggests a few questions to start with.
 
 ### Changed
 
 - When your Claude's usage limit is full, a drawing stops at once and says so, with when it resets, instead of failing batch after batch.
+- The details scroll to a question once you ask it, and **Ask** is dim while there is nothing to ask.
+- A question whose process died, such as when the computer restarted, ends as failed after 31 minutes instead of waiting forever.
 
 ## [1.1.0] - 2026-12-20
 

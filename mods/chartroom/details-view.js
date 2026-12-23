@@ -10,6 +10,7 @@ import { isUnfinished } from "./drawing-model.js";
 import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, isTab, baseName, store } from "./shared.js";
 
 const LOW_VIEW = 700;
+const LOW_DETAILS = 320;
 
 export class DetailsView {
   detailsToggle(t) {
@@ -25,7 +26,7 @@ export class DetailsView {
     const details = this.selected ? detailsOf(view.level, this.selected) : null;
     const isWide = this.isWide();
     const onPick = (card, isOpening, cx) => this.pick(card, isOpening, cx);
-    const explain = { record: this.explanation?.card === this.selected ? this.explanation : null, onExplain: (cx) => this.explainSoon(cx, true) };
+    const explain = { record: this.explanation?.card === this.selected ? this.explanation : null, isArriving: Boolean(this.selected) && this.arriving?.key === this.selected, onExplain: (cx) => this.explainSoon(cx, true), onStop: (cx) => this.stopExplaining(cx) };
     const onEdit = details?.card.kind === "file" && this.editorPlace() ? (line, cx) => this.openFile(details.card, line, cx) : null;
     const aside = detailsView({ t, details, level: view.level, chart: this.chart, onPick, onOpen: (card, cx) => this.open(card, cx), ask: this.askView(), explain, impact: details ? this.impactAsk(details.card, view.level) : null, onEdit });
     const body = isWide ? h_flex() : v_flex();
@@ -56,6 +57,10 @@ export class DetailsView {
   detailsShown(isWide, isLive = true) {
     const live = isLive && this.resizing?.isWide === isWide ? this.resizing.size : null;
     return detailsSize({ isWide, panel: this.size, dragged: live ?? this.detailsDragged[isWide ? "width" : "height"] });
+  }
+
+  isLow() {
+    return !this.isWide() && this.detailsShown(false) < LOW_DETAILS;
   }
 
   edge(t, isWide) {
@@ -90,6 +95,7 @@ export class DetailsView {
     const zoom = Number(settings()?.zoom) || 1;
     const by = ((isWide ? e.position.x : e.position.y) - from) / zoom;
     this.resizing.size = detailsSize({ isWide, panel: this.size, dragged: start - by });
+    this.fitQuestion();
     cx.notify();
   }
 
@@ -103,6 +109,7 @@ export class DetailsView {
   keepDetailsSize(key, size, cx) {
     this.detailsDragged[key] = size;
     store(key === "width" ? DETAILS_WIDTH_SETTING : DETAILS_HEIGHT_SETTING, size);
+    this.fitQuestion();
     this.moving(cx);
     cx.notify();
   }
@@ -115,7 +122,7 @@ export class DetailsView {
     const motion = { levelKey: `${this.levelCount}`, fade: this.levelFade, isEntering: this.isEntering, isLitEntering: this.isLitEntering, isMoving: this.isMoving };
     return v_flex().when(Boolean(this.dive), (el) => el.absolute().left(0).top(this.dive.top))
       .when(Boolean(view.note), (el) => el.child(div().px(16).pt(8).text_size(11.5).text_color(t.dim).child(view.note)))
-      .child(chartView({ t, laid: this.laidOnTheWay(view.laid), selected: this.selected, hovered: this.dive ? null : this.hovered, lighted: this.lighted(), impact: this.impactHere(view.level), isInstant: this.isWheeling || Boolean(this.dive), onPick: (card, isOpening, cx) => this.pickOnChart(card, isOpening, cx), onHover: (id, isHovered, cx) => this.hover(id, isHovered, cx), ...motion }));
+      .child(chartView({ t, laid: this.laidOnTheWay(view.laid), selected: this.selected, hovered: this.dive ? null : this.hovered, lighted: this.lighted(), reading: this.cardsRead(), news: this.cardsWithNews(), impact: this.impactHere(view.level), isInstant: this.isWheeling || Boolean(this.dive), onPick: (card, isOpening, cx) => this.pickOnChart(card, isOpening, cx), onHover: (id, isHovered, cx) => this.hover(id, isHovered, cx), ...motion }));
   }
 
   heading(t, level) {
