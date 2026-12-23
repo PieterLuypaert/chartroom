@@ -10,6 +10,8 @@ export const quietAlpha = (isBusy, isFocused) => (isBusy ? (isFocused ? "26" : "
 
 export const FADE = { duration: 180, easing: "ease-out" };
 
+export const DIVE_FADE = { duration: 300, easing: "ease-out" };
+
 export const GLIDE = { duration: 220, easing: "ease-out" };
 
 const RADIUS = 9;

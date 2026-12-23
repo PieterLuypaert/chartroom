@@ -1,7 +1,7 @@
 import { exec } from "herdr";
 import { isLevelReady, levelInSlices, levelOf } from "./level-model.js";
 import { elkLevel, fromElk, layOut } from "./layout.js";
-import { prebuildLines } from "./lines.js";
+import { DIVE_FADE, prebuildLines } from "./lines.js";
 import { FOLDED_SETTING, pauseOn, store } from "./shared.js";
 
 const WIDE = 900;
@@ -195,22 +195,32 @@ export class Levels {
   }
 
   open(card, cx) {
-    if (!card?.isOpenable) return;
-    this.showLevel(card.part, null, cx);
+    if (!card?.isOpenable || this.dive?.isInto) return;
+    this.diveInto(card.id, cx, (cx) => this.showLevel(card.part, null, cx, () => {
+      this.levelFade = DIVE_FADE;
+    }));
   }
 
   up(cx) {
+    if (this.dive?.isInto) {
+      this.levelAsked += 1;
+      this.endDive();
+      this.moving(cx);
+      cx.notify();
+      return true;
+    }
     if (this.focus === null) return false;
     const from = this.focus;
     const parent = this.chart.nodes.get(from)?.parent ?? null;
-    this.showLevel(parent === from ? null : parent, `n:${from}`, cx);
+    this.showLevel(parent === from ? null : parent, `n:${from}`, cx, (cx) => this.diveOutOf(`n:${from}`, cx));
     return true;
   }
 
   goTo(part, cx) {
     let child = this.focus;
     for (let depth = 0; child !== null && depth < 64 && (this.chart.nodes.get(child)?.parent ?? null) !== part; depth += 1) child = this.chart.nodes.get(child)?.parent ?? null;
-    this.showLevel(part, child === null ? null : `n:${child}`, cx);
+    const picked = child === null ? null : `n:${child}`;
+    this.showLevel(part, picked, cx, (cx) => this.diveOutOf(picked, cx));
   }
 
   step(view, by) {

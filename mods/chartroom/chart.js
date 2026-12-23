@@ -3,7 +3,7 @@ import { LINE_WIDTH, BUSY_LINES, LIT_LINE_WIDTH, quietAlpha, FADE, geometryOf, p
 import { thin } from "./ui-kit.js";
 import { elkCard, plainCard } from "./cards.js";
 
-export function chartView({ t, laid, selected, hovered, lighted = new Set(), impact = null, isInstant = false, onPick, onHover, levelKey, isEntering, isLitEntering, isMoving }) {
+export function chartView({ t, laid, selected, hovered, lighted = new Set(), impact = null, isInstant = false, onPick, onHover, levelKey, fade = FADE, isEntering, isLitEntering, isMoving }) {
   const lines = laid.lines ?? laid.curves;
   const touches = (line, id) => Boolean(id) && (line.from === id || line.to === id);
   const isLighted = (line) => lighted.has(line.from) && lighted.has(line.to);
@@ -22,7 +22,7 @@ export function chartView({ t, laid, selected, hovered, lighted = new Set(), imp
   const card = (box) => (isElk ? elkCard : plainCard)(t, { ...box, isLighted: lighted.has(box.id), isInstant, ...impactFor(box) }, box.id === selected, onPick, onHover, zoom, laid.direction);
   const litKey = impact ? `impact-${[...impact.lines].sort().join("|")}` : `${selected}-${lighted.size}`;
   return div().id(`level-${levelKey}`).relative().when(isElk, (el) => el.w(laid.width)).when(!isElk, (el) => el.w_full()).h(laid.height)
-    .opacity(isEntering ? 0 : 1).transition("opacity", FADE)
+    .opacity(isEntering ? 0 : 1).transition("opacity", fade)
     .children([
       ...(laid.bands ?? []).map((band) => div().absolute().left(band.x).top(band.y + 9 * zoom).w(band.w).h(1).bg(t.border)),
       ...painted(all.strokes, thin(t.dim, quietAlpha(lines.length > BUSY_LINES, isFocused)), "lines", isMoving),
