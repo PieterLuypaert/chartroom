@@ -1,5 +1,5 @@
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, InputState, ScrollHandle, TextareaState, VirtualListScrollHandle } from "gpui-base";
+import { v_flex, InputState, ScrollHandle, TextareaState, VirtualListScrollHandle } from "gpui-base";
 import { nextCommand, panes, props, run, spaces, theme } from "herdr";
 import { SEARCH_KEYS } from "./search-box.js";
 import { ASK_KEYS } from "./asking-view.js";
@@ -17,6 +17,7 @@ import { Finding } from "./finding.js";
 import { Picking } from "./picking.js";
 import { Editing } from "./editing.js";
 import { Keys } from "./keys.js";
+import { keysStrip } from "./keys-view.js";
 import { HeaderView } from "./header-view.js";
 import { DetailsView } from "./details-view.js";
 
@@ -83,7 +84,7 @@ export default class Chartroom extends View {
     cx.bind_keys([...SEARCH_KEYS, ...ASK_KEYS]);
     Object.assign(this, { pan: { x: 0, y: 0 }, drag: null, didDrag: false, viewSize: null, isWheeling: false, wheelCount: 0 });
     this.isCardClick = false;
-    Object.assign(this, { impact: null, impactAsked: 0, impactPlaced: new WeakMap(), statusNote: "", noteCount: 0 });
+    Object.assign(this, { impact: null, impactAsked: 0, impactPlaced: new WeakMap(), statusNote: "", noteCount: 0, isKeysOpen: false });
     this.impactDirection = stored(IMPACT_WAY_SETTING, "usedBy") === "uses" ? "uses" : "usedBy";
     this.impactDirectOnly = stored(IMPACT_DIRECT_SETTING, false) === true;
     this.headingHeight = null;
@@ -205,8 +206,7 @@ export default class Chartroom extends View {
       .when(Boolean(view) && !this.isAskingAgain && !this.isDrawing && this.isBehind(), (el) => el.child(changedStrip({ t, changed: this.changed, isOwn: this.kind === "chartroom", onUpdate: (cx) => this.draw(cx) })))
       .when(Boolean(error), (el) => el.child(div().flex_none().px(16).py(6).text_size(12).line_height("17px").text_color(t.blocked).child(error)))
       .child(this.body(t, view, cx))
-      .child(h_flex().flex_none().h(28).px(14).items_center().border_t(1).border_color(t.border).text_size(11.8).text_color(t.dim)
-        .child(div().truncate().child(this.statusNote || this.hints(view))));
+      .when(!view, (el) => el.child(keysStrip(this.overChart(t, null))));
   }
 }
 

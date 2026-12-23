@@ -7,7 +7,7 @@ import { chartView } from "./chart.js";
 import { detailsView } from "./details.js";
 import { endedWords } from "./drawing.js";
 import { isUnfinished } from "./drawing-model.js";
-import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, isTab, baseName, store } from "./shared.js";
+import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, baseName, store } from "./shared.js";
 
 const LOW_VIEW = 700;
 const LOW_DETAILS = 320;
@@ -48,7 +48,8 @@ export class DetailsView {
         .child(v_flex().absolute().left(-this.pan.x).top(-this.pan.y)
           .when(isWide && Boolean(view.laid), (el) => el.child(this.heading(t, view.level)))
           .child(this.canvas(t, view)))
-        .when(Boolean(view.laid?.lines), (el) => el.child(this.zoomControls(t))))
+        .when(Boolean(view.laid?.lines), (el) => el.child(this.zoomControls(t)))
+        .children(this.overChart(t, view)))
       .when(isWide && !this.detailsFolded, (el) => el.child(div().flex_none().relative().w(this.detailsShown(true)).h_full().border_l(1).border_color(t.border)
         .child(aside).child(this.edge(t, true))))
       .when(!isWide && !this.detailsFolded, (el) => el.child(div().flex_none().relative().h(this.detailsShown(false)).border_t(1).border_color(t.border)
@@ -145,10 +146,7 @@ export class DetailsView {
     const button = (id, width, child, tip, action) => div().id(id).h(22).min_w(width).px(5).flex().items_center().justify_center().rounded(5).text_size(12).text_color(t.muted)
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip(tip).on_click(action).child(child);
     return h_flex().id("zoom").absolute().right(12).bottom(12).p(2).gap(1).items_center().rounded(8).border_1().border_color(t.border).bg(t.background).shadow_md().cursor_default()
-      .on_mouse_down("left", (_e, cx) => {
-        this.handle.focus();
-        cx.stop_propagation();
-      })
+      .on_mouse_down("left", (_e, cx) => this.keepPress(cx))
       .child(button("zoom-out", 22, "−", "Zoom out (−)", (_e, cx) => this.zoomTo(this.zoomNow() / ZOOM_STEP, cx)))
       .child(button("zoom-fit", 42, `${Math.round(this.zoomNow() * 100)}%`, "Fit the width (0)", (_e, cx) => this.zoomTo(null, cx)))
       .child(button("zoom-in", 22, "+", "Zoom in (+)", (_e, cx) => this.zoomTo(this.zoomNow() * ZOOM_STEP, cx)));
@@ -172,32 +170,5 @@ export class DetailsView {
         .when(!this.place.on, (el) => el.child(button("draw", this.isStarting ? "Starting…" : ended ? "Try again" : "Draw the chart", true, (_e, cx) => this.draw(cx))))
         .child(button("pick", "Pick another project", false, (_e, cx) => this.togglePicker(cx))))
       .when(Boolean(this.place.on), (el) => el.child(div().text_size(11.5).text_color(t.dim).child("Drawing a chart needs the project on this computer.")));
-  }
-
-  hints(view) {
-    if (this.isPicking) return "↑↓ pick  ·  ↵ chart it  ·  esc close";
-    if (view && this.isSearching) return "↑↓ pick  ·  ↵ go there  ·  esc close";
-    if (view && this.isModelOpen) return "↑↓ pick  ·  ↵ ask on it  ·  esc back";
-    if (view && this.isDrawMenuOpen) return "↑↓ pick  ·  ↵ do it  ·  esc back";
-    const close = isTab() ? [] : ["esc close"];
-    if (this.isDrawing && !view) return ["s stop", ...(this.chart ? ["esc see the chart"] : close)].join("  ·  ");
-    if (this.big && !view) return "↵ draw it  ·  esc not now  ·  p project";
-    if (!view) return [this.place?.cwd && !this.place.on ? (isUnfinished(this.progress) ? "u go on" : "u draw") : "", "p project", ...close].filter(Boolean).join("  ·  ");
-    const card = this.cardOf(view, this.selected);
-    const keys = ["↑↓ pick", "/ search"];
-    if (this.liveImpact()) keys.push("i impact off");
-    else if (card) keys.push("i impact");
-    if (card?.isOpenable) keys.push("↵ inside");
-    if (card?.kind === "file" && this.editorPlace()) keys.push("o open");
-    if (view.level.focus !== null) keys.push("⌫ up");
-    if (view.laid?.lines) keys.push("−+ zoom");
-    if (this.folder && !this.place?.on) keys.push("a ask", "m model", "e explain");
-    keys.push(`d details ${this.detailsFolded ? "off" : "on"}`);
-    keys.push("p project", this.isDrawing ? "s stop" : "u update");
-    const isAsking = this.isAskingAgain && this.canDrawAgain();
-    if (this.isDrawnOver()) keys.push("⇧U see the drawing");
-    if (this.canDrawAgain()) keys.push(isAsking ? "esc not now" : "⇧U draw again");
-    if (!isTab()) keys.push("f full size");
-    return [...keys, ...(isAsking ? [] : close)].join("  ·  ");
   }
 }

@@ -55,8 +55,17 @@ Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` 
   whose 1px line is `t.accent` while pointed at or dragged; a double-click puts the default size back. The
   details follow the pointer, and the chart is laid out again once, when the drag ends. The panel's own
   strip, not Herdr's `h_resizable`, whose handle takes neither a double-click nor the theme's accent.
-- **Status bar, 28px** (11.8px `t.dim`, top border): only the keys that work now, joined by "  ·  ", such
-  as "↑↓ pick · / search · ↵ inside (or `o open` on a file) · ⌫ up · −+ zoom · a ask · e explain · d details on · p project · u update".
+- **No status bar.** The keys are behind a `?`: a 28px button 12px from the bottom left corner of the chart, in the
+  frame of the zoom buttons across from it. It or `?` (typed, so it works on AZERTY) opens the list of keys 8px above
+  it: 10px radius, `t.border` frame, `t.background`, a large shadow, 10px above, 8px below and 14px beside the words.
+  Two columns of 236px, one under 380px, in groups 10px apart ("Get around", "The view", "The card you picked", "The
+  chart": 11px medium `t.muted`, 20px high), one 24px row per key: its keycaps in 40px (16px, 4px radius, 10.5px
+  `t.muted`, as in the search box), then what it does in 12px. A key that does nothing now stands at 40%. `?`, `esc` or
+  a press beside it closes the list; any other key does its work and closes it too. The wheel leaves the chart alone
+  while it is open.
+  A screen without a chart has the `?` in a 40px strip of its own at the bottom, with only the keys of that screen.
+- **Notes** ("Pick a card first: i lights what depends on it") float for 2.5s in the middle over the chart, 48px from its
+  bottom, in the same frame (12px words, 10px and 5px inside), and wrap when they are long.
 
 **The chart** reads left to right (three bands side by side) when the chart area is at least 860px wide,
 top to bottom when narrower. In a wide view a heading sits over the cards and moves and zooms with them
@@ -279,8 +288,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 
   The source is kept apart from the card picked: the impact stays as the levels change, inside a part its
   files light one by one, and a card picked by hand becomes the source. `i`, `esc` or a click on the chart
-  around the cards turns it off, as do reading the chart again and another project; with no card picked, `i` says in the status bar for 2.5s
-  "Pick a card first: i lights what depends on it". The status bar lists `i impact`, or `i impact off`.
+  around the cards turns it off, as do reading the chart again and another project; with no card picked, `i` says in a note
+  "Pick a card first: i lights what depends on it".
 - **Open in the editor.** **Open** or `o` on a file card opens the file in the person's editor, a click on one
   of its endpoints at that endpoint's line. The editor is `$VISUAL`, else `$EDITOR`, else `vi`, as the login
   shell sets them, since apps opened from the Finder miss `.zshrc`. It starts in a new terminal to the right of
@@ -289,7 +298,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   left out. A project on another machine opens the file in a tab of a space there (its own, else the one
   shown, else any), in `vi` when the editor asked for needs a window; with no space there, there is no
   **Open**. Parts and outside services have none either. A file gone since the chart was drawn, or an editor
-  that will not start, is said in the status bar.
+  that will not start, is said in a note.
 - **Explain.** Picking a card shows its kept explanation at once if the card has not changed since, else
   the **Explain** button. That or `e` has Claude explain the card in the background (about 120 words); the
   cards it names light up. It goes on when another card is picked; **Stop** ends it and puts **Explain**
@@ -317,7 +326,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   `layout.jq`, `package.json` (dependency `elkjs` 0.9.3) and `bun.lock`.
 - `mods/chartroom/mod.json`: `{ "place": "none", "title": "Chartroom", "focusable": true, "version": "1.0.0" }`;
   the version is also `package.json`'s and the newest in `CHANGELOG.md`, and a test keeps the three equal.
-- `main.js`: the view (header, trail, strips, body, status bar, picker, ask, explain, zoom, pan, keys), in
+- `main.js`: the view (header, trail, strips, body, picker, ask, explain, zoom, pan, keys), in
   three `props` roles. `{button: true}` is the tab bar button: it draws only the button, takes no keys (on
   `"focus"` from `nextCommand()` it runs `pane.go {direction: "down"}`), and is the only copy that acts on
   the command `full` / `chartroom.full`. `{tab: true, project, focus, selected}` is the full-size tab. No
@@ -363,7 +372,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   bands), `detailsView` (the details). `asking-view.js`: the explanation, the answers, the wait and the question
   box (`TextView.markdown`, `Textarea`). In a `Textarea` `↵` adds a line before it submits, so `ASK_KEYS` binds
   it to asking, in the box's own key context. `search-box.js`: `searchBox` (the header's box, its field with
-  `SEARCH_KEYS`, and the dropdown). `dropdown.js`: `dropdownFrame` (the frame both dropdowns share). `drawing-screen.js`: the screens of a first drawing, one that ended early and
+  `SEARCH_KEYS`, and the dropdown). `dropdown.js`: `dropdownFrame` (the frame both dropdowns share). `keys-model.js`: `keyColumns` (every key with what it does and whether it does
+  anything now, from `keyState` in `keys.js`); `keys-view.js`: the `?`, its list and the notes. `drawing-screen.js`: the screens of a first drawing, one that ended early and
   the card before a big one, with their sums in `drawing-model.js`, pure (steps, share, time left, how many cards fit).
   `drawing.js`: the update strip, changed strip,
   `drawMenu` and `DRAW_WAYS` (the menu beside Update), `againStrip`, `endedWords`. `projects.js`: the picker's rows and dropdown, its projects grouped by `pickerItems` (in

@@ -1,3 +1,6 @@
+import { isUnfinished } from "./drawing-model.js";
+import { keyColumns } from "./keys-model.js";
+import { chartNote, keysButton } from "./keys-view.js";
 import { pickerRows } from "./projects.js";
 import { ZOOM_STEP, isTab } from "./shared.js";
 
@@ -20,12 +23,69 @@ export class Keys {
     }
     const m = e.modifiers ?? {};
     if (m.platform || m.control || m.alt) return;
-    // On an AZERTY keyboard `/` takes shift.
-    const k = e.key_char === "/" ? "/" : m.shift && e.key === "u" ? "U" : e.key;
-    if (this.isPicking ? this.pickerKey(k, cx) : this.chartKey(k, cx)) {
+    // On an AZERTY keyboard `/` takes shift, and `?` is not on its key.
+    const k = e.key_char === "/" || e.key_char === "?" ? e.key_char : m.shift && e.key === "u" ? "U" : e.key;
+    if (this.listKey(k, cx) || (this.isPicking ? this.pickerKey(k, cx) : this.chartKey(k, cx))) {
       cx.stop_propagation();
       cx.notify();
     }
+  }
+
+  listKey(k, cx) {
+    const wasOpen = Boolean(this.isKeysOpen);
+    this.isKeysOpen = k === "?" && !wasOpen && !this.isPicking;
+    if (this.isKeysOpen !== wasOpen) cx.notify();
+    return this.isKeysOpen || (wasOpen && (k === "?" || k === "escape"));
+  }
+
+  overChart(t, view) {
+    return [
+      ...(this.statusNote ? [chartNote(t, this.statusNote)] : []),
+      keysButton({
+        t,
+        columns: this.isKeysOpen ? keyColumns(this.keyState(view)) : null,
+        size: this.size,
+        onPress: (_e, cx) => this.keepPress(cx),
+        onOpen: (isOpen, cx) => {
+          this.isKeysOpen = isOpen;
+          cx.notify();
+        },
+      }),
+    ];
+  }
+
+  keepPress(cx) {
+    this.handle.focus();
+    cx.stop_propagation();
+  }
+
+  keyState(view) {
+    const card = view ? this.cardOf(view, this.selected) : null;
+    const canAsk = Boolean(this.folder) && !this.place?.on;
+    const canDrawAgain = this.canDrawAgain();
+    return {
+      canAsk,
+      canDrawAgain,
+      hasView: Boolean(view),
+      hasChart: Boolean(this.chart),
+      isTab: isTab(),
+      hasFullSize: !isTab() && Boolean(this.place?.cwd),
+      isBig: Boolean(this.big),
+      isOwn: this.kind === "chartroom",
+      isDrawing: this.isDrawing,
+      isUnfinished: isUnfinished(this.progress),
+      canDraw: Boolean(this.place?.cwd) && !this.place.on,
+      isDrawnOver: this.isDrawnOver(),
+      isAskingAgain: this.isAskingAgain && canDrawAgain,
+      isInside: Boolean(view) && view.level.focus !== null,
+      isImpactOn: Boolean(this.liveImpact()),
+      hasCard: Boolean(card),
+      hasZoom: Boolean(view?.laid?.lines),
+      canGoInside: Boolean(card?.isOpenable),
+      canOpenFile: card?.kind === "file" && Boolean(this.editorPlace()),
+      canExplain: Boolean(card) && canAsk && this.explanation?.status !== "asking" && this.explanation?.status !== "done",
+      areDetailsFolded: this.detailsFolded,
+    };
   }
 
   searchKey(k, cx) {

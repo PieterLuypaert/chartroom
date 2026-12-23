@@ -12,7 +12,7 @@ const GHOST_PACES = 4;
 const REASON = 57;
 const BUTTONS = 16;
 
-const page = (room, most = room.width) => (children) => v_flex().id("drawing-screen").flex_1().min_h(0).items_center().justify_center().px(room.side).py(16).overflow_hidden()
+const page = (room, most = room.width) => (children) => v_flex().id("drawing-screen").flex_1().min_h(0).items_center().justify_center().px(room.side).pt(16).pb(4).overflow_hidden()
   .child(v_flex().w_full().max_w(most).gap(18).children(children));
 
 function head(t, room, { title, words, reason = "", actions = [] }) {

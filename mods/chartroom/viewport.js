@@ -148,7 +148,7 @@ export class Viewport {
   }
 
   wheel(e, cx) {
-    if (!this.memo?.laid || this.isSearching || this.isPicking) return;
+    if (!this.memo?.laid || this.isSearching || this.isPicking || this.isKeysOpen) return;
     const m = e.modifiers ?? {};
     const dx = e.delta?.x ?? 0;
     const dy = e.delta?.y ?? 0;
