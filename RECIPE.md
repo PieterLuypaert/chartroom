@@ -146,8 +146,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   (55%, marked Claude, "N of M files"), Drawing the chart (10%). Done steps get an accent check; the current
   one a `t.working` spinner on a `t.background` row. Stopped or failed, the view goes back to "no chart yet"
   with the reason. A drawing keeps running after the panel or the app closes.
-- **A drawing that ends early keeps its work.** Every 10 batches, and when it stops or fails, `draw.js` writes
-  the descriptions so far to `state.json`, marked `isPartial`. The next first drawing or update takes the
+- **A drawing that ends early keeps its work.** Once the parts are named, every 10 batches, and when it stops
+  or fails, `draw.js` writes the parts and the descriptions so far to `state.json`, marked `isPartial`. The next first drawing or update takes the
   parts and the descriptions from it, by path and hash, and asks Claude only for the rest. Drawing again from
   scratch takes nothing from it, but one that ends early keeps the old description of every file it had not
   come to. At a full usage limit (the `claude` CLI has only words for it, `limitIn` in `claude.js`: "You've

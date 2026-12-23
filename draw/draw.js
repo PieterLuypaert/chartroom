@@ -79,6 +79,7 @@ async function describedFor(scanned, parts, owner, earlier, before) {
   const files = { ...earlier?.files };
   const endpoints = { ...earlier?.endpoints };
   working = { parts, files, endpoints, before };
+  await keepWork();
   const fresh = scanned.files.filter((file) => files[file.path]?.hash !== file.hash || !files[file.path]?.name);
   const hashOf = new Map(fresh.map((file) => [file.path, file.hash]));
   let kept = scanned.files.length - fresh.length;

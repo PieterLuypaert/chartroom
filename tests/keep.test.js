@@ -106,6 +106,15 @@ describe("a drawing that ends early", () => {
     expect(filesAsked().length).toBe(FILES - 10 * BATCH);
   }, 30000);
 
+  test("by dying before the first save still has the parts Claude named", async () => {
+    const run = await drawUntilItHangs([], 1);
+    run.kill("SIGKILL");
+    await run.exited;
+    expect(draw()).toBe(0);
+    expect(asked()).not.toContain("parts");
+    expect(filesAsked().length).toBe(FILES);
+  }, 30000);
+
   test("while drawing again from scratch keeps the descriptions it had not come to", () => {
     expect(draw()).toBe(0);
     expect(draw(["--fresh"], { FAKE_CLAUDE_LIMIT_AFTER: "4" })).toBe(1);
