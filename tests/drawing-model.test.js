@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { bigFigures, cardsIn, endedHead, ghostsIn, heightOf, isUnfinished, leftWords, nowWords, roomFor, runningWords, shareOf, stepAt } from "../mods/chartroom/drawing-model.js";
+import { bigFigures, cardsIn, endedHead, fillOf, ghostsIn, heightOf, isUnfinished, leftWords, nowWords, roomFor, runningWords, shareOf, stepAt } from "../mods/chartroom/drawing-model.js";
 
 const at = (seconds) => new Date(Date.UTC(2026, 0, 1) + seconds * 1000).toISOString();
-const parts = (count) => Array.from({ length: count }, (_, index) => ({ label: `Part ${index}`, kind: "ui", files: 10, done: index, isNow: index === count - 1 }));
+const parts = (count) => Array.from({ length: count }, (_, index) => ({ label: `Part ${index}`, kind: "ui", files: 10, changed: index % 2, done: index, isNow: index === count - 1 }));
 const describing = { step: "describe", done: 400, total: 1600, kept: 940, files: 2140, parts: parts(3), startedAt: at(0), describingSince: at(60), updatedAt: at(120) };
 
 describe("how far a drawing is", () => {
@@ -22,6 +22,8 @@ describe("how far a drawing is", () => {
   test("says what happens now, counting every file and not only this run's", () => {
     expect(nowWords(describing)).toBe("Claude is describing every file: 940 of 2,140.");
     expect(nowWords(null)).toBe("Starting.");
+    expect(nowWords({ ...describing, isUpdate: true, done: 0, total: 1 })).toBe("Claude is describing what changed: 0 of 1 file.");
+    expect(nowWords({ ...describing, isUpdate: true, done: 0, total: 0 })).toBe("Putting it all together.");
   });
 });
 
@@ -86,11 +88,19 @@ describe("the map", () => {
     expect(sizes.map((size) => roomFor(size).columns)).toEqual([3, 3, 3, 2, 2, 1, 1]);
   });
 
+  test("fills an update's cards by the files that changed", () => {
+    const part = (changed, left) => fillOf({ files: 100, changed, done: 100 - left }, true);
+    expect(part(0, 0)).toEqual({ share: 0, isDone: false, words: "nothing changed" });
+    expect(part(4, 4)).toEqual({ share: 0, isDone: false, words: "4 changed files" });
+    expect(part(4, 1)).toEqual({ share: 0.75, isDone: false, words: "3 of 4 changed files" });
+    expect(part(1, 0)).toEqual({ share: 1, isDone: true, words: "1 changed file" });
+  });
+
   test("gathers the parts it has no room for in its last card", () => {
     expect(cardsIn(parts(6), 6)).toHaveLength(6);
     const cards = cardsIn(parts(8), 6);
     expect(cards).toHaveLength(6);
-    expect(cards.at(-1)).toMatchObject({ label: "3 more parts", files: 30, done: 5 + 6 + 7, isNow: true });
+    expect(cards.at(-1)).toMatchObject({ label: "3 more parts", files: 30, changed: 2, done: 5 + 6 + 7, isNow: true });
     expect(cardsIn(parts(8), 1)).toMatchObject([{ label: "All 8 parts", files: 80 }]);
   });
 });

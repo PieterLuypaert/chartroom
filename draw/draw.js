@@ -78,16 +78,17 @@ async function partsFor(scanned, earlier) {
 
 function shownParts(files, parts, owner, isFresh) {
   const topOf = topPartsOf(parts);
-  const shown = new Map(parts.filter((part) => part.parent === null).map((part) => [part.id, { label: part.label, kind: part.kind, files: 0, done: 0, isNow: false }]));
+  const shown = new Map(parts.filter((part) => part.parent === null).map((part) => [part.id, { label: part.label, kind: part.kind, files: 0, changed: 0, done: 0, isNow: false }]));
   const shownFor = (id) => {
     const top = topOf(id);
-    if (!shown.has(top.id)) shown.set(top.id, { label: top.label, kind: top.kind, files: 0, done: 0, isNow: false });
+    if (!shown.has(top.id)) shown.set(top.id, { label: top.label, kind: top.kind, files: 0, changed: 0, done: 0, isNow: false });
     return shown.get(top.id);
   };
   for (const file of files) {
     const part = shownFor(owner.get(file.path));
     part.files += 1;
-    if (!isFresh(file)) part.done += 1;
+    if (isFresh(file)) part.changed += 1;
+    else part.done += 1;
   }
   return { list: [...shown.values()].filter((part) => part.files), shownFor };
 }
