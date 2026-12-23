@@ -15,20 +15,20 @@ opens it.
 Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` rules. Top to bottom:
 
 - **Home.** The Chartroom opens on it each time: when the side panel is shown, and when the tab bar button or ⌥⌘F
-  opens or selects its tab. Going to another tab and back leaves a tab as it was, and **Full size** from the side panel
-  goes straight to its chart. The header holds "Chartroom" and the close button. Below, in a scrolling column of at
-  most 860px: "Your charts" (22px, 18px under 480px wide) over "Pick up where you were, or draw a new one.", then
-  "Latest charts", newest first, one being drawn before those: cards in three columns, two under 700px, one under
-  480px, 10px apart. A card (12px radius, `t.border`, `t.background`, at least 132px high in columns) has the chart's
-  name in 13.5px semibold, chips (10.5px, `t.border`) for its machine and "This space", its summary in 12px `t.muted`
-  cut after three lines (one line in one column), and in 11px `t.dim` its files and "drawn 2 h ago"; two charts of one
-  name show their folders instead of their files. While it is drawn: a 4px bar, "Drawing, 53%" and the time left.
-  Then "No chart yet": one frame with a 44px row per project of an open space (folder icon, name, folder, a 26px **Draw**
-  or **Go on**), and **Choose a folder…** last. A row opens the project's own screen; its button also starts the
-  drawing. The card of the chart opened last has an `t.accent` frame: `↵` goes back to it, with its level, card and
-  zoom as they were. The arrows walk the cards as they stand and then the rows, `esc` closes the panel. Home stays
-  until the chart you open is read, with a spinner on its card, and says so in `t.blocked` when it cannot be. Without a
-  chart: "Welcome aboard" and "Your projects".
+  opens or selects its tab. Going to another tab and back leaves a tab as it was, and **Full size** from the side
+  panel goes straight to its chart. In the side panel a header holds "Chartroom" and the close button; a tab has none,
+  since Herdr names it above. Below, in a scrolling column of at most 860px: "Your charts" (22px, 18px under 480px
+  wide) over "Pick up where you were, or draw a new one.", then "Latest charts", newest first, one being drawn before
+  those: cards in three columns, two under 700px, one under 480px, 10px apart. A card (12px radius, `t.border`,
+  `t.background`, at least 132px high in columns) has the chart's name in 13.5px semibold, chips (10.5px, `t.border`)
+  for its machine and "This space", its summary in 12px `t.muted` cut after three lines (one line in one column), and
+  in 11px `t.dim` its files and "drawn 2 h ago"; two charts of one name show their folders instead of their files.
+  While it is drawn: a 4px bar, "Drawing, 53%" and the time left. Then "No chart yet": one frame with a 44px row per
+  project of an open space (folder icon, name, folder, a 26px **Draw** or **Go on**), and **Choose a folder…** last. A
+  row opens the project's own screen; its button also starts the drawing. The card of the chart opened last has an
+  `t.accent` frame: `↵` goes back to it, with its level, card and zoom as they were. The arrows walk the cards as they
+  stand and then the rows, `esc` closes the panel. Home stays until the chart you open is read, with a spinner on its
+  card, and says so in `t.blocked` when it cannot be. Without a chart: "Welcome aboard" and "Your projects".
 - **Header, 42px** (8px padding): **‹ Chartroom** in semibold goes home (`h`); inside a part of a wide view the arrow is
   left to the button that goes a level up, and under 420px wide only the arrow is left. Then the project button (24px
   high, at most 220px wide, 1px `t.border` frame, `t.accent` while the picker is open, 11.5px `t.muted`; a

@@ -133,6 +133,16 @@ describe("opening the Chartroom", () => {
     });
   }
 
+  test("has a header at home only in the side panel, where it holds the close button", async () => {
+    const panel = await ready();
+    expect(words(panel)[0]).toBe("Chartroom");
+    expect(withId(panel.render(cx), "hide")).toBeDefined();
+    const tab = await ready(TAB);
+    expect(words(tab)[0]).toBe("Your charts");
+    await openCard(tab, "/code/tide");
+    expect(wordsIn(withId(tab.render(cx), "home-button"))).toEqual(["Chartroom"]);
+  });
+
   test("comes back to home each time the side panel is shown again", async () => {
     const panel = await ready();
     press(panel, "enter");
