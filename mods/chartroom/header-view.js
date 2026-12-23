@@ -63,7 +63,7 @@ export class HeaderView {
   }
 
   headerRows(t, view) {
-    if (this.isHome) return [this.homeHeader(t)];
+    if (this.isHome) return isTab() ? [] : [this.homeHeader(t)];
     return [this.header(t, view), ...(view && !this.isWide() ? [this.trail(t, view.level)] : [])];
   }
 
@@ -71,7 +71,7 @@ export class HeaderView {
     return h_flex().h(42).flex_none().pl(16).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
       .child(div().flex_none().font_semibold().child("Chartroom"))
       .child(div().flex_1())
-      .when(!isTab(), (el) => el.child(this.hideButton(t)));
+      .child(this.hideButton(t));
   }
 
   homeButton(t, isInside) {
