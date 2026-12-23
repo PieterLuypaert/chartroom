@@ -3,7 +3,9 @@ import { h_flex, Popup } from "gpui-base";
 import { home, layout, spaces } from "herdr";
 import { searchBox } from "./search-box.js";
 import { projectList } from "./projects.js";
-import { drawMenu, firstDrawing } from "./drawing.js";
+import { drawMenu } from "./drawing.js";
+import { isUnfinished } from "./drawing-model.js";
+import { bigScreen, drawingScreen, endedScreen } from "./drawing-screen.js";
 import { ICONS, find, panel, isTab, baseName, location } from "./shared.js";
 
 const BUTTON = "chartroom-button";
@@ -11,10 +13,23 @@ const BUTTON = "chartroom-button";
 const ICON = "mods/chartroom/icons/chart.png";
 
 export class HeaderView {
-  body(t, view) {
+  body(t, view, cx) {
     if (view) return this.chartBody(t, view);
-    if (this.isDrawing) return firstDrawing({ t, name: baseName(this.folder ?? this.place.cwd), progress: this.progress, onStop: (cx) => this.stop(cx) });
+    const { size, progress } = this;
+    const name = this.chart?.name ?? baseName(this.big?.folder ?? this.folder ?? this.place?.cwd ?? "");
+    if (this.isDrawing) return drawingScreen({ t, size, name, progress, isShown: this.arePartsShown(cx), onStop: (cx) => this.stop(cx), onSeeChart: this.chart ? (cx) => this.showOldChart(true, cx) : null });
+    if (this.big) return bigScreen({ t, size, name, files: this.big.files, onDraw: (cx) => this.draw(cx, { isAgreed: true }), onCancel: (cx) => this.leaveBig(cx) });
+    if (this.isChecked && isUnfinished(progress)) return endedScreen({ t, size, progress, isShown: this.arePartsShown(cx), canDraw: !this.place.on, onDraw: (cx) => this.draw(cx), onPick: (cx) => this.togglePicker(cx) });
     return this.empty(t);
+  }
+
+  arePartsShown(cx) {
+    const drawing = this.progress?.parts ? this.progress.startedAt : null;
+    if (drawing && this.partsShownOf !== drawing) cx.spawn(async (cx) => {
+      this.partsShownOf = drawing;
+      cx.notify();
+    });
+    return Boolean(drawing) && this.partsShownOf === drawing;
   }
 
   button(t) {

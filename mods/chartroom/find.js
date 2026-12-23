@@ -45,14 +45,21 @@ command -v bun >/dev/null 2>&1 || { echo "bun is not on the PATH the Herdr app r
 ! drawing "$1/.chartroom" || { echo "a drawing runs here already" >&2; exit 4; };
 cd "$1" && mkdir -p .chartroom && (nohup bun "$2" "$1" $3 </dev/null >.chartroom/draw.log 2>&1 &) && echo started`;
 
+export const COUNT_FILES = `[ "\${1%/}" != "\${HOME%/}" ] && command -v bun >/dev/null 2>&1 && [ -f "$2" ] || exit 4; exec bun "$2" "$1" --count`;
+export const BIG_FILES = 5000;
+
 const FILES_A_CALL = 40;
 const CALLS_AT_ONCE = 4;
 const CALL_SECONDS = 20;
 export const grouped = (count) => String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
-export function fromScratchWords({ name, files }) {
+export function costOf(files) {
   const calls = Math.ceil(files / FILES_A_CALL) + 1;
-  const seconds = Math.ceil(calls / CALLS_AT_ONCE) * CALL_SECONDS;
+  return { calls, seconds: Math.ceil(calls / CALLS_AT_ONCE) * CALL_SECONDS };
+}
+
+export function fromScratchWords({ name, files }) {
+  const { calls, seconds } = costOf(files);
   const minutes = Math.round(seconds / 60);
   const hours = Math.round((seconds / 3600) * 2) / 2;
   const long = seconds < 60 ? "under a minute" : minutes < 90 ? `about ${minutes} minute${minutes === 1 ? "" : "s"}` : `about ${hours} hour${hours === 1 ? "" : "s"}`;

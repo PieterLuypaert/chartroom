@@ -1,0 +1,96 @@
+import { describe, expect, test } from "bun:test";
+import { bigFigures, cardsIn, endedHead, ghostsIn, heightOf, isUnfinished, leftWords, nowWords, roomFor, runningWords, shareOf, stepAt } from "../mods/chartroom/drawing-model.js";
+
+const at = (seconds) => new Date(Date.UTC(2026, 0, 1) + seconds * 1000).toISOString();
+const parts = (count) => Array.from({ length: count }, (_, index) => ({ label: `Part ${index}`, kind: "ui", files: 10, done: index, isNow: index === count - 1 }));
+const describing = { step: "describe", done: 400, total: 1600, kept: 940, files: 2140, parts: parts(3), startedAt: at(0), describingSince: at(60), updatedAt: at(120) };
+
+describe("how far a drawing is", () => {
+  const share = (progress) => Math.round(shareOf(progress) * 100);
+
+  test("runs from nothing to all over the four steps, never back", () => {
+    const steps = [null, { step: "scan", done: 0, total: 0 }, { step: "scan", done: 50, total: 100 }, { step: "parts", files: 100 }, { ...describing, kept: 0 }, { ...describing, kept: 1070 }, { ...describing, step: "build" }, { ...describing, step: "done" }];
+    expect(steps.map(share)).toEqual([0, 0, 5, 10, 35, 63, 90, 100]);
+  });
+
+  test("goes on where the last one stopped, counting what was kept", () => {
+    const stopped = { ...describing, step: "stopped" };
+    expect(share(describing)).toBe(share(stopped));
+    expect(stepAt(stopped)).toEqual(stepAt(describing));
+  });
+
+  test("says what happens now, counting every file and not only this run's", () => {
+    expect(nowWords(describing)).toBe("Claude is describing every file: 940 of 2,140.");
+    expect(nowWords(null)).toBe("Starting.");
+  });
+});
+
+describe("how long it still takes", () => {
+  test("goes by the pace of this run, as of the last batch", () => {
+    expect(leftWords(describing)).toBe("about 3 min left");
+    expect(leftWords({ ...describing, done: 1500 })).toBe("under a minute left");
+    expect(leftWords({ ...describing, done: 1600 })).toBe("almost there");
+    expect(leftWords({ ...describing, updatedAt: at(60 + 3600) })).toBe("about 3 hours left");
+  });
+
+  test("before the first batch goes by the size, and says nothing while reading", () => {
+    expect(leftWords({ ...describing, done: 0, total: 2140 })).toBe("about 5 min left");
+    expect(leftWords({ step: "parts", files: 2140 })).toBe("about 6 min left");
+    expect(leftWords({ step: "scan", done: 5, total: 10 })).toBe("");
+  });
+
+  test("tells how long it has run", () => {
+    expect(runningWords({ startedAt: at(0) }, Date.parse(at(40)))).toBe("running 40 s");
+    expect(runningWords({ startedAt: at(0) }, Date.parse(at(200)))).toBe("running 3 min");
+    expect(runningWords({ step: "scan" })).toBe("");
+  });
+});
+
+describe("a drawing that ended", () => {
+  test("at the usage limit says what is kept and when the limit resets", () => {
+    expect(endedHead({ ...describing, step: "failed", error: "x", limit: { resets: "at 3pm" } })).toEqual({
+      title: "Your Claude's usage limit was reached", kept: "940 of 2,140 files are described and kept. Your limit resets at 3pm.", reason: "", lasted: "stopped after 2 min",
+    });
+    expect(endedHead({ ...describing, step: "failed", limit: { resets: null } }).kept).toBe("940 of 2,140 files are described and kept.");
+  });
+
+  test("by a stop, a failure or a kill says so, and promises only what was saved", () => {
+    expect(endedHead({ ...describing, step: "stopped" }).title).toBe("The drawing was stopped");
+    expect(endedHead({ ...describing, step: "failed", error: "Not logged in" })).toMatchObject({ title: "The drawing failed", reason: "Not logged in", lasted: "failed after 2 min" });
+    expect(endedHead(describing)).toMatchObject({ title: "The drawing ended early", kept: "What Claude described is kept, up to the last time it was saved." });
+    expect(endedHead({ ...describing, step: "stopped", kept: 0 }).kept).toBe("The parts are named and kept; no file is described yet.");
+  });
+
+  test("is one to go on from only when its parts were named and it did not finish", () => {
+    expect([describing, { ...describing, step: "done" }, { step: "failed" }, null].map(isUnfinished)).toEqual([true, false, false, false]);
+  });
+});
+
+test("the card before a big project gives the files, the calls and the time", () => {
+  expect(bigFigures(18400).map((one) => one.figure)).toEqual(["18,400", "461", "~40 min"]);
+  expect(bigFigures(5001).map((one) => one.figure)).toEqual(["5,001", "127", "~11 min"]);
+  expect(bigFigures(60000)[2].figure).toBe("~2 h");
+});
+
+describe("the map", () => {
+  const sizes = [[1100, 720], [1100, 460], [760, 1400], [460, 760], [460, 600], [320, 520], [300, 200]].map(([width, height]) => ({ width, height }));
+
+  test("fits its cards, its count and its bar in the room there is", () => {
+    for (const size of sizes) {
+      const room = roomFor(size);
+      expect(room.width).toBeLessThanOrEqual(size.width - 32);
+      if (room.rows > 1) expect(heightOf(room, room.most) + 300).toBeLessThanOrEqual(size.height);
+      expect(ghostsIn(room) % room.columns).toBe(0);
+      expect(ghostsIn(room)).toBeGreaterThan(0);
+    }
+    expect(sizes.map((size) => roomFor(size).columns)).toEqual([3, 3, 3, 2, 2, 1, 1]);
+  });
+
+  test("gathers the parts it has no room for in its last card", () => {
+    expect(cardsIn(parts(6), 6)).toHaveLength(6);
+    const cards = cardsIn(parts(8), 6);
+    expect(cards).toHaveLength(6);
+    expect(cards.at(-1)).toMatchObject({ label: "3 more parts", files: 30, done: 5 + 6 + 7, isNow: true });
+    expect(cardsIn(parts(8), 1)).toMatchObject([{ label: "All 8 parts", files: 80 }]);
+  });
+});

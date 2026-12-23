@@ -53,12 +53,18 @@ export class Keys {
   }
 
   chartKey(k, cx) {
-    const view = this.chart ? this.view(cx) : null;
+    const view = this.chart && !this.isChartHidden() ? this.view(cx) : null;
     if (view && (k === "down" || k === "right" || k === "up" || k === "left")) {
       this.step(view, k === "down" || k === "right" ? 1 : -1);
       this.light(cx);
       this.explainSoon(cx);
     }
+    else if (!view && this.big && !this.isDrawing && (k === "enter" || k === "escape")) {
+      if (k === "enter") this.draw(cx, { isAgreed: true });
+      else this.leaveBig(cx);
+    }
+    else if (k === "escape" && this.isChartHidden()) this.showOldChart(true, cx);
+    else if (view && k === "U" && this.isDrawnFromScratch()) this.showOldChart(false, cx);
     else if (view && k === "enter") this.open(this.cardOf(view, this.selected), cx);
     else if (view && k === "backspace") this.up(cx);
     else if (view && k === "i") this.toggleImpact(cx);

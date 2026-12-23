@@ -1,17 +1,6 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
+import "./fake-gpui.js";
 
-const recorder = (kind) => {
-  const commands = [];
-  const builder = new Proxy({}, {
-    get: (_target, name) => (...args) => {
-      if (name === "build") return { kind, commands };
-      commands.push([name, ...args]);
-      return builder;
-    },
-  });
-  return builder;
-};
-mock.module("gpui-kit", () => ({ PathBuilder: { stroke: () => recorder("stroke"), fill: () => recorder("fill") } }));
 const { frameOf, geometryOf, litGeometryOf, ringPaths, strokePaths } = await import("../mods/chartroom/lines.js");
 
 const lines = [

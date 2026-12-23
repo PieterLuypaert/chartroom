@@ -1,8 +1,7 @@
 import { routeKey } from "./describe.js";
-import { OTHER_ID } from "./parts.js";
+import { OTHER } from "./parts.js";
 
 export const CHART_SCHEMA = "chartroom/chart@1";
-const OTHER = { id: OTHER_ID, parent: null, label: "Other files", kind: "misc", summary: "Files no part claims yet.", paths: [] };
 
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 const nameFromPath = (path) => baseName(path).replace(/\.[^.]+$/, "").replace(/[-_.]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (char) => char.toUpperCase());

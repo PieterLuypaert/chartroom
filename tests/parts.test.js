@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { assign, checkParts, globToRegExp, partsPrompt, PARTS_SCHEMA, treeOf } from "../draw/parts.js";
+import { assign, checkParts, globToRegExp, partsPrompt, PARTS_SCHEMA, topPartsOf, treeOf } from "../draw/parts.js";
 import { describePrompt, digestOf, headOf } from "../draw/describe.js";
 
 describe("parts", () => {
@@ -53,6 +53,13 @@ describe("parts", () => {
   test("sums the folders' files and lines for the prompt", () => {
     const tree = treeOf([{ path: "api/src/a.ts", loc: 10 }, { path: "api/src/b.ts", loc: 5 }, { path: "web/c.ts", loc: 1 }]);
     expect(tree).toEqual(["api/  2 files, 15 lines", "  src/  2 files, 15 lines", "web/  1 files, 1 lines"]);
+  });
+});
+
+describe("topPartsOf", () => {
+  test("leads from a part at any depth to the one at the top, and from no part to the other files", () => {
+    const topOf = topPartsOf([{ id: "api", parent: null }, { id: "api.pay", parent: "api" }, { id: "api.pay.cards", parent: "api.pay" }, { id: "web", parent: null }]);
+    expect(["api.pay.cards", "api.pay", "api", "web", null].map((id) => topOf(id).id)).toEqual(["api", "api", "api", "web", "other"]);
   });
 });
 

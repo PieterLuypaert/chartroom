@@ -86,6 +86,7 @@ export function treeOf(files) {
 }
 
 export const OTHER_ID = "other";
+export const OTHER = { id: OTHER_ID, parent: null, label: "Other files", kind: "misc", summary: "Files no part claims yet.", paths: [] };
 const ownId = (id) => (id === OTHER_ID ? `${OTHER_ID}-part` : id);
 
 export function checkParts(answer) {
@@ -163,4 +164,13 @@ export function assign(files, parts) {
   const owner = new Map();
   for (const file of files) owner.set(file.path, matchers.find((one) => one.patterns.some((pattern) => pattern.test(file.path)))?.id ?? null);
   return owner;
+}
+
+export function topPartsOf(parts) {
+  const byId = new Map(parts.map((part) => [part.id, part]));
+  return (id) => {
+    let part = byId.get(id);
+    while (part && part.parent !== null) part = byId.get(part.parent);
+    return part ?? OTHER;
+  };
 }

@@ -3,10 +3,10 @@ import { mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promis
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { askClaude, stopAll } from "./claude.js";
-import { assign, checkParts, PARTS_SCHEMA, partsPrompt } from "./parts.js";
+import { assign, checkParts, PARTS_SCHEMA, partsPrompt, topPartsOf } from "./parts.js";
 import { batchesOf, describeAll, routeKey } from "./describe.js";
 import { buildChart, chartText } from "./build.js";
-import { scan } from "./scan.js";
+import { countFiles, scan } from "./scan.js";
 
 const UNASSIGNED_SHARE = 0.15;
 const PARTS_TOOLS = ["Read", "Grep", "Glob"];
@@ -15,8 +15,9 @@ const SAVE_EVERY = 10;
 const folder = process.argv[2];
 const isUpdate = process.argv.includes("--update");
 const isFresh = process.argv.includes("--fresh");
+const isCount = process.argv.includes("--count");
 const out = join(folder ?? ".", ".chartroom");
-const progress = { pid: process.pid, step: "scan", isUpdate, startedAt: new Date().toISOString(), done: 0, total: 0, note: "", error: null };
+const progress = { pid: process.pid, step: "scan", isUpdate, isFresh, startedAt: new Date().toISOString(), done: 0, total: 0, note: "", error: null };
 
 async function writeWhole(path, text) {
   await writeFile(`${path}.tmp`, text);
@@ -69,10 +70,26 @@ async function partsFor(scanned, earlier) {
     const unassigned = scanned.files.filter((file) => !owner.get(file.path)).length;
     if (unassigned <= UNASSIGNED_SHARE * scanned.files.length) return { parts: earlier.parts, owner };
   }
-  await report({ step: "parts", done: 0, total: 0, note: `${scanned.files.length} files in ${scanned.repos.length} repo${scanned.repos.length === 1 ? "" : "s"}` });
+  await report({ step: "parts", done: 0, total: 0, files: scanned.files.length, note: `${scanned.files.length} files in ${scanned.repos.length} repo${scanned.repos.length === 1 ? "" : "s"}` });
   const answer = await askClaude({ cwd: scanned.root, prompt: partsPrompt(scanned, earlier?.parts), schema: PARTS_SCHEMA, tools: PARTS_TOOLS });
   const parts = checkParts(answer);
   return { parts, owner: assign(scanned.files, parts.parts) };
+}
+
+function shownParts(files, parts, owner, isFresh) {
+  const topOf = topPartsOf(parts);
+  const shown = new Map(parts.filter((part) => part.parent === null).map((part) => [part.id, { label: part.label, kind: part.kind, files: 0, done: 0, isNow: false }]));
+  const shownFor = (id) => {
+    const top = topOf(id);
+    if (!shown.has(top.id)) shown.set(top.id, { label: top.label, kind: top.kind, files: 0, done: 0, isNow: false });
+    return shown.get(top.id);
+  };
+  for (const file of files) {
+    const part = shownFor(owner.get(file.path));
+    part.files += 1;
+    if (!isFresh(file)) part.done += 1;
+  }
+  return { list: [...shown.values()].filter((part) => part.files), shownFor };
 }
 
 async function describedFor(scanned, parts, owner, earlier, before) {
@@ -82,22 +99,30 @@ async function describedFor(scanned, parts, owner, earlier, before) {
   await keepWork();
   const fresh = scanned.files.filter((file) => files[file.path]?.hash !== file.hash || !files[file.path]?.name);
   const hashOf = new Map(fresh.map((file) => [file.path, file.hash]));
+  const shown = shownParts(scanned.files, parts.parts, owner, (file) => hashOf.has(file.path));
   let kept = scanned.files.length - fresh.length;
   let batches = 0;
-  await report({ step: "describe", done: 0, total: fresh.length, note: "", files: scanned.files.length, kept });
+  await report({ step: "describe", done: 0, total: fresh.length, note: "", files: scanned.files.length, kept, parts: shown.list, describingSince: new Date().toISOString() });
   const partsById = new Map(parts.parts.map((part) => [part.id, part]));
-  const onBatch = async (done, answer) => {
+  const onTurn = (done, ids) => {
+    const now = new Set(ids.map(shown.shownFor));
+    for (const part of shown.list) part.isNow = now.has(part);
+    return report({ done, kept });
+  };
+  const onBatch = async (answer) => {
     for (const file of answer.files) {
       if (!hashOf.has(file.path)) continue;
-      if (files[file.path]?.hash !== hashOf.get(file.path) || !files[file.path].name) kept += 1;
+      if (files[file.path]?.hash !== hashOf.get(file.path) || !files[file.path].name) {
+        kept += 1;
+        shown.shownFor(owner.get(file.path)).done += 1;
+      }
       files[file.path] = { hash: hashOf.get(file.path), name: file.name, d: file.description };
     }
     for (const endpoint of answer.endpoints) endpoints[endpoint.key] = { name: endpoint.name, d: endpoint.description };
     batches += 1;
     if (batches % SAVE_EVERY === 0) await keepWork();
-    await report({ done, kept });
   };
-  const errors = await describeAll({ root: scanned.root, project: parts.project, parts: partsById, batches: batchesOf(fresh, owner), scan: scanned, onBatch });
+  const errors = await describeAll({ root: scanned.root, project: parts.project, parts: partsById, batches: batchesOf(fresh, owner), scan: scanned, onBatch, onTurn });
   if (fresh.length && errors.length && kept === scanned.files.length - fresh.length) throw new Error(errors[0]);
   const paths = new Set(scanned.files.map((file) => file.path));
   const keys = new Set(scanned.routes.map(routeKey));
@@ -160,8 +185,9 @@ async function letGo() {
 }
 
 async function main() {
-  if (!folder) throw new Error("usage: bun draw/draw.js <folder> [--update | --fresh]");
+  if (!folder) throw new Error("usage: bun draw/draw.js <folder> [--update | --fresh | --count]");
   if ((await realpath(folder)) === (await realpath(homedir()))) throw new Error("the home folder is not a project: pick one");
+  if (isCount) return console.log(await countFiles(folder));
   await mkdir(out, { recursive: true });
   await writeFile(join(out, ".gitignore"), "*\n");
   if (!(await takeLock())) {

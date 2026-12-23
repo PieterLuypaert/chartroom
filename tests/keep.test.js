@@ -57,6 +57,8 @@ describe("a drawing that ends early", () => {
     expect(kept.length).toBeGreaterThanOrEqual((6 - AT_ONCE + 1) * BATCH);
     expect(kept.length).toBe(progress.kept);
     expect(read("state.json").isPartial).toBe(true);
+    expect(progress.parts.map((part) => [part.label, part.files])).toEqual([["The api", FILES / 2], ["The web", FILES / 2]]);
+    expect(progress.parts.reduce((sum, part) => sum + part.done, 0)).toBe(kept.length);
     expect([hasChart(), existsSync(join(project, ".chartroom", "pid"))]).toEqual([false, false]);
 
     expect(draw()).toBe(0);
@@ -86,6 +88,9 @@ describe("a drawing that ends early", () => {
 
   test("by a stop keeps what it described, and an update asks only for the rest", async () => {
     const run = await drawUntilItHangs([], 6);
+    for (let tries = 0; tries < 80 && read("progress.json").done < 6 * BATCH; tries += 1) await Bun.sleep(25);
+    const { done, parts } = read("progress.json");
+    expect(parts).toMatchObject([{ label: "The api", done, isNow: true }, { label: "The web", done: 0 }]);
     run.kill("SIGTERM");
     await run.exited;
     const kept = filesKept();
@@ -119,6 +124,7 @@ describe("a drawing that ends early", () => {
     expect(draw()).toBe(0);
     expect(draw(["--fresh"], { FAKE_CLAUDE_LIMIT_AFTER: "4" })).toBe(1);
     expect(asked()[0]).toBe("parts");
+    expect(read("progress.json")).toMatchObject({ isFresh: true, isUpdate: false });
     expect(read("progress.json").error).toEndWith("Update goes on where this stopped.");
     expect([filesKept().length, hasChart()]).toEqual([FILES, true]);
     expect(draw(["--update"])).toBe(0);
