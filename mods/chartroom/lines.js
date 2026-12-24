@@ -87,7 +87,7 @@ export function strokePaths(lines, width, frame = null) {
   return hasHeads ? [stroke.build(), heads.build()] : [stroke.build()];
 }
 
-function rounded(builder, points) {
+export function rounded(builder, points) {
   let path = builder.move_to(points[0][0], points[0][1]);
   for (let i = 1; i < points.length - 1; i += 1) {
     const [px, py] = points[i - 1];
@@ -103,9 +103,11 @@ function rounded(builder, points) {
   return path.line_to(last[0], last[1]);
 }
 
+export const ringRadius = (zoom) => Math.max(2.4, 3.2 * zoom);
+
 export function ringPaths(lines, zoom, frame = null) {
   if (!lines.length) return [];
-  const r = Math.max(2.4, 3.2 * zoom);
+  const r = ringRadius(zoom);
   const circle = (builder, x, y) => builder.move_to(x + r, y).arc_to(r, r, 0, false, true, x - r, y).arc_to(r, r, 0, false, true, x + r, y).close();
   let ground = drawnIn(PathBuilder.fill(), frame);
   let edge = drawnIn(PathBuilder.stroke(1.2), frame);
