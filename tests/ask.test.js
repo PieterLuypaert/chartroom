@@ -3,7 +3,7 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readChart } from "../mods/chartroom/model.js";
-import { askPrompt, checkAnswer, KEPT, KEPT_EACH } from "../draw/ask.js";
+import { askPrompt, checkAnswer, KEPT, KEPT_EACH, MAX_EARLIER } from "../draw/ask.js";
 
 const fixture = join(import.meta.dir, "tide-tables.json");
 const chart = readChart(readFileSync(fixture, "utf8"));
@@ -48,6 +48,25 @@ describe("askPrompt", () => {
   });
 });
 
+describe("askPrompt for a reply", () => {
+  const about = { question: "And what uses it most?", card: "n:api", focus: null };
+  const earlier = [{ question: "What does it do?", answer: "It serves the tides." }, { question: "Since when?", answer: "Since spring." }];
+
+  test("gives the conversation so far, the oldest first, between the chart and the question", () => {
+    const lines = askPrompt(chart, { ...about, earlier }).split("\n");
+    const at = (words) => lines.findIndex((line) => line.startsWith(words));
+    expect(lines.filter((line) => line.startsWith("Earlier"))).toEqual(["Earlier question: What does it do?", "Earlier answer: It serves the tides.", "Earlier question: Since when?", "Earlier answer: Since spring."]);
+    expect(at("The question is about this card")).toBeLessThan(at("The question goes on from this conversation"));
+    expect(at("The question goes on from this conversation")).toBeLessThan(at("Earlier question"));
+    expect(lines.at(-1)).toBe("Question: And what uses it most?");
+  });
+
+  test("says nothing of a conversation when there is none", () => {
+    expect(askPrompt(chart, { ...about, earlier: [] })).toBe(askPrompt(chart, about));
+    expect(askPrompt(chart, about)).not.toContain("conversation");
+  });
+});
+
 describe("checkAnswer", () => {
   test("keeps the cards the chart has, once each, and trims the answer", () => {
     expect(checkAnswer(chart, { answer: " Yes. ", cards: ["n:api", "f:jobs/fetch.py", "n:api", "n:gone", "f:gone.ts"] })).toEqual({ answer: "Yes.", cards: ["n:api", "f:jobs/fetch.py"] });
@@ -83,6 +102,40 @@ describe("draw/ask.js", () => {
     expect(readFileSync(claudeLog, "utf8")).not.toContain("ask On what?");
   });
 
+  describe("a reply", () => {
+    const asked = () => readFileSync(claudeLog, "utf8").trim().split("\n").at(-1);
+    const about = { card: "n:api", focus: null };
+
+    test("goes with the questions before it, and keeps which answer it follows", () => {
+      ask(1101, { ...about, question: "One?" });
+      expect(asked()).toBe("ask One? [on default]");
+      expect(ask(1102, { ...about, question: "Two?", follows: "1101" }).record).toMatchObject({ status: "done", question: "Two?", follows: "1101" });
+      expect(asked()).toBe("ask Two? [on default] after One?");
+      expect(ask(1103, { ...about, question: "Alone?" }).record).not.toHaveProperty("follows");
+      expect(asked()).toBe("ask Alone? [on default]");
+    });
+
+    test("goes with no more than the last few", () => {
+      expect(MAX_EARLIER).toBe(3);
+      ask(1104, { ...about, question: "Three?", follows: "1102" });
+      ask(1105, { ...about, question: "Four?", follows: "1104" });
+      ask(1106, { ...about, question: "Five?", follows: "1105" });
+      expect(asked()).toBe("ask Five? [on default] after Two? after Three? after Four?");
+    });
+
+    test("fails saying so when the answer it follows is gone or is none, without asking", () => {
+      const before = asked();
+      ask(1107, { ...about, question: "Failed?" }, ["fail"]);
+      for (const follows of ["999", "1107"]) {
+        const { code, record } = ask(1108, { ...about, question: "And?", follows });
+        expect(code).toBe(1);
+        expect(record).toMatchObject({ status: "failed", error: "the answer it replies to is gone" });
+      }
+      expect(ask(1109, { ...about, question: "And?", follows: "../chart" }).record.error).toBe('"../chart" is no answer to reply to');
+      expect(asked()).toBe(before);
+    });
+  });
+
   describe("keeping answers", () => {
     const dir = join(project, ".chartroom", "asks");
     const kept = () => readdirSync(dir).filter((name) => name.endsWith(".json")).map((name) => parseInt(name, 10)).sort((a, b) => a - b);
@@ -100,6 +153,32 @@ describe("draw/ask.js", () => {
       ask(2000, { question: "And the site?", card: "n:site", focus: null });
       expect(KEPT_EACH).toBe(8);
       expect(kept()).toEqual([...range(5, 12), 13, 14, 15, ...range(18, 25), 26, 27, 28, 2000]);
+    });
+
+    test("counts a conversation as one, and keeps or drops it whole", () => {
+      empty();
+      put([1], { card: "n:api", focus: null });
+      put([2, 3], { card: "n:api", focus: null, follows: "1" });
+      put(range(4, 9), { card: "n:api", focus: null });
+      put([10], { card: "n:api", focus: null, follows: "4" });
+      ask(3000, { question: "And then?", card: "n:api", focus: null, follows: "3" });
+      expect(kept()).toEqual([...range(1, 10), 3000]);
+      put([3001], { card: "n:api", focus: null });
+      ask(3002, { question: "Something new", card: "n:api", focus: null });
+      expect(kept()).toEqual([1, 2, 3, 4, ...range(6, 10), 3000, 3001, 3002]);
+    });
+
+    test("never drops a part of a conversation to stay under KEPT, nor the one just answered", () => {
+      empty();
+      range(1, KEPT - 1).forEach((id) => put([id], { card: `n:part-${id}`, focus: null, ...(id === 2 && { card: "n:part-1", follows: "1" }) }));
+      ask(8000, { question: "One more", card: "n:api", focus: null });
+      expect(kept()).toEqual([...range(1, KEPT - 1), 8000]);
+      ask(8001, { question: "One more", card: "n:site", focus: null });
+      expect(kept()).toEqual([...range(3, KEPT - 1), 8000, 8001]);
+      empty();
+      range(1, KEPT + 5).forEach((id) => put([id], { card: "n:api", focus: null, ...(id > 1 && { follows: String(id - 1) }) }));
+      ask(9000, { question: "Still going", card: "n:api", focus: null, follows: String(KEPT + 5) });
+      expect(kept()).toEqual([...range(1, KEPT + 5), 9000]);
     });
 
     test("keeps no more than KEPT in all, the newest", () => {

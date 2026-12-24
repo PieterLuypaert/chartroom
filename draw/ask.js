@@ -5,11 +5,13 @@ import { detailsOf, levelOf, revOf } from "../mods/chartroom/level-model.js";
 import { readChart } from "../mods/chartroom/model.js";
 import { explainKey } from "../mods/chartroom/find.js";
 import { isModelName } from "../mods/chartroom/models.js";
+import { conversationsOf } from "../mods/chartroom/conversations.js";
 
 const ASK_TOOLS = ["Read", "Grep", "Glob"];
 const MAX_PARTS = 150;
 const MAX_FILES = 80;
 const MAX_CARDS = 8;
+export const MAX_EARLIER = 3;
 export const KEPT_EACH = 8;
 export const KEPT = 200;
 
@@ -27,7 +29,7 @@ export async function chartIn(folder) {
 
 const cardLine = (ref, label, about) => `CARD ${ref}  ${label}${about ? ` — ${about}` : ""}`;
 
-export function askPrompt(chart, { question, card, focus }) {
+export function askPrompt(chart, { question, card, focus, earlier = [] }) {
   const parts = [...chart.nodes.values()].slice(0, MAX_PARTS).map((node) => cardLine(`n:${node.id}`, node.label, `${node.kind}${node.parent ? `, in n:${node.parent}` : ""}. ${node.summary ?? ""}`.trim()));
   return [
     `You are answering a question about the code in this folder, for the person who owns the app, who may not read code. Answer in plain everyday words, in at most about 150 words: short paragraphs or a short list, in Markdown. Read the code with your tools where the chart below is not enough, and name a file by its path when it helps.`,
@@ -38,9 +40,19 @@ export function askPrompt(chart, { question, card, focus }) {
     "Its parts:",
     ...parts,
     ...subjectLines(chart, card, focus),
+    ...earlierLines(earlier),
     "",
     `Question: ${question}`,
   ].join("\n");
+}
+
+function earlierLines(earlier) {
+  if (!earlier.length) return [];
+  return [
+    "",
+    `The question goes on from this conversation, the oldest first. Words such as "it" and "that" can point back to it. Do not repeat what was said already, and read the code again where an earlier answer may be wrong or too short.`,
+    ...earlier.flatMap((one) => ["", `Earlier question: ${one.question}`, `Earlier answer: ${one.answer}`]),
+  ];
 }
 
 function subjectLines(chart, card, focus) {
@@ -71,30 +83,54 @@ async function writeWhole(path, value) {
   await rename(`${path}.tmp`, path);
 }
 
-async function subjectOf(path) {
+async function keptAt(dir, id) {
+  return { ...JSON.parse(await readFile(join(dir, `${id}.json`), "utf8")), id };
+}
+
+async function askedAt(dir, id) {
   try {
-    const { card = null, focus = null } = JSON.parse(await readFile(path, "utf8"));
-    return card ? `card ${card}` : `level ${focus ?? ""}`;
+    return await keptAt(dir, id);
   } catch (error) {
-    console.error(`chartroom: ${path} is kept, as it could not be read: ${error.message}`);
-    return `unread ${path}`;
+    console.error(`chartroom: ${join(dir, `${id}.json`)} is kept, as it could not be read: ${error.message}`);
+    return { id, isUnread: true };
   }
 }
 
+function subjectOf({ id, card = null, focus = null, isUnread }) {
+  if (isUnread) return `unread ${id}`;
+  return card ? `card ${card}` : `level ${focus ?? ""}`;
+}
+
+async function earlierIn(dir, follows) {
+  const earlier = [];
+  for (let id = follows; id && earlier.length < MAX_EARLIER;) {
+    if (!/^\d+$/.test(id)) throw new Error(`${JSON.stringify(id)} is no answer to reply to`);
+    const one = await keptAt(dir, id).catch(() => null);
+    if (one?.status !== "done") break;
+    earlier.unshift(one);
+    id = one.follows;
+  }
+  if (follows && !earlier.length) throw new Error("the answer it replies to is gone");
+  return earlier;
+}
+
 async function prune(dir) {
-  const names = (await readdir(dir)).filter((name) => /^\d+\.json$/.test(name)).sort((a, b) => parseInt(b, 10) - parseInt(a, 10));
+  const ids = (await readdir(dir)).filter((name) => /^\d+\.json$/.test(name)).map((name) => name.slice(0, -".json".length)).sort((a, b) => Number(b) - Number(a));
   const counts = new Map();
-  for (const [index, name] of names.entries()) {
-    const subject = await subjectOf(join(dir, name));
+  let seen = 0;
+  for (const { asks } of conversationsOf(await Promise.all(ids.map((id) => askedAt(dir, id))))) {
+    const subject = subjectOf(asks[0]);
     counts.set(subject, (counts.get(subject) ?? 0) + 1);
-    if (index >= KEPT || counts.get(subject) > KEPT_EACH) await rm(join(dir, name), { force: true });
+    const isTooMany = seen > 0 && seen + asks.length > KEPT;
+    seen += asks.length;
+    if (isTooMany || counts.get(subject) > KEPT_EACH) await Promise.all(asks.map((one) => rm(join(dir, `${one.id}.json`), { force: true })));
   }
 }
 
 async function main() {
   const [folder, id, payload] = process.argv.slice(2);
   if (!folder || !/^[0-9a-f]+$/.test(id ?? "") || !payload) throw new Error("usage: bun draw/ask.js <folder> <id> '<question as JSON>'");
-  const { question: asked, card = null, focus = null, explain = false, model: chosen = null } = JSON.parse(payload);
+  const { question: asked, card = null, focus = null, explain = false, model: chosen = null, follows = null } = JSON.parse(payload);
   if (explain && (!card || id !== explainKey(card))) throw new Error("an explanation is kept under its card's key");
   const question = explain ? EXPLAIN : asked;
   // null: Claude Code's default model.
@@ -103,7 +139,7 @@ async function main() {
   const path = join(dir, `${id}.json`);
   await mkdir(dir, { recursive: true });
   await writeFile(join(folder, ".chartroom", ".gitignore"), "*\n");
-  const record = { id, question, card, focus, explain, model, status: "asking", pid: process.pid, startedAt: new Date().toISOString() };
+  const record = { id, question, card, focus, explain, model, ...(follows && { follows }), status: "asking", pid: process.pid, startedAt: new Date().toISOString() };
   await writeWhole(path, record);
   process.on("SIGTERM", async () => {
     stopAll();
@@ -113,7 +149,8 @@ async function main() {
   try {
     if (!explain && !isModelName(chosen)) throw new Error(`${JSON.stringify(chosen)} is not a model the Chartroom asks on`);
     const chart = await chartIn(folder);
-    const answer = await askClaude({ cwd: folder, prompt: askPrompt(chart, { question, card, focus }), schema: ASK_SCHEMA, tools: ASK_TOOLS, model });
+    const earlier = await earlierIn(dir, follows);
+    const answer = await askClaude({ cwd: folder, prompt: askPrompt(chart, { question, card, focus, earlier }), schema: ASK_SCHEMA, tools: ASK_TOOLS, model });
     await writeWhole(path, { ...record, status: "done", chart: chart.meta.generatedAt ?? null, rev: revOf(chart, card), ...checkAnswer(chart, answer), endedAt: new Date().toISOString() });
   } catch (error) {
     console.error(error);
