@@ -89,7 +89,9 @@ top to bottom when narrower. In a wide view a heading sits over the cards and mo
 whole app · 7 cards", "server · 12 cards", the kind in the word its card has), the name in 24px semibold, never over 32px, and the summary in
 13px `t.muted` on 20px lines (under 700px tall: 19px name, 12px summary on 17px lines, cut at two). Each
 band has a label pill in 11px medium `t.dim` on `t.chrome` ("Used by  2", "Parts  6" at the top or
-"Inside  6" below it, "Uses  3") over a 1px `t.border` rule.
+"Inside  6" below it, "Uses  3") over a 1px `t.border` rule. No line disappears behind it: where one would, the label
+steps to the nearest free place, at most 48px along or, with its rule, 24px up or down, and with none free the line
+shows behind its words.
 
 Card sizes at 100%: left to right, inside 236×78 and outside 184×36; top to bottom, 188×50 and 160×32.
 Outside services always take the outside size. **Inside cards**: 9px radius, `t.background` fill, 1px
@@ -393,7 +395,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   (`labels`, or `names` on older charts) or the card it comes through, `elsewhere` with where each part is,
   and `tests` apart. The panel keeps each placing and section per walk, level and Direct only.
 - `layout.js`: `elkLevel` (bands 0/1/2, card sizes per direction) and `fromElk` (zoom, centering, band
-  labels); `layOut` is the plain fallback (rows of 132–240 × 52px cards, curved lines with arrowheads).
+  labels, whose place `stepAside` in `band-labels.js` finds once per layout, at 100%); `layOut` is the plain fallback (rows of 132–240 × 52px cards, curved lines with arrowheads).
 - `dive.js` moves the chart's own zoom and pan on the way in and out: Herdr animates `opacity`, `width`,
   `height`, `left` and `top`, and has no scale. Each draw works out where the card should be at that very
   moment, so a slow draw means fewer steps, not a longer way. To keep a step light and steady:
@@ -407,7 +409,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `picture.js`, pure: `pictureOf` (and `pictureInSlices`) writes a level as an SVG from the same layout (`fromElk` at
   100%), and from what the panel itself decides about a card and a line: `groundOf`, `wordsOn` and `isPill` in
   `cards.js`, `litOn` and `impactFor` in `chart.js`, `rounded` in `lines.js`. A change there changes both. It takes the
-  icons in as symbols. A text is cut by letter widths (`SHARES`), as nobody knows the font it will be read in.
+  icons in as symbols. A text is cut by letter widths (`letters.js`), as nobody knows the font it will be read in.
   `saving.js`: the folder, the name, the mark (`data-chartroom` in the SVG, the camera model in the PNG) and the message.
   600 cards with 1800 lines make 776 KB.
 - `chart.js`: `chartView` (cards; lines as `PathBuilder` paths through `window.paint_path`; port rings;
@@ -562,7 +564,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   area 1 ms (33 ms when every level went through every link). On 60,000 files (36 MB, 192,000 links) the
   slices stay at 20 ms. A move to another level (`showLevel`: in, up, the trail, a search result) shows it at
   once when it is worked out, else works it out in slices first, the level shown staying until then. The
-  lines' paths and their rings (circles of two arcs) are built once per layout and kept, so a hover or a pick
+  lines' paths and their rings (circles of four curves: Herdr draws some half circles of `arc_to` flat) are built once per layout and kept, so a hover or a pick
   only adds the lines it lights. The plain layout, for a level ELK cannot take, is worked out in a task with
   its lines, as ELK's is, never in a render: a level of 800 cards and 2400 lines takes about 25 ms to lay
   out and 15 ms to build.
