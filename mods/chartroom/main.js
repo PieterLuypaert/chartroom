@@ -17,6 +17,7 @@ import { Finding } from "./finding.js";
 import { Home, lastTold, tellOpened } from "./home.js";
 import { Picking } from "./picking.js";
 import { Editing } from "./editing.js";
+import { Saving, SHOW_PICTURE, showPicture } from "./saving.js";
 import { Keys } from "./keys.js";
 import { keysStrip } from "./keys-view.js";
 import { HeaderView } from "./header-view.js";
@@ -92,7 +93,7 @@ export default class Chartroom extends View {
     this.impactDirection = stored(IMPACT_WAY_SETTING, "usedBy") === "uses" ? "uses" : "usedBy";
     this.impactDirectOnly = stored(IMPACT_DIRECT_SETTING, false) === true;
     this.headingHeight = null;
-    this.isOpeningFile = false;
+    Object.assign(this, { isOpeningFile: false, isSavingPicture: false });
     Object.assign(this, { levelCount: 0, litCount: 0, moveCount: 0, isEntering: false, isLitEntering: false, isMoving: false, dive: null });
     this.handle = cx.focus_handle();
     Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null });
@@ -121,6 +122,7 @@ export default class Chartroom extends View {
         const command = await nextCommand();
         if (command === "focus") run("pane.go", { direction: "down" });
         else if (/^(chartroom[.:])?full$/.test(command)) this.toggleFullSize();
+        else if (command.replace(/^chartroom[.:]/, "") === SHOW_PICTURE) showPicture();
       }
     });
   }
@@ -220,7 +222,7 @@ export default class Chartroom extends View {
   }
 }
 
-for (const mixin of [Charting, Asking, Viewport, Levels, Dive, Impact, Finding, Picking, Home, Editing, Keys, HeaderView, DetailsView]) {
+for (const mixin of [Charting, Asking, Viewport, Levels, Dive, Impact, Finding, Picking, Home, Editing, Saving, Keys, HeaderView, DetailsView]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) {
     if (name !== "constructor") Object.defineProperty(Chartroom.prototype, name, Object.getOwnPropertyDescriptor(mixin.prototype, name));
   }
