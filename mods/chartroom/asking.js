@@ -4,6 +4,7 @@ import { MODELS } from "./models.js";
 import { asksFor, asksFrom, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK } from "./find.js";
 import { ASK_MODEL, store } from "./shared.js";
 import { suggestionsFor } from "./asking-view.js";
+import { conversationsOf } from "./conversations.js";
 
 const ASK_POLL_MS = 1500;
 const START_MS = 20 * 1000;
@@ -61,14 +62,16 @@ export class Asking {
     if (!question || !this.chart || !folder || this.place?.on) return;
     const { selected: card, focus } = this;
     const id = String(Date.now());
-    const model = this.askModel;
+    const reply = this.replyHere();
+    const asked = { question, card, focus, model: this.modelNow(), ...(reply && { follows: reply.id }) };
     this.question.set_value("");
-    this.asks = [{ id, question, card, focus, model, status: "asking" }, ...this.asks];
+    this.replying = null;
+    this.asks = [{ id, ...asked, status: "asking" }, ...this.asks];
     this.waitingFor = id;
-    this.detailsScroll.scroll_to_item(NEWEST_ANSWER);
+    this.detailsScroll.scroll_to_item(NEWEST_ANSWER + conversationsOf(this.asksHere())[0].asks.length - 1);
     cx.spawn(async (cx) => {
       try {
-        const started = await exec("sh", ["-c", START_ASK, "ask", folder, await this.script("ask.js"), id, JSON.stringify({ question, card, focus, model })]);
+        const started = await exec("sh", ["-c", START_ASK, "ask", folder, await this.script("ask.js"), id, JSON.stringify(asked)]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
         cx.timer.after(ASK_POLL_MS, (cx) => this.loadAsks(cx));
       } catch (error) {
@@ -125,6 +128,25 @@ export class Asking {
   showAnswer(one, cx) {
     this.shownAnswer = this.shownAnswer === one.id ? null : one.id;
     cx.notify();
+  }
+
+  reply(one, cx) {
+    const isOff = this.replyHere()?.id === one.id;
+    const isListed = MODELS.some(({ id }) => id === one.model);
+    this.replying = isOff ? null : { id: one.id, question: one.question, model: isListed ? one.model : this.askModel, folder: this.folder, card: this.selected, focus: this.focus };
+    this.question.focus();
+    cx.notify();
+  }
+
+  replyHere() {
+    const one = this.replying;
+    const isHere = one && one.folder === this.folder && one.card === this.selected && one.focus === this.focus && this.asks.some(({ id }) => id === one.id);
+    if (!isHere) this.replying = null;
+    return this.replying;
+  }
+
+  modelNow() {
+    return this.replyHere() ? this.replying.model : this.askModel;
   }
 
   asksHere() {
@@ -258,7 +280,7 @@ export class Asking {
 
   askView() {
     const canAsk = Boolean(this.folder) && !this.place?.on;
-    const asks = this.asksHere().slice(0, 8);
+    const conversations = conversationsOf(this.asksHere()).slice(0, 8);
     const kind = this.subjectKind(this.selected, this.focus);
     const words = this.question.value().trim();
     const isLow = this.isLow();
@@ -269,19 +291,21 @@ export class Asking {
       isLow,
       kind,
       arriving: this.arriving?.key ?? null,
-      suggestions: isLow || asks.length ? [] : suggestionsFor({ isCard: Boolean(this.selected), kind, words }),
+      suggestions: isLow || conversations.length ? [] : suggestionsFor({ isCard: Boolean(this.selected), kind, words }),
       onSuggest: (words, cx) => this.suggest(words, cx),
       onFocus: () => this.question.focus(),
       isTyping: this.isTyping,
       canAsk,
       reason: this.place?.on ? "Asking about a chart needs the project on this computer." : "",
       subject: this.labelOf(this.selected, this.focus),
-      asks,
+      conversations,
       shownId: this.shownAnswer,
+      replying: this.replyHere(),
+      onReply: (one, cx) => this.reply(one, cx),
       onAsk: (cx) => this.ask(cx),
       onShow: (one, cx) => this.showAnswer(one, cx),
       onStop: (one, cx) => this.stopAsk(one, cx),
-      model: this.askModel,
+      model: this.modelNow(),
       isModelOpen: this.isModelOpen,
       modelCursor: this.modelCursor,
       modelList: this.modelList,
@@ -294,15 +318,18 @@ export class Asking {
   openModels(isOpen, cx) {
     this.isModelOpen = isOpen;
     if (isOpen) {
-      this.modelCursor = Math.max(0, MODELS.findIndex((one) => one.id === this.askModel));
+      this.modelCursor = Math.max(0, MODELS.findIndex((one) => one.id === this.modelNow()));
       this.modelList.focus();
     } else this.handle.focus();
     cx.notify();
   }
 
   pickModel(id, cx) {
-    this.askModel = id;
-    store(ASK_MODEL, id);
+    if (this.replyHere()) this.replying.model = id;
+    else {
+      this.askModel = id;
+      store(ASK_MODEL, id);
+    }
     this.isModelOpen = false;
     this.question.focus();
     cx.notify();

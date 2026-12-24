@@ -54,7 +54,8 @@ function describedFiles() {
 function answered() {
   const cards = [...prompt.matchAll(/^CARD (\S+)/gm)].map((m) => m[1]);
   const model = args.includes("--model") ? args[args.indexOf("--model") + 1] : "default";
-  log(`ask ${/^Question: (.*)$/m.exec(prompt)?.[1] ?? ""} [on ${model}]`);
+  const earlier = [...prompt.matchAll(/^Earlier question: (.*)$/gm)].map((m) => ` after ${m[1]}`).join("");
+  log(`ask ${/^Question: (.*)$/m.exec(prompt)?.[1] ?? ""} [on ${model}]${earlier}`);
   return { answer: `  It is about ${cards.slice(0, 2).join(" and ")}.  `, cards: [...cards.slice(0, 2), "n:not-on-the-chart"] };
 }
 

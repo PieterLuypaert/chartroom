@@ -4,7 +4,13 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- **Reply** under an answer asks a follow-up question, such as "and why is that?". Your Claude gets the last three questions and answers of the conversation with it, and the reply stands under the answer it follows, in the same card.
+
 ### Changed
+
+- The newest eight questions kept per card and per level are now the newest eight conversations, each kept whole.
 
 - A long name on a card takes a second line instead of being cut off, in the panel and in a saved picture. A name too long for two lines shows whole when you hover over the card.
 

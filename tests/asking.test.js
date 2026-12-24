@@ -33,6 +33,7 @@ let ran;
 let timers;
 let clock;
 let field;
+let stored;
 const cx = { notify() {}, spawn: (work) => void work(cx), timer: { after: (ms, work) => timers.push({ at: clock + ms, work }) } };
 const settle = () => Bun.sleep(0);
 const at = (ms = 0) => new Date(START + ms).toISOString();
@@ -67,7 +68,8 @@ const explained = (card) => explaining(card, { status: "done", answer: "It answe
 
 beforeEach(() => {
   resetHerdr();
-  Object.assign(globalThis, { localStorage: { getItem: () => null, setItem() {} }, window: { paint_path: () => element("path") } });
+  stored = new Map();
+  Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: (key, value) => stored.set(key, value) }, window: { paint_path: () => element("path") } });
   [asks, explains, ran, timers, clock] = [[], new Map(), [], [], 0];
   setSystemTime(new Date(START));
   herdr.exec = async (_command, [, script, , ...args]) => {
@@ -76,7 +78,7 @@ beforeEach(() => {
   };
   field = { words: "", rows: [], focused: 0 };
   panel = Object.assign(new Panel(), {
-    chart: readChart(text), folder: "/tide", place: { on: null }, asks: [], asksFolder: "/tide", waitingFor: null, shownAnswer: null, isTyping: false,
+    chart: readChart(text), folder: "/tide", place: { on: null }, asks: [], asksFolder: "/tide", waitingFor: null, shownAnswer: null, replying: null, isTyping: false,
     explanation: null, explainCount: 0, asked: null, arriving: null, questionRows: 0, focus: null, selected: null, askModel: null, isModelOpen: false, modelCursor: 0,
     size: { width: 1100, height: 760 }, hasSize: true, detailsDragged: { width: null, height: null }, pan: { x: 0, y: 0 }, resizing: null, moveCount: 0,
     detailsScroll: { scroll_to_item: (index) => field.scrolled = index },
@@ -188,6 +190,170 @@ describe("the text of an answer", () => {
     await pick(API);
     expect(shown("answer-body-3").length).toBe(1);
     expect(shown("answer-body-4")).toEqual([""]);
+  });
+});
+
+describe("a reply", () => {
+  const done = (id, more = {}) => ({ id, question: `Question ${id}`, card: API, focus: null, status: "done", answer: "So.", cards: [], model: null, ...more });
+  const replyTo = (id) => click(details(), `answer-${id}-reply`, cx);
+  const sent = () => JSON.parse(ranScript(START_ASK).at(-1)[3]);
+  const send = async (words) => {
+    field.words = words;
+    panel.ask(cx);
+    await settle();
+  };
+  const offered = () => allIn(details()).flatMap((one) => called(one, "id").map(([id]) => id)).filter((id) => /^answer-\d+-reply$/.test(id));
+  const sides = (id) => ["border_t", "border_b", "rounded_t", "rounded_b"].filter((name) => called(withId(details(), `answer-${id}`), name).length);
+
+  test("is offered under the last answer of each conversation only, and not while one is on its way", async () => {
+    await pick(API);
+    panel.asks = [done("9"), done("7", { follows: "5" }), done("5"), { ...done("3"), status: "failed" }];
+    expect(offered()).toEqual(["answer-9-reply", "answer-7-reply"]);
+    panel.asks = [{ ...done("8", { follows: "7" }), status: "asking" }, ...panel.asks.slice(1)];
+    expect(offered()).toEqual([]);
+    panel.asks = [{ ...done("8", { follows: "7" }), status: "stopped" }, ...panel.asks.slice(1)];
+    expect(offered()).toEqual(["answer-7-reply"]);
+  });
+
+  test("puts the box on the answer, says so, and is sent with what it follows", async () => {
+    await pick(API);
+    panel.asks = [done("5")];
+    replyTo("5");
+    expect(field.focused).toBe(1);
+    expect(wordsIn(withId(box(), "ask-reply"))).toEqual(["Reply to", "Question 5"]);
+    expect(withId(box(), "ask-subject")).toBeUndefined();
+    expect(wordsIn(withId(details(), "answer-5-reply"))).toEqual(["Replying"]);
+    await send("And why?");
+    expect(sent()).toEqual({ question: "And why?", card: API, focus: null, model: null, follows: "5" });
+    expect(panel.asks[0]).toMatchObject({ question: "And why?", follows: "5", status: "asking" });
+    expect(wordsIn(withId(box(), "ask-subject"))).toEqual(["About", "Server"]);
+    await send("Something else");
+    expect(sent()).toEqual({ question: "Something else", card: API, focus: null, model: null });
+  });
+
+  test("stands under the answer it follows as one card, and is scrolled to", async () => {
+    await pick(API);
+    panel.asks = [done("9"), done("7", { follows: "5" }), done("5")];
+    replyTo("7");
+    await send("And why?");
+    const [{ id }] = panel.asks;
+    const shown = details().kids.map((one) => called(one, "id")[0]?.[0]).filter(Boolean);
+    expect(shown).toEqual(["answer-5", "answer-7", `answer-${id}`, "answer-9"]);
+    expect(called(details().kids[field.scrolled], "id")).toEqual([[`answer-${id}`]]);
+    expect(wordsIn(details())).toContain("Asked  2");
+    expect([sides("5"), sides("7"), sides(id), sides("9")]).toEqual([["border_t", "rounded_t"], [], ["border_b", "rounded_b"], ["border_t", "border_b", "rounded_t", "rounded_b"]]);
+  });
+
+  test("ends with the ×, with Replying, and with another card, level or project", async () => {
+    const isOn = () => Boolean(withId(box(), "ask-reply"));
+    await pick(API);
+    panel.asks = [done("5")];
+    for (const leave of [() => click(box(), "ask-reply-off", cx), () => replyTo("5"), () => pick(SITE), () => { panel.focus = "api"; }, () => { panel.folder = "/other"; }, () => { panel.asks = []; }]) {
+      Object.assign(panel, { focus: null, folder: "/tide", asks: [done("5")] });
+      await pick(API);
+      expect(isOn()).toBe(false);
+      replyTo("5");
+      expect(isOn()).toBe(true);
+      await leave();
+      expect(isOn()).toBe(false);
+      Object.assign(panel, { focus: null, folder: "/tide", asks: [done("5")] });
+      await pick(API);
+      expect(isOn()).toBe(false);
+    }
+    await send("Why?");
+    expect(sent()).not.toHaveProperty("follows");
+  });
+
+  test("runs on the model of its answer or the one picked for it, and leaves the usual choice alone", async () => {
+    await pick(API);
+    panel.askModel = "claude-sonnet-5-5";
+    panel.asks = [done("5", { model: "claude-opus-5" })];
+    replyTo("5");
+    expect(panel.askView().model).toBe("claude-opus-5");
+    panel.modelList = { focus() {} };
+    panel.openModels(true, cx);
+    expect(panel.modelCursor).toBe(2);
+    panel.pickModel("claude-opus-5-5", cx);
+    await send("And why?");
+    expect(sent()).toMatchObject({ model: "claude-opus-5-5", follows: "5" });
+    expect([panel.askModel, panel.askView().model, stored.size]).toEqual(["claude-sonnet-5-5", "claude-sonnet-5-5", 0]);
+    panel.pickModel("claude-opus-5", cx);
+    expect([panel.askModel, stored.size]).toEqual(["claude-opus-5", 1]);
+  });
+
+  test("runs on the usual choice when the answer's model is unknown or no longer listed", async () => {
+    await pick(API);
+    panel.askModel = "claude-sonnet-5";
+    const { model: _model, ...old } = done("5");
+    for (const one of [old, done("5", { model: "opus" })]) {
+      Object.assign(panel, { asks: [one], replying: null });
+      replyTo("5");
+      expect(panel.askView().model).toBe("claude-sonnet-5");
+    }
+  });
+
+  test("works on a level too, and is one short word in a low side panel", async () => {
+    panel.asks = [done("5", { card: null })];
+    replyTo("5");
+    panel.resized({ width: 460, height: 600 }, cx);
+    expect(wordsIn(withId(box(), "ask-reply"))).toEqual(["Reply"]);
+    await send("And why?");
+    expect(sent()).toEqual({ question: "And why?", card: null, focus: null, model: null, follows: "5" });
+  });
+
+  test("pressing Reply does not light the answer's cards", async () => {
+    await pick(API);
+    panel.asks = [done("5", { cards: [SITE] })];
+    let isStopped = false;
+    called(withId(details(), "answer-5-reply"), "on_mouse_down")[0][1]({}, { stop_propagation: () => { isStopped = true; } });
+    expect(isStopped).toBe(true);
+    replyTo("5");
+    expect(panel.shownAnswer).toBeNull();
+  });
+
+  test("joins the answer above without a gap, with a line between them", async () => {
+    await pick(API);
+    panel.asks = [done("7", { follows: "5" }), done("5")];
+    const [first, second] = ["5", "7"].map((id) => withId(details(), `answer-${id}`));
+    expect(called(details(), "gap")).toEqual([]);
+    expect([called(first, "mt"), called(first, "mb"), called(second, "mt"), called(second, "mb")]).toEqual([[[5]], [], [], [[3]]]);
+    expect([first, second].map((one) => called(one.kids[0], "border_t").length)).toEqual([0, 1]);
+    expect(called(details().kids[1], "mt")).toEqual([[2]]);
+  });
+
+  test("counts as part of its conversation, of which the newest eight are listed", async () => {
+    await pick(API);
+    panel.asks = [done("30", { follows: "20" }), ...Array.from({ length: 10 }, (_, i) => done(String(20 - i)))];
+    expect(wordsIn(details())).toContain("Asked  8");
+    expect(offered()).toEqual(["30", "19", "18", "17", "16", "15", "14", "13"].map((id) => `answer-${id}-reply`));
+  });
+
+  test("tints the frame it goes on from, and that of a conversation still waiting", async () => {
+    await pick(API);
+    const frame = (id) => called(withId(details(), `answer-${id}`), "border_color")[0][0];
+    panel.asks = [done("7"), done("5")];
+    replyTo("5");
+    expect([frame("5"), frame("7")]).toEqual(["#accent", "#border"]);
+    panel.asks = [{ ...done("8", { follows: "7" }), status: "asking" }, ...panel.asks];
+    replyTo("5");
+    expect([frame("8"), frame("7"), frame("5")]).toEqual(["#accent", "#accent", "#border"]);
+  });
+
+  test("names a question of several lines on one", async () => {
+    await pick(API);
+    panel.asks = [done("5", { question: "One\n\ntwo" })];
+    replyTo("5");
+    expect(wordsIn(withId(box(), "ask-reply"))).toEqual(["Reply to", "One two"]);
+  });
+
+  test("lights the frame of its whole conversation when one answer in it is lit", async () => {
+    await pick(API);
+    panel.asks = [done("7", { follows: "5", cards: [SITE] }), done("5", { cards: [SITE] }), done("3")];
+    click(details(), "answer-7", cx);
+    const frames = ["5", "7", "3"].map((id) => called(withId(details(), `answer-${id}`), "border_color")[0][0]);
+    expect(frames).toEqual(["#accent", "#accent", "#border"]);
+    expect(wordsIn(withId(details(), "answer-7"))).toContain("Lit on the chart: 1");
+    expect(wordsIn(withId(details(), "answer-5"))).toContain("1 on the chart: click to light them");
   });
 });
 
