@@ -86,7 +86,7 @@ Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` 
 **The chart** reads left to right (three bands side by side) when the chart area is at least 860px wide,
 top to bottom when narrower. In a wide view a heading sits over the cards and moves and zooms with them
 (`headingType`, every size times the zoom): at 100%, the level's kind and card count in 13px `t.muted` ("the
-whole app · 7 cards", "service · 12 cards"), the name in 24px semibold, never over 32px, and the summary in
+whole app · 7 cards", "server · 12 cards", the kind in the word its card has), the name in 24px semibold, never over 32px, and the summary in
 13px `t.muted` on 20px lines (under 700px tall: 19px name, 12px summary on 17px lines, cut at two). Each
 band has a label pill in 11px medium `t.dim` on `t.chrome` ("Used by  2", "Parts  6" at the top or
 "Inside  6" below it, "Uses  3") over a 1px `t.border` rule.
@@ -290,7 +290,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
     `t.background`: on a card, a 20px square (5px radius) in the place of the icon's tile, so nothing moves
     when the impact is turned on; on a slim card, a 15px circle in the icon's place. Their
     first line under the name says in the accent how much of them is affected ("21 of 32 files affected",
-    "affected"). In the card itself, not over its edge, where the lines' rings sit.
+    "affected"), or with **Uses** on how much is used ("21 of 32 files used", "used"). In the card itself, not over its edge, where the lines' rings sit.
   - **The source's cards** are framed 2px in the accent, the mark holding their icon, the line "source".
   - **The lines** from each affected card towards the source are lit in place of the card picked's.
   - **The rest dims** to 35% opacity, the other lines as on a focused level.
