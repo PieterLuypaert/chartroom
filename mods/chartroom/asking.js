@@ -5,18 +5,13 @@ import { asksFor, asksFrom, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP
 import { ASK_MODEL, store } from "./shared.js";
 import { suggestionsFor } from "./asking-view.js";
 import { conversationsOf } from "./conversations.js";
+import { settled } from "./ready.js";
 
 const ASK_POLL_MS = 1500;
 const START_MS = 20 * 1000;
-const LONGEST_ANSWER_MS = 31 * 60 * 1000;
 const ARRIVE_MS = 40;
 const QUESTION_ROWS = 5;
 const NEWEST_ANSWER = 2;
-
-export function settled(record, now = Date.now()) {
-  const isLost = record?.status === "asking" && now - Date.parse(record.startedAt) > LONGEST_ANSWER_MS;
-  return isLost ? { ...record, status: "failed", error: "it stopped before it was done" } : record;
-}
 
 const isKept = (chart, card, record) => record?.card === card && (record.status === "asking" || (record.status === "done" && isExplanationCurrent(chart, record)));
 

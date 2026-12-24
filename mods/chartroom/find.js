@@ -60,6 +60,12 @@ if [ -n "$r" ] && drawing "$c"; then echo running; else echo idle; fi;
 if [ -n "$r" ] && [ -f "$c/progress.json" ]; then tr -d "\\n" < "$c/progress.json"; fi; printf "\\n";
 if [ -n "$r" ] && [ -f "$c/chart.json" ]; then head -c ${ABOUT_BYTES} "$c/chart.json" | tr -d "\\n"; fi; printf "\\n"; done`;
 
+export const FIND_ENDED = `${FUNCTIONS} while [ "$#" -gt 1 ]; do c="$1/.chartroom";
+if [ ! -d "$1" ]; then echo gone; elif [ "$2" = progress.json ] && drawing "$c"; then echo running; else echo idle; fi;
+if [ -f "$c/$2" ]; then tr -d "\\n" < "$c/$2"; fi; printf "\\n";
+if [ "$2" = progress.json ] && [ -f "$c/draw.log" ]; then tail -n 4 "$c/draw.log" | tr "\\n" " " | cut -c 1-400 | tr -d "\\n"; fi; printf "\\n";
+if [ "$2" = progress.json ] && [ -f "$c/chart.json" ]; then head -c ${ABOUT_BYTES} "$c/chart.json" | tr -d "\\n"; fi; printf "\\n"; shift 2; done`;
+
 export const START_DRAW = `${FUNCTIONS} [ "\${1%/}" != "\${HOME%/}" ] || { echo "the home folder is not a project: pick one" >&2; exit 4; };
 command -v bun >/dev/null 2>&1 || { echo "bun is not on the PATH the Herdr app runs programs with" >&2; exit 4; };
 [ -f "$2" ] || { echo "there is no $2: run install.sh again" >&2; exit 4; };
@@ -93,15 +99,17 @@ export function fromScratchWords({ name, files }) {
 
 export const STOP_DRAW = `${FUNCTIONS} drawing "$1/.chartroom" || { echo "no drawing runs there" >&2; exit 1; }; kill "$(cat "$1/.chartroom/pid")"`;
 
-function progressFrom(line, folder) {
+function recordFrom(line, file) {
   if (!line) return null;
   try {
     return JSON.parse(line);
   } catch (error) {
-    console.log(`chartroom: ${folder}/.chartroom/progress.json is not JSON yet: ${error.message}`);
+    console.log(`chartroom: ${file} is not JSON yet: ${error.message}`);
     return null;
   }
 }
+
+const progressFrom = (line, folder) => recordFrom(line, `${folder}/.chartroom/progress.json`);
 
 export function mapFrom(stdout) {
   const lines = stdout.split("\n");
@@ -131,6 +139,14 @@ export function homeFrom(stdout) {
     found.set(folder, { root: root || null, isDrawing: state === "running", progress: progressFrom(progress, root), hasChart: Boolean(start), ...aboutFrom(start, root) });
   }
   return found;
+}
+
+export function endedFrom(stdout, asked) {
+  const lines = stdout.split("\n");
+  return asked.map(({ folder, file }, at) => {
+    const [state, record, log, start] = lines.slice(at * 4, at * 4 + 4);
+    return { state, record: recordFrom(record, `${folder}/.chartroom/${file}`), log: (log ?? "").trim(), name: aboutFrom(start ?? "", folder).name ?? null };
+  });
 }
 
 export function chartedFrom(stdout) {
