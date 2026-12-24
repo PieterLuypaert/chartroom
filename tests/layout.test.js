@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { CARD_SIZES, columnsFor, DETAILS, detailsSize, elkLevel, fromElk, headingType, layOut, SIZES } from "../mods/chartroom/layout.js";
+import { CARD_SIZES, columnsFor, DETAILS, detailsSize, elkLevel, fromElk, headingType, layOut, SIZES, sizeOf } from "../mods/chartroom/layout.js";
 import { levelOf } from "../mods/chartroom/level-model.js";
 import { readChart } from "../mods/chartroom/model.js";
 
@@ -159,6 +159,33 @@ describe("fromElk", () => {
     const bands = fromElk(level, elk, { insideLabel: "Inside Server" }).bands;
     expect(bands.map((band) => [band.label, band.count])).toEqual([["Used by", 2], ["Inside Server", 3], ["Uses", 1]]);
     expect(bands[1]).toMatchObject({ x: 300, y: 16, w: CARD_SIZES.RIGHT.inside.w });
+  });
+
+  test("makes a card with a long name taller where its second line needs it, and no other card", () => {
+    const long = "A name that is far too long for one line";
+    const renamed = { ...level, inside: level.inside.map((card, index) => (index ? card : { ...card, label: long })), outside: level.outside.map((card) => (card.id === "n:db" ? { ...card, label: long } : card)) };
+    const first = level.inside[0].id;
+    for (const [direction, inside, outside] of [["DOWN", 64, 42], ["RIGHT", 78, 42]]) {
+      const [asked, before] = [elkLevel("k", renamed, direction), elkLevel("k", level, direction)];
+      const heights = Object.fromEntries(asked.cards.map((card) => [card.id, card.h]));
+      expect([heights[first], heights["n:db"]]).toEqual([inside, outside]);
+      for (const card of before.cards) if (card.id !== first && card.id !== "n:db") expect(asked.cards.find((one) => one.id === card.id)).toEqual(card);
+      const laid = fromElk(renamed, { ...elk, direction }, { zoom: 0.5 });
+      for (const card of laid.cards) expect(card.h).toBe(heights[card.id] / 2);
+      expect(laid.cards.find((card) => card.id === first)).toMatchObject({ names: [expect.stringMatching(/^A name/), expect.stringMatching(/line$/)] });
+      expect(laid.cards.find((card) => card.id === "n:jobs").names).toEqual([level.outside.find((card) => card.id === "n:jobs").label]);
+    }
+  });
+
+  test("gives a slim card's name the room of a slim card", () => {
+    expect(sizeOf({ kind: "external", label: "Connection finder" }, "DOWN")).toEqual({ w: 160, h: 32 });
+    expect(sizeOf({ kind: "external", label: "Connection finders" }, "DOWN")).toEqual({ w: 160, h: 42 });
+  });
+
+  test("says of which card the name is still cut on two lines", () => {
+    const endless = "A name with so many words in it that two lines are not enough for all of them";
+    const renamed = { ...level, inside: level.inside.map((card, index) => (index ? card : { ...card, label: endless })) };
+    expect(fromElk(renamed, elk).cards.filter((card) => card.isCut).map((card) => card.id)).toEqual([level.inside[0].id]);
   });
 
   test("asks draw/lay.js for every card with its band and size, and every line", () => {

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { layOutLevels } from "../draw/lay.js";
 import { impactOf, impactOn } from "../mods/chartroom/impact-model.js";
-import { elkLevel } from "../mods/chartroom/layout.js";
+import { elkLevel, fromElk } from "../mods/chartroom/layout.js";
 import { levelOf } from "../mods/chartroom/level-model.js";
 import { widthOf } from "../mods/chartroom/letters.js";
 import { readChart } from "../mods/chartroom/model.js";
@@ -94,6 +94,34 @@ describe("a level as a picture", () => {
     expect(words.some((word) => Number(word.x) > x + 8 + 6)).toBe(true);
     expect(Math.max(...grounds.map((ground) => ground.index))).toBeLessThan(Math.min(...lines));
     expect(Math.min(...words.map((word) => word.index))).toBeGreaterThan(Math.max(...lines));
+  });
+
+  test("writes a long name on two lines inside its card, and a short one as before", async () => {
+    const level = levelOf(chart, null);
+    const label = "Tide times and harbour depths";
+    const service = level.inside.find((card) => card.kind === "external").id;
+    const longer = { "n:api": label, [service]: "Mail that goes to everyone" };
+    const long = Object.keys(longer);
+    const renamed = { ...level, inside: level.inside.map((card) => (longer[card.id] ? { ...card, label: longer[card.id] } : card)) };
+    for (const direction of ["DOWN", "RIGHT"]) {
+      const { k: elk } = await layOutLevels([elkLevel("k", renamed, direction)]);
+      const tags = tagsIn(pictureOf({ ...shot(null, direction), level: renamed, elk }));
+      const wanted = fromElk(renamed, { ...elk, direction }).cards.filter((card) => long.includes(card.id)).flatMap((card) => card.names);
+      const names = named(tags, "text").filter((one) => wanted.includes(one.words));
+      expect(wanted.length).toBe(4);
+      expect(names.map((one) => one.words)).toEqual(wanted);
+      const [first, second, slim, under] = names.map((one) => Number(one.y));
+      expect([second - first, under - slim]).toEqual([expect.closeTo(16, 1), expect.closeTo(15, 1)]);
+      const next = named(tags, "text").find((one, index, all) => all[index - 1] === names[1]);
+      expect(next.x).toBe(names[1].x);
+      expect(Number(next.y) - second).toBeGreaterThan(18);
+      const boxes = named(tags, "rect").map((box) => ({ x: Number(box.x), y: Number(box.y), w: Number(box.width), h: Number(box.height) })).filter((box) => box.w > 150 && box.w < 240 && box.h > 30);
+      for (const one of names) {
+        const [x, y, size] = [Number(one.x), Number(one.y), Number(one["font-size"])];
+        const around = boxes.filter((box) => x > box.x && x + widthOf(one.words, size) < box.x + box.w && y - size > box.y && y + size / 3 < box.y + box.h);
+        expect(around.length).toBe(1);
+      }
+    }
   });
 
   test("lights the picked card with its lines", () => {

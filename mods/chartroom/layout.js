@@ -1,4 +1,5 @@
 import { stepAside } from "./band-labels.js";
+import { nameOn } from "./card-names.js";
 
 export const SIZES = { pad: 14, gap: 10, layerGap: 40, cardHeight: 52, minCardWidth: 132, maxCardWidth: 240, maxColumns: 8, portInset: 12, arc: 22, arrowLength: 7, arrowWidth: 3.5 };
 
@@ -178,11 +179,17 @@ export const CARD_SIZES = {
   RIGHT: { inside: { w: 236, h: 78 }, outside: { w: 184, h: 36 } },
   DOWN: { inside: { w: 188, h: 50 }, outside: { w: 160, h: 32 } },
 };
+export const TWO_LINED = { RIGHT: { inside: 78, outside: 42 }, DOWN: { inside: 64, outside: 42 } };
 const BANDS = ["Used by", "Inside", "Uses"];
 
 const isOutside = (card) => !card.isInside || card.kind === "external";
 export const bandOf = (card) => (isOutside(card) ? (card.side === "above" ? 0 : 2) : 1);
-export const sizeOf = (card, direction) => CARD_SIZES[direction][isOutside(card) ? "outside" : "inside"];
+
+export function sizeOf(card, direction) {
+  const part = isOutside(card) ? "outside" : "inside";
+  const { w, h } = CARD_SIZES[direction][part];
+  return { w, h: nameOn(card, w, isOutside(card)).lines.length > 1 ? TWO_LINED[direction][part] : h };
+}
 
 export function elkLevel(key, level, direction) {
   return {
@@ -202,7 +209,8 @@ export function fromElk(level, elk, { zoom = 1, viewWidth = 0, insideLabel = "In
     .map((card) => {
       const [x, y] = at(elk.cards[card.id]);
       const size = sizeOf(card, elk.direction);
-      return { ...card, band: bandOf(card), x, y, w: size.w * zoom, h: size.h * zoom };
+      const { lines: names, isCut } = nameOn(card, size.w, isOutside(card));
+      return { ...card, band: bandOf(card), x, y, w: size.w * zoom, h: size.h * zoom, names, isCut };
     })
     .sort((a, b) => a.band - b.band || (elk.direction === "RIGHT" ? a.y - b.y || a.x - b.x : a.y - b.y || a.x - b.x));
   const lines = level.lines.filter((line) => elk.lines[line.key]).map((line) => ({ ...line, points: elk.lines[line.key].map(at) }));

@@ -1,4 +1,5 @@
 import { LABEL_PAD, LABEL_SIZE, labelWords, RULE_AT } from "./band-labels.js";
+import { NAME } from "./card-names.js";
 import { DIMMED, groundOf, isMarkedBox, isPill, wordsOn } from "./cards.js";
 import { impactFor, litOn } from "./chart.js";
 import { fromElk } from "./layout.js";
@@ -107,13 +108,16 @@ function framed(card, t, isPicked, radius) {
     `${colored("fill", groundOf(t, card, isPicked))} ${colored("stroke", isLit ? t.accent : t.border)}${width > 1 ? ` stroke-width="${width}"` : ""}`);
 }
 
+const nameOf = (card, { size, line }, { x, y, room, color, weight = null }) => card.names
+  .map((words, index) => text(fitted(words, room, size), { x, y: y + (index - (card.names.length - 1) / 2) * line, size, color, weight })).join("");
+
 function pill(card, icons, t, isPicked) {
   const middle = card.y + card.h / 2;
   const isMarked = isMarkedBox(card);
   const lead = isMarked ? markOf(card, icons, t, { x: card.x + 14, y: middle - 7.5, size: 15, radius: 7.5 }) : icon(iconName(iconOf(card)), icons, { x: card.x + 14, y: middle - 6.5, size: 13, color: t.muted });
   const x = card.x + 14 + (isMarked ? 15 : 13) + 7;
   const end = card.x + card.w - 12 - (card.isOpenable ? 18 : 0);
-  return framed(card, t, isPicked, card.h / 2) + lead + text(fitted(card.label, end - x, 12.5), { x, y: middle, size: 12.5, color: t.muted })
+  return framed(card, t, isPicked, card.h / 2) + lead + nameOf(card, NAME.slim, { x, y: middle, room: end - x, color: t.muted })
     + (card.isOpenable ? icon(ARROW, icons, { x: end + 7, y: middle - 5.5, size: 11, color: t.dim }) : "");
 }
 
@@ -136,7 +140,8 @@ function roomy(card, icons, t, isPicked, direction) {
   const end = card.x + card.w - 12;
   const lead = isMarked ? markOf(card, icons, t, { x: card.x + 15, y: middle - 10, size: 20, radius: 5 })
     : box(card.x + 15, middle - 10, 20, 20, 5, colored("fill", t.raised)) + icon(iconName(iconOf(card)), icons, { x: card.x + 19, y: middle - 6, size: 12, color: t.muted });
-  const heights = [13 * LINE, ...lines.map(() => size * LINE), ...(route ? [10.5 * LINE] : [])];
+  const isLong = card.names.length > 1;
+  const heights = [isLong ? card.names.length * NAME.inside.line : NAME.inside.size * LINE, ...lines.map(() => size * LINE), ...(route ? [10.5 * LINE] : [])];
   let top = middle - (heights.reduce((sum, one) => sum + one, 0) + 4 * (heights.length - 1)) / 2;
   const middles = heights.map((height) => {
     const at = top + height / 2;
@@ -144,8 +149,8 @@ function roomy(card, icons, t, isPicked, direction) {
     return at;
   });
   return framed(card, t, isPicked, 9) + lead
-    + text(fitted(card.label, end - x - (card.isOpenable ? 20 : 0), 13), { x, y: middles[0], size: 13, color: t.foreground, weight: 600 })
-    + (card.isOpenable ? icon(ARROW, icons, { x: end - 12, y: middles[0] - 6, size: 12, color: t.dim }) : "")
+    + nameOf(card, NAME.inside, { x, y: middles[0], room: end - x - (card.isOpenable ? 20 : 0), color: t.foreground, weight: 600 })
+    + (card.isOpenable ? icon(ARROW, icons, { x: end - 12, y: middles[0] - 6 - (isLong ? NAME.inside.line / 2 : 0), size: 12, color: t.dim }) : "")
     + lines.map((line, index) => text(fitted(line, end - x, size), { x, y: middles[index + 1], size, color: isMarked && index === 0 ? t.accent : isTall ? t.muted : t.dim, weight: isMarked && index === 0 ? 500 : null })).join("")
     + (route ? routeOf(route, card.routes.length - 1, t, { x, y: middles.at(-1), end }) : "");
 }
