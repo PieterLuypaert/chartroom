@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { impactOf, impactOn } from "../mods/chartroom/impact-model.js";
 import { levelOf } from "../mods/chartroom/level-model.js";
 import { readChart } from "../mods/chartroom/model.js";
-import "./fake-gpui.js";
+import { allIn, called, wordsIn } from "./fake-gpui.js";
 
 const { impactFor } = await import("../mods/chartroom/chart.js");
-const { wordsOn } = await import("../mods/chartroom/cards.js");
+const { elkCard, wordsOn } = await import("../mods/chartroom/cards.js");
 
 const chart = readChart(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
 
@@ -49,5 +49,52 @@ describe("what a card says under an impact", () => {
     expect(said("uses").length).toBeGreaterThan(0);
     for (const words of said("usedBy")) expect(words).toMatch(/affected$/);
     for (const words of said("uses")) expect(words).toMatch(/used$/);
+  });
+});
+
+describe("a card with a long name", () => {
+  const t = Object.fromEntries(["background", "chrome", "raised", "selected", "hover", "border", "foreground", "muted", "dim", "accent"].map((name) => [name, `#${name}`]));
+  const long = { ...part, id: "n:panel", label: "Chart panel in Herdr", summary: "Shows the chart.", names: ["Chart panel in", "Herdr"], isOpenable: true, x: 0, y: 0, h: 64 };
+  const draw = (box, direction = "DOWN", zoom = 1) => elkCard(t, box, false, () => {}, () => {}, zoom, direction);
+  const linesIn = (root) => allIn(root).filter((one) => called(one, "truncate").length);
+  const reached = { isUsedBy: true, impact: { steps: 1, files: 4 } };
+
+  test("shows both lines and what was under the name, at every zoom in step", () => {
+    for (const zoom of [0.6, 1, 1.5]) {
+      const root = draw(long, "DOWN", zoom);
+      expect(wordsIn(root)).toEqual(["Chart panel in", "Herdr", "app · 6 files"]);
+      for (const line of linesIn(root).slice(0, 2)) {
+        expect(called(line, "text_size")).toEqual([[13 * zoom]]);
+        expect(called(line, "line_height")).toEqual([[`${16 * zoom}px`]]);
+      }
+    }
+  });
+
+  test("keeps its size left to right: the name takes the place of the summary's second line", () => {
+    expect(wordsIn(draw({ ...long, w: 236, h: 78, summary: "Shows the chart, and all of what is on it, in a panel beside the terminal." }, "RIGHT"))).toEqual(["Chart panel in", "Herdr", "Shows the chart, and all of what is on it, in a panel beside the terminal."]);
+    const routed = { ...file, names: ["Tide", "requests"], summary: "Answers.", routes: [{ m: "GET", p: "/tides" }, { m: "GET", p: "/ports" }], w: 236, h: 78 };
+    expect(wordsIn(draw(routed, "RIGHT"))).toEqual(["Tide", "requests", "GET", "/tides", "+1"]);
+    expect(wordsIn(draw({ ...routed, ...reached }, "RIGHT"))).toEqual(["1", "Tide", "requests", "affected"]);
+  });
+
+  test("still says how much an impact reaches", () => {
+    expect(wordsIn(draw({ ...long, ...reached }))).toEqual(["1", "Chart panel in", "Herdr", "4 of 6 files affected"]);
+  });
+
+  test("has both lines on a slim card too", () => {
+    expect(wordsIn(draw({ ...service, names: ["Mail that goes", "to everyone"], label: "Mail that goes to everyone", x: 0, y: 0, h: 42 }))).toEqual(["Mail that goes", "to everyone"]);
+  });
+
+  test("is drawn as before when its name is short", () => {
+    const plain = JSON.stringify(draw({ ...long, names: undefined }));
+    expect(JSON.stringify(draw({ ...long, names: ["Chart panel in Herdr"] }))).toBe(plain);
+  });
+
+  test("says its whole name under the pointer only where it is still cut", () => {
+    const tip = (more) => called(draw({ ...long, ...more }), "tooltip")[0][0];
+    expect(tip({})).toBe("Shows the chart.");
+    expect(tip({ isCut: true })).toBe("Chart panel in Herdr: Shows the chart.");
+    expect(tip({ isCut: true, summary: "" })).toBe("Chart panel in Herdr");
+    expect(tip({ isCut: true, chain: ["n:a", "n:b"] })).toMatch(/^Chart panel in Herdr: /);
   });
 });

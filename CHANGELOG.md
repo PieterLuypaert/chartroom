@@ -4,6 +4,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Changed
+
+- A long name on a card takes a second line instead of being cut off, in the panel and in a saved picture. A name too long for two lines shows whole when you hover over the card.
+
 ## [1.3.0] - 2026-12-24
 
 Save any level as a picture to share, and a chart that is easier to read.

@@ -1,5 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { NAME } from "./card-names.js";
 import { kindOf, plural, chainWords, thin, iconOf, ICONS } from "./ui-kit.js";
 import { GLIDE } from "./lines.js";
 
@@ -20,13 +21,18 @@ function twoLines(words, width, size) {
   return [first || rest.shift() || "", rest.join(" ")].filter(Boolean);
 }
 
+function tipOf(box) {
+  const words = box.chain?.length > 1 ? chainWords(box.chain) : box.summary;
+  return box.isCut && words ? `${box.label}: ${words}` : words || box.label;
+}
+
 function framed(el, t, box, isSelected, onPick, onHover, zoom = 1) {
   return el.id(`card-${box.id}`).absolute().left(box.x).top(box.y).w(box.w).h(box.h)
     .when(!box.isInstant, (card) => card.transition("left", GLIDE).transition("top", GLIDE).transition("width", GLIDE))
     .border_1().border_color(isSelected || box.isLighted || box.isSource || box.impact ? t.accent : t.border).cursor_pointer().hover((s) => s.bg(t.hover))
     .when(Boolean(box.isSource), (card) => card.border_2())
     .when(Boolean(box.isDimmed), (card) => card.opacity(DIMMED))
-    .tooltip(box.chain?.length > 1 ? chainWords(box.chain) : box.summary || box.label)
+    .tooltip(tipOf(box))
     .on_hover((isHovered, cx) => onHover?.(box.id, isHovered, cx))
     .on_click((event, cx) => onPick(box, event.click_count >= 2, cx));
 }
@@ -68,12 +74,21 @@ export const isMarkedBox = (box) => Boolean(box.isSource || box.impact);
 
 export const groundOf = (t, box, isSelected) => (isSelected ? t.selected : impactTint(t, box) ?? (box.isLighted ? thin(t.accent, "1c") : isPill(box) ? t.chrome : t.background));
 
+const isLongNamed = (box) => box.names?.length > 1;
+
 export function wordsOn(box, direction, zoom) {
   const isTall = direction === "RIGHT";
   const route = box.kind === "file" && isTall ? box.routes?.[0] ?? null : null;
+  if (isTall && isLongNamed(box)) {
+    if (isMarkedBox(box)) return { isTall, route: null, lines: [impactWords(box)] };
+    return { isTall, route, lines: route ? [] : [box.summary || subline(box)] };
+  }
   const about = isTall ? twoLines(box.summary || subline(box), box.w - 52 * zoom, 11.8 * zoom).slice(0, route ? 1 : 2) : [subline(box)];
   return { isTall, route, lines: isMarkedBox(box) ? [impactWords(box), ...about].slice(0, about.length) : about };
 }
+
+const nameLines = (box, { size, line }, zoom, look) => v_flex().flex_1().min_w(0)
+  .children(box.names.map((words) => look(div().min_w(0).truncate().text_size(size * zoom).line_height(`${line * zoom}px`)).child(words)));
 
 export function elkCard(t, box, isSelected, onPick, onHover, zoom, direction) {
   const ground = groundOf(t, box, isSelected);
@@ -82,13 +97,16 @@ export function elkCard(t, box, isSelected, onPick, onHover, zoom, direction) {
     return framed(h_flex(), t, box, isSelected, onPick, onHover, zoom).rounded(box.h / 2).bg(ground).pl(13 * zoom).pr(11 * zoom).gap(7 * zoom).items_center()
       .children(askMarks(t, box, box.h / 2, zoom))
       .child(isMarked ? impactMark(t, box, 15 * zoom, zoom, true) : svg(iconOf(box)).size(13 * zoom).flex_none().text_color(t.muted))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5 * zoom).text_color(t.muted).child(box.label))
+      .child(isLongNamed(box) ? nameLines(box, NAME.slim, zoom, (el) => el.text_color(t.muted)) : div().flex_1().min_w(0).truncate().text_size(NAME.slim.size * zoom).text_color(t.muted).child(box.label))
       .when(box.isOpenable, (el) => el.child(chevron(t, 11 * zoom)));
   }
   const { isTall, route, lines } = wordsOn(box, direction, zoom);
-  const name = h_flex().min_w(0).gap(8 * zoom).items_center()
-    .child(div().flex_1().min_w(0).truncate().text_size(13 * zoom).font_semibold().text_color(t.foreground).child(box.label))
-    .when(box.isOpenable, (el) => el.child(chevron(t, 12 * zoom)));
+  const name = isLongNamed(box)
+    ? h_flex().min_w(0).gap(8 * zoom).items_start().child(nameLines(box, NAME.inside, zoom, (el) => el.font_semibold().text_color(t.foreground)))
+      .when(box.isOpenable, (el) => el.child(div().flex_none().h(NAME.inside.line * zoom).flex().items_center().child(chevron(t, 12 * zoom))))
+    : h_flex().min_w(0).gap(8 * zoom).items_center()
+      .child(div().flex_1().min_w(0).truncate().text_size(NAME.inside.size * zoom).font_semibold().text_color(t.foreground).child(box.label))
+      .when(box.isOpenable, (el) => el.child(chevron(t, 12 * zoom)));
   const words = lines.map((line, index) => div().min_w(0).truncate().text_size((isTall ? 11.8 : 11) * zoom)
     .text_color(isMarked && index === 0 ? t.accent : isTall ? t.muted : t.dim).when(isMarked && index === 0, (el) => el.font_medium()).child(line));
   const lead = isMarked ? impactMark(t, box, 20 * zoom, zoom)
