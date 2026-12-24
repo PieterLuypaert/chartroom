@@ -6,9 +6,8 @@ import { projectList } from "./projects.js";
 import { drawMenu, endedWords } from "./drawing.js";
 import { isUnfinished } from "./drawing-model.js";
 import { bigScreen, drawingScreen, endedScreen, firstScreen, lookingNote } from "./drawing-screen.js";
-import { ICONS, find, panel, isTab, baseName, location } from "./shared.js";
+import { BUTTON, ICONS, find, panel, isTab, baseName, location } from "./shared.js";
 
-const BUTTON = "chartroom-button";
 const SHORT_HEADER = 420;
 // An image through the link install.sh makes draws; an SVG through it does not.
 const ICON = "mods/chartroom/icons/chart.png";
