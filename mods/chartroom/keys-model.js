@@ -31,7 +31,7 @@ function chartColumns(s) {
   ] };
   const view = { title: "The view", keys: [
     key(["−", "+"], "Zoom", s.hasZoom),
-    key(["0"], "Fit the width", s.hasZoom),
+    key(["0"], "Fit the width or all of it", s.hasZoom),
     key(["c"], "Save as a picture", s.canSavePicture),
     key(["d"], s.areDetailsFolded ? "Show the details" : "Hide the details"),
     ...(s.hasFullSize ? [key(["f"], "Full size")] : []),

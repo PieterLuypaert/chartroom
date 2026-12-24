@@ -152,7 +152,7 @@ export class Keys {
       if (this.explanation?.status !== "asking" && this.explanation?.status !== "done") this.explainSoon(cx, true);
     }
     else if (view?.laid && (k === "-" || k === "=" || k === "+")) this.zoomTo(this.zoomNow() * (k === "-" ? 1 / ZOOM_STEP : ZOOM_STEP), cx);
-    else if (view?.laid && k === "0") this.zoomTo(null, cx);
+    else if (view?.laid && k === "0") this.fitLevel(cx);
     else if (view?.laid && k === "c") this.savePicture(cx);
     else return false;
     return true;
