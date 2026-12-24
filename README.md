@@ -28,7 +28,7 @@ Here, everything that Chart builder relies on: Project scan, Claude helpers, the
 
 | Feature | What you get |
 |---|---|
-| **Explore** | Each level in three bands: what uses a part, what is inside it, what it uses. Lines show what uses what. Double-click a card to go inside, scroll to zoom, drag to move. |
+| **Explore** | Each level in three bands: what uses a part, what is inside it, what it uses. Lines show what uses what. Double-click a card to go inside, scroll to zoom, drag to move, press `0` to see the whole level. |
 | **Find** | Go straight to a part or file by its name, a path, or a route such as `GET /orders`. |
 | **Impact** | Everything that depends on the card picked, any number of steps away, lit on the chart. The details group it by step and show the chain back to it. No Claude needed, so it is instant. |
 | **Open** | A file or endpoint opens in your editor (`$VISUAL` or `$EDITOR`, else `vi`), an endpoint at its line. |
