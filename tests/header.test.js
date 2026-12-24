@@ -3,13 +3,14 @@ import { readFileSync } from "node:fs";
 import { levelOf } from "../mods/chartroom/level-model.js";
 import { readChart } from "../mods/chartroom/model.js";
 import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
-import { resetHerdr } from "./fake-herdr.js";
+import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const { Asking } = await import("../mods/chartroom/asking.js");
 const { DetailsView } = await import("../mods/chartroom/details-view.js");
 const { HeaderView } = await import("../mods/chartroom/header-view.js");
 const { Keys } = await import("../mods/chartroom/keys.js");
 const { Levels } = await import("../mods/chartroom/levels.js");
+const { Changes } = await import("../mods/chartroom/changes.js");
 const { Saving } = await import("../mods/chartroom/saving.js");
 const { Viewport } = await import("../mods/chartroom/viewport.js");
 
@@ -20,7 +21,7 @@ const WIDE = { width: 900, height: 700 };
 const NARROW = { width: 899, height: 700 };
 
 class Panel {}
-for (const mixin of [Viewport, Levels, DetailsView, Asking, HeaderView, Saving, Keys]) {
+for (const mixin of [Viewport, Levels, DetailsView, Asking, Changes, HeaderView, Saving, Keys]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) if (name !== "constructor") Panel.prototype[name] = mixin.prototype[name];
 }
 
@@ -39,7 +40,7 @@ beforeEach(() => {
     pan: { x: 0, y: 0 }, moveCount: 0, asks: [], selected: null, memo: { laid: LAID }, isSearching: false, isPicking: false, found: [], foundCursor: 0,
     searchField: { value: () => "" }, question: { value: () => "" }, handle: { focus: () => did.push("focus") },
     goTo: (part) => did.push(["goTo", part]), up: () => did.push("up"), togglePicker: () => did.push("projects"), picker: () => element("projects"),
-    canvas: () => element("canvas"), heading: () => element("heading"), statusNote: "", editorPlace: () => null, impactAsk: () => null,
+    canvas: () => element("canvas"), heading: () => element("heading"), statusNote: "", editorPlace: () => null, impactAsk: () => null, liveImpact: () => null,
   });
 });
 afterAll(() => {
@@ -179,6 +180,23 @@ describe("the zoom buttons", () => {
       expect(allIn(chart()).filter((one) => one.kind === "Popup").map((one) => one.made[0])).toEqual(["keys-list"]);
       expect(wordsIn(withId(chart(), "note"))).toEqual(["Pick a card first"]);
     }
+  });
+
+  test("have the one for what is new beside them, only on a chart that has any", () => {
+    const changed = () => [chart(), panel.chartBody(theme, viewOf(null))].map((root) => ids(root).filter((id) => id.startsWith("change")));
+    expect(changed()).toEqual([[], []]);
+    panel.chart = readChart(JSON.stringify({ ...JSON.parse(text), changes: [{ p: "api/src/index.ts", c: "changed" }] }));
+    for (const size of [WIDE, NARROW]) {
+      panel.size = size;
+      expect(ids(withId(chart(), "zoom"))).toEqual(["zoom", "zoom-out", "zoom-fit", "zoom-in", "changes", "save-picture"]);
+      expect(changed()).toEqual([["changes"], ["changes", "changes-off", "change-api/src/index.ts"]]);
+    }
+    const tip = () => called(withId(chart(), "changes"), "tooltip")[0][0];
+    expect(tip()).toStartWith("Hide what is new");
+    herdr.shared = (key) => key === "chartroom.changesHidden";
+    expect(tip()).toStartWith("Show what is new");
+    panel.selected = "n:api";
+    expect(changed()).toEqual([["changes"], ["changes"]]);
   });
 
   test("zoom in, out and back to the width", () => {

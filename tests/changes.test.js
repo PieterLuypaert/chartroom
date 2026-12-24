@@ -1,12 +1,18 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { buildChart, chartText } from "../draw/build.js";
 import { changesSince, drawnBefore } from "../draw/changes.js";
 import { changesWords, listOn, wordsOnCards } from "../mods/chartroom/changes-model.js";
 import { levelOf } from "../mods/chartroom/level-model.js";
 import { readChart } from "../mods/chartroom/model.js";
+import { allIn, called, click, withId, wordsIn } from "./fake-gpui.js";
+import { herdr, resetHerdr } from "./fake-herdr.js";
+
+const { Changes } = await import("../mods/chartroom/changes.js");
+const { changesButton, changesSection } = await import("../mods/chartroom/changes-details.js");
 
 const raw = JSON.parse(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
+const theme = Object.fromEntries(["background", "hover", "border", "foreground", "muted", "dim", "accent", "done"].map((name) => [name, `#${name}`]));
 const chartWith = (changes) => readChart(JSON.stringify({ ...raw, changes }));
 const CHANGES = [
   { p: "api/src/routes/tides.ts", c: "changed" },
@@ -101,5 +107,123 @@ describe("on the cards of a level", () => {
     const chart = chartWith([{ p: "x/y.ts", c: "gone", name: "", n: "not-there" }]);
     expect(words(chart, null)).toEqual({});
     expect(listOn(chart, levelOf(chart, null)).rows).toMatchObject([{ label: "y.ts", where: "x" }]);
+  });
+});
+
+describe("the list of a level", () => {
+  const listed = (changes, focus) => {
+    const chart = chartWith(changes);
+    return listOn(chart, levelOf(chart, focus));
+  };
+
+  test("has every kind in turn, each with its name and where it is", () => {
+    const { count, words, more, rows } = listed(CHANGES, null);
+    expect([count, words, more]).toEqual([6, "1 new · 1 moved · 2 changed · 2 removed", 0]);
+    expect(rows.map((row) => [row.words, row.label, row.where])).toEqual([
+      ["new", "Ports", "Server › Requests"],
+      ["moved", "Spring tide warning", "Jobs"],
+      ["changed", "Tide times", "Server › Requests"],
+      ["changed", "Server start", "Server"],
+      ["removed", "Old fetch", "Jobs"],
+      ["removed", "Seed", "scripts"],
+    ]);
+    expect(rows[1].tip).toBe("jobs/mail.py → jobs/notify.py");
+  });
+
+  test("has only what is under the level, and says where from there", () => {
+    expect(listed(CHANGES, "api").rows.map((row) => [row.label, row.where])).toEqual([["Ports", "Requests"], ["Tide times", "Requests"], ["Server start", "api/src"]]);
+    expect(listed(CHANGES, "jobs").rows.map((row) => row.label)).toEqual(["Spring tide warning", "Old fetch"]);
+    expect(listed(CHANGES, "site").count).toBe(0);
+  });
+
+  test("stops at twenty, and says how many more there are", () => {
+    const many = Array.from({ length: 1300 }, (_, index) => ({ p: `jobs/${index}.py`, c: "gone", name: `Job ${index}`, n: "jobs" }));
+    const { count, more, rows } = listed(many, null);
+    expect([count, more, rows.length]).toEqual([1300, 1280, 20]);
+    expect(wordsIn(changesSection(theme, { ...listed(many, null), isOn: true }).at(-1))).toEqual(["and 1,280 more"]);
+    const both = listed(many.slice(0, 30).map((one, index) => (index < 15 ? { ...one, c: "new" } : one)), null);
+    expect([both.more, both.rows.filter((row) => row.words === "new").length, both.rows.length]).toEqual([10, 15, 20]);
+  });
+});
+
+describe("turning it off and on", () => {
+  let panel;
+  let kept;
+  let did;
+  const cx = { notify: () => did.push("notify") };
+  const level = () => levelOf(panel.chart, panel.focus);
+  const section = () => changesSection(theme, panel.changesAsk(level()));
+  const inSection = (id) => section().map((one) => withId(one, id)).find(Boolean);
+
+  beforeEach(() => {
+    resetHerdr();
+    kept = new Map();
+    did = [];
+    Object.assign(herdr, { shared: (key) => kept.get(key), setShared: (key, value) => void kept.set(key, value) });
+    panel = Object.assign(new Changes(), {
+      chart: chartWith(CHANGES), focus: null, impact: null,
+      liveImpact: () => panel.impact, hideImpact: () => void ((panel.impact = null), did.push("hide impact")),
+      light: () => did.push("light"), explainSoon: () => did.push("explain"), pickKeepingImpact: (ref) => did.push(`pick ${ref}`),
+      showLevel: (focus, ref, cx, after) => (did.push(`go to ${focus} ${ref}`), after(cx)),
+    });
+  });
+  afterAll(resetHerdr);
+
+  test("takes the words off the cards and folds the list to one line, and remembers it", () => {
+    expect(panel.changesOn(level()).size).toBe(2);
+    expect(section().length).toBe(7);
+    panel.toggleChanges(cx);
+    expect(panel.changesOn(level())).toBeNull();
+    expect(section().map(wordsIn)).toEqual([["6 changes since the last drawing", "Show"]]);
+    expect([...kept]).toEqual([["chartroom.changesHidden", true]]);
+    click(inSection("changes-on"), "changes-on", cx);
+    expect(panel.changesOn(level()).size).toBe(2);
+    expect([...kept]).toEqual([["chartroom.changesHidden", false]]);
+    click(inSection("changes-off"), "changes-off", cx);
+    expect(panel.areChangesOn()).toBe(false);
+    expect(did).toEqual(["notify", "notify", "notify"]);
+  });
+
+  test("makes room for an impact, and comes back in its place", () => {
+    panel.impact = { source: "n:api" };
+    expect([panel.areChangesOn(), panel.changesOn(level())]).toEqual([false, null]);
+    panel.toggleChanges(cx);
+    expect([panel.areChangesOn(), panel.impact]).toEqual([true, null]);
+    expect(did).toContain("hide impact");
+    panel.impact = { source: "n:api" };
+    kept.set("chartroom.changesHidden", true);
+    panel.toggleChanges(cx);
+    expect(panel.areChangesOn()).toBe(true);
+  });
+
+  test("shows nothing where nothing changed", () => {
+    panel.focus = "site";
+    expect(section()).toEqual([]);
+    panel.chart = readChart(JSON.stringify(raw));
+    panel.focus = null;
+    expect([panel.changesOn(level()), section()]).toEqual([null, []]);
+  });
+
+  test("a row goes to its card, one on this level picks it, and a removed file goes nowhere", () => {
+    click(inSection("change-api/src/routes/ports.ts"), "change-api/src/routes/ports.ts", cx);
+    expect(did).toEqual(["go to api.routes f:api/src/routes/ports.ts", "light", "explain"]);
+    did = [];
+    panel.focus = "api";
+    click(inSection("change-api/src/index.ts"), "change-api/src/index.ts", cx);
+    expect(did).toEqual(["pick f:api/src/index.ts"]);
+    panel.focus = null;
+    const gone = inSection("change-jobs/old.py");
+    expect([called(gone, "on_click"), called(gone, "cursor_pointer"), called(gone, "tooltip")]).toEqual([[], [], [["jobs/old.py"]]]);
+  });
+
+  test("the button says how many there are, in green while they show, and only the count where it is narrow", () => {
+    const draw = (more) => changesButton(theme, { count: 6, isOn: true, width: 900, onToggle: (cx) => panel.toggleChanges(cx), ...more });
+    const colorsOf = (root) => allIn(root).flatMap((one) => [...called(one, "text_color"), ...called(one, "bg")]).flat();
+    expect([wordsIn(draw()), wordsIn(draw({ width: 300 })), wordsIn(draw({ count: 1 }))]).toEqual([["6 changes"], ["6"], ["1 change"]]);
+    expect(colorsOf(draw())).toContain("#done");
+    expect(colorsOf(draw({ isOn: false }))).not.toContain("#done");
+    expect([called(draw(), "tooltip")[0][0], called(draw({ isOn: false }), "tooltip")[0][0]]).toEqual(["Hide what is new since the last drawing (w)", "Show what is new since the last drawing (w)"]);
+    click(draw(), "changes", cx);
+    expect(panel.areChangesOn()).toBe(false);
   });
 });

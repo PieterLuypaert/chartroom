@@ -8,7 +8,7 @@ const { agoWords, atOf, homeOf, homeSources, movedAt, rowOf, shortened, withOpen
 const { default: Chartroom } = await import("../mods/chartroom/main.js");
 
 const chartFile = JSON.parse(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
-const COLORS = Object.fromEntries(["background", "chrome", "raised", "selected", "hover", "border", "foreground", "muted", "dim", "accent", "solid", "solid_foreground", "working", "blocked"].map((name) => [name, `#${name}`]));
+const COLORS = Object.fromEntries(["background", "chrome", "raised", "selected", "hover", "border", "foreground", "muted", "dim", "accent", "solid", "solid_foreground", "working", "blocked", "done"].map((name) => [name, `#${name}`]));
 const NOW = Date.parse("2026-12-23T12:00:00");
 const before = (hours) => new Date(NOW - hours * 3600000).toISOString();
 const { localStorage: hadStorage, window: hadWindow } = globalThis;
@@ -296,6 +296,32 @@ describe("home and the chart under it", () => {
     press(panel, "enter");
     await settle();
     expect([panel.isHome, panel.chart.name, panel.focus, panel.zoom]).toEqual([false, "Tide tables", "api", 1.4]);
+  });
+
+  test("a chart says what is new until w turns it off, also after the next update and in a tab of its own", async () => {
+    const news = async (panel) => {
+      for (let turn = 0; turn < 3; turn += 1) {
+        panel.render(cx);
+        await settle();
+      }
+      return words(panel).filter((one) => /^(\d+ (new|changed)|What is new|\d+ changes?( since.*)?)$/.test(one)).sort();
+    };
+    const drawnWith = (changes, hours) => JSON.stringify({ ...JSON.parse(chartOf("Tide tables", hours)), changes });
+    disk["/code/tide"].chart = drawnWith([{ p: "api/src/index.ts", c: "changed" }], 2);
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    expect(await news(panel)).toEqual(["1 changed", "1 changed", "What is new"]);
+    press(panel, "w");
+    expect(await news(panel)).toEqual(["1 change since the last drawing"]);
+    disk["/code/tide"].chart = drawnWith([{ p: "api/src/index.ts", c: "new" }, { p: "jobs/fetch.py", c: "new" }], 1);
+    panel.refresh(cx);
+    expect(await news(panel)).toEqual(["2 changes since the last drawing"]);
+    const other = await ready(TAB);
+    globalThis.localStorage = fakeStorage();
+    await openCard(other, "/code/tide");
+    expect(await news(other)).toEqual(["2 changes since the last drawing"]);
+    press(other, "w");
+    expect(await news(other)).toEqual(["1 new", "1 new", "2 new", "What is new"]);
   });
 
   test("the keys of the chart do nothing at home, and ? lists those that do", async () => {

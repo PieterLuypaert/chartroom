@@ -81,6 +81,8 @@ export class Keys {
       isInside: Boolean(view) && view.level.focus !== null,
       isImpactOn: Boolean(this.liveImpact()),
       hasCard: Boolean(card),
+      hasChanges: Boolean(view && this.chart.changes.length),
+      areChangesOn: Boolean(view) && this.areChangesOn(),
       hasZoom: Boolean(view?.laid?.lines),
       canSavePicture: this.canSavePicture(view),
       canGoInside: Boolean(card?.isOpenable),
@@ -130,6 +132,7 @@ export class Keys {
     else if (view && k === "enter") this.open(this.cardOf(view, this.selected), cx);
     else if (view && k === "backspace") this.up(cx);
     else if (view && k === "i") this.toggleImpact(cx);
+    else if (view && k === "w" && this.chart.changes.length) this.toggleChanges(cx);
     else if (view && k === "o") this.openFile(this.cardOf(view, this.selected), null, cx);
     else if (k === "escape" && this.isAskingAgain) this.dropAgain(cx);
     else if (k === "escape" && this.liveImpact()) this.hideImpact(cx);
