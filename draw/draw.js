@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { askClaude, stopAll } from "./claude.js";
 import { assign, checkParts, PARTS_SCHEMA, partsPrompt, topPartsOf } from "./parts.js";
 import { batchesOf, describeAll, routeKey } from "./describe.js";
-import { buildChart, chartText } from "./build.js";
+import { buildChart, chartText, nameFromPath } from "./build.js";
+import { changesSince, drawnBefore, hashesOf } from "./changes.js";
 import { countFiles, scan } from "./scan.js";
 
 const UNASSIGNED_SHARE = 0.15;
@@ -40,10 +41,11 @@ function saveState(state) {
 }
 
 let working = null;
+let drawn = null;
 async function keepWork() {
   if (!working) return;
   const { parts, files, endpoints, before } = working;
-  await saveState({ isPartial: true, parts, files: { ...before?.files, ...files }, endpoints: { ...before?.endpoints, ...endpoints } });
+  await saveState({ isPartial: true, parts, files: { ...before?.files, ...files }, endpoints: { ...before?.endpoints, ...endpoints }, drawn });
 }
 
 const keepLast = () => keepWork().catch((error) => console.error("chartroom: the descriptions so far could not be kept:", error));
@@ -138,14 +140,21 @@ async function draw() {
   const scanned = await scan(folder, { onFile: (done, total) => (done % 250 === 0 || done === total) && report({ done, total }) });
   if (!scanned.files.length) throw new Error("there is no code here to chart");
   const state = await readJson("state.json");
+  drawn = drawnBefore(state);
   const earlier = isUpdate || (state?.isPartial && !isFresh) ? state : null;
   const { parts, owner } = await partsFor(scanned, earlier);
   const described = await describedFor(scanned, parts, owner, earlier, isFresh ? state : null);
   await report({ step: "build", note: described.note });
-  const chart = buildChart({ scan: scanned, parts, owner, described });
+  const changes = changesSince(drawn, scanned.files, {
+    nameOf: (path) => state.files?.[path]?.name || nameFromPath(path),
+    ownersOf: (paths) => assign(paths.map((path) => ({ path })), parts.parts),
+  });
+  const chart = buildChart({ scan: scanned, parts, owner, described, changes });
   working = null;
-  await saveState({ parts, files: described.files, endpoints: described.endpoints });
+  const finished = { parts, files: described.files, endpoints: described.endpoints };
+  await saveState({ ...finished, drawn });
   await writeWhole(join(out, "chart.json"), chartText(chart));
+  await saveState({ ...finished, drawn: hashesOf(scanned.files) });
   await report({ step: "done", done: progress.total });
 }
 

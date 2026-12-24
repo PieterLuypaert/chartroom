@@ -4,7 +4,7 @@ import { OTHER } from "./parts.js";
 export const CHART_SCHEMA = "chartroom/chart@1";
 
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
-const nameFromPath = (path) => baseName(path).replace(/\.[^.]+$/, "").replace(/[-_.]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (char) => char.toUpperCase());
+export const nameFromPath = (path) => baseName(path).replace(/\.[^.]+$/, "").replace(/[-_.]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (char) => char.toUpperCase());
 
 const ascii = (text) => text.replace(/[\u007f-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
@@ -21,7 +21,7 @@ export function chartText(chart) {
   return ascii(lines.join("\n"));
 }
 
-export function buildChart({ scan, parts, owner, described, generatedAt = new Date().toISOString() }) {
+export function buildChart({ scan, parts, owner, described, changes = [], generatedAt = new Date().toISOString() }) {
   const unassigned = scan.files.filter((file) => !owner.get(file.path));
   const allParts = unassigned.length ? [...parts.parts, OTHER] : parts.parts;
   const ownerOf = (path) => owner.get(path) ?? OTHER.id;
@@ -47,6 +47,7 @@ export function buildChart({ scan, parts, owner, described, generatedAt = new Da
       return { f: route.file, m: route.m, p: route.p, l: route.line, name: about?.name || `${route.m} ${route.p}`, d: about?.d || "" };
     }),
     links,
+    ...(changes.length && { changes }),
   };
 }
 

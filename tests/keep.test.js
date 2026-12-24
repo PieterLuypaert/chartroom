@@ -137,11 +137,33 @@ describe("a drawing that ends early", () => {
     expect([asked()[0], filesAsked().length]).toEqual(["parts", FILES]);
   }, 30000);
 
+  test("while updating still says what is new since the last chart, once it is drawn", () => {
+    expect(draw()).toBe(0);
+    for (let index = 0; index < 5 * BATCH; index += 1) writeFileSync(join(project, "api", `berth${index}.ts`), `export const berth = "${index}";\n`);
+    expect(draw(["--update"], { FAKE_CLAUDE_LIMIT_AFTER: "2" })).toBe(1);
+    expect(read("chart.json").changes).toBeUndefined();
+    expect(draw(["--update"])).toBe(0);
+    expect(filesAsked().length).toBeLessThan(5 * BATCH);
+    expect(read("chart.json").changes.length).toBe(5 * BATCH);
+    expect(read("chart.json").changes.every((one) => one.c === "changed")).toBe(true);
+  }, 30000);
+
+  test("before there was a chart calls nothing new, also with a file changed since", () => {
+    expect(draw([], { FAKE_CLAUDE_LIMIT_AFTER: "6" })).toBe(1);
+    writeFileSync(join(project, "api", "berth0.ts"), "export const berth = null;\n");
+    expect(draw()).toBe(0);
+    expect(read("chart.json").changes).toBeUndefined();
+  }, 30000);
+
   test("because the chart cannot be written leaves the descriptions whole", () => {
     mkdirSync(join(project, ".chartroom", "chart.json", "in the way"), { recursive: true });
     expect(draw()).toBe(1);
     expect(read("progress.json").step).toBe("failed");
     expect([read("state.json").isPartial, filesKept().length]).toEqual([undefined, FILES]);
+    rmSync(join(project, ".chartroom", "chart.json"), { recursive: true });
+    writeFileSync(join(project, "api", "berth0.ts"), "export const berth = null;\n");
+    expect(draw(["--update"])).toBe(0);
+    expect(read("chart.json").changes).toBeUndefined();
   }, 30000);
 });
 
