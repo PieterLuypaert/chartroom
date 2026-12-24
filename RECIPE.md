@@ -116,6 +116,8 @@ empty level: "Nothing on this level."
 corner of the chart, over the cards: an 8px radius, a `t.border` frame, `t.background`, a medium shadow. The `NN%` is at
 least 42px wide, so `−` stays under the pointer while the number changes. A press on them stops there, or the click
 would reach the chart and put the picked card down, and gives the panel the keyboard.
+After a 1px line, a button that saves the level as a picture: an arrow into a tray, 12px, drawn as a path
+(`save-icon.js`), in `t.muted`, or `t.dim` while it does nothing (no ELK layout, on the way into a card, or one being saved).
 
 **Details.** With no card picked: the level's name, a pill ("6 parts · 4 files"), its summary, and "Pick a
 card to see what it uses and what uses it. Double-click one with › to go inside." With a card picked: its
@@ -259,6 +261,12 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   pan. `−`/`+` zoom by 1.2×; `0` or a click on the % fits the width (at most 100%, at least 75%, so a wide
   chart then scrolls sideways). On a resize, zoom or fold, cards glide in 220ms and the lines hide until
   they arrive; wheel zoom follows at once.
+- **Saving a picture.** `c` or the button beside the zoom asks for a folder and writes the level that was in view at
+  that moment: all of it at 100%, also what is out of view, under the kind, the name, the summary and what is lit
+  ("Impact of Server", "What Server relies on", or the question asked). The name says the same:
+  `tide-tables-whole-app`, `tide-tables-inside-server`, `tide-tables-whole-app-impact-server`. A message says where it
+  is, and a click on it shows the file in Finder (the folder, on Linux). The same picture saved again replaces the one
+  there, known by a mark in the file; for any other file with that name, a link too, it takes the next number.
 - **Search.** `/` or a click on the header's search box opens the search. The box becomes its field, where it
   was (`t.accent` frame, 12px, placeholder "Search the chart"), and under it a dropdown drops over the chart,
   which stays: 4px below the box, as wide as the panel allows up to 420px (at least 220px), 8px radius,
@@ -396,6 +404,12 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 
   A step takes about 7 ms on a level of 24 cards and 12 ms on one of 60. `dive-model.js`, pure: `nearZoom` (how
   near a card is brought), `cameraAt` (the zoom and the card's place at a share of the way) and `inSight`.
+- `picture.js`, pure: `pictureOf` (and `pictureInSlices`) writes a level as an SVG from the same layout (`fromElk` at
+  100%), and from what the panel itself decides about a card and a line: `groundOf`, `wordsOn` and `isPill` in
+  `cards.js`, `litOn` and `impactFor` in `chart.js`, `rounded` in `lines.js`. A change there changes both. It takes the
+  icons in as symbols. A text is cut by letter widths (`SHARES`), as nobody knows the font it will be read in.
+  `saving.js`: the folder, the name, the mark (`data-chartroom` in the SVG, the camera model in the PNG) and the message.
+  600 cards with 1800 lines make 776 KB.
 - `chart.js`: `chartView` (cards; lines as `PathBuilder` paths through `window.paint_path`; port rings;
   bands), `detailsView` (the details). `asking-view.js`: the explanation, the answers, the wait and the question
   box (`TextView.markdown`, `Textarea`). In a `Textarea` `↵` adds a line before it submits, so `ASK_KEYS` binds
@@ -414,15 +428,16 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `find.js`: shell snippets run as `exec("sh", ["-c", SNIPPET, name, ...args], { on })`. `FIND_MAP` (chart,
   progress, log tail, whether a drawing runs), `FIND_CHARTS` (which folders have a chart), `COUNT_FILES`, `START_DRAW` /
   `STOP_DRAW` (`nohup bun draw.js <folder> [--update | --fresh]`, and kill), `START_ASK` / `STOP_ASK` / `FIND_ASKS` /
-  `FIND_EXPLAIN`, `FIND_EDITOR` (what the login shell sets, once the file is there), and `CHANGED` (commits past the charted heads, uncommitted files newer than the chart).
+  `FIND_EXPLAIN`, `FIND_EDITOR` (what the login shell sets, once the file is there), `FREE_PICTURE` (the first name that is free or its own), `MAKE_PNG` (3 without `sips`), `SHOW_FILE`, and `CHANGED` (commits past the charted heads, uncommitted files newer than the chart).
 - `editor.js`, pure: `editorFrom` (the editor asked for), `editorArgv` (the command, through `sh` so that an
   editor's own options and quotes count) and `placeFor` (where it opens). `editing.js` runs them.
-- From `"herdr"`: `appHome, exec, focused, home, layout, nextCommand, notify, panes, pickFolder, props, run,
-  setShared, settings, shared, spaces, theme, watchFolder`. Commands: `tab.new {space, name: "Chartroom", mod: "chartroom",
+- From `"herdr"`: `appHome, exec, focused, home, layout, nextCommand, notify, panes, pickFolder, props, readTextFile,
+  run, setShared, settings, shared, spaces, theme, watchFolder, writeTextFile`. Commands: `tab.new {space, name: "Chartroom", mod: "chartroom",
   props}`, `tab.new {space, name, folder, argv}`, `terminal.open {place, name, folder, argv}`, `tab.select`, `layout.hide {id: "chartroom"}`, `pane.focus`, `pane.go`.
   `watchFolder(<folder>/.chartroom)` reads again on changes to `chart.json`, `progress.json` or `pid`.
   `shared`, one for all copies, keeps `chartroom.charts` (the last 30 charts opened: folder, machine, name, summary,
-  files, date) and `chartroom.opened` (the button tells an open tab that it was opened again).
+  files, date), `chartroom.opened` (the button tells an open tab that it was opened again) and `chartroom.picture` (the
+  picture saved last, for the click on its message).
   `localStorage`, one per copy, keeps `pinned`, `picked`, `detailsFolded`, `detailsWidth` and `detailsHeight`.
 - Programs: `sh`, `bun`, `git`, `ps`, `kill`, `claude`. The `draw/` pipeline, `bun draw/draw.js <folder>
   [--update | --fresh | --count]`: **scan** (no Claude; `git ls-files`, imports resolved for JS/TS, Python, Go, PHP, Java,
@@ -525,12 +540,15 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   checkout.
 - Herdr replaces its own layouts (main, terminals, win98; `layout:<name>` in `installed.json`) on every
   start. `install.sh` puts the Chartroom into a copy of one, `<name>-chart`, which needs the app open.
-- Only the button copy acts on `chartroom.full`: a layout without a tab bar the install can find gets the
+- Only the button copy acts on `chartroom.full` and `chartroom.picture` (the click on a saved picture's message): a layout without a tab bar the install can find gets the
   panel and no button, and ⌥⌘F does nothing there (`f` in the panel still opens full size). `install.sh`
   then prints the button's block, to put at the end of the tab bar's row by hand.
 - Icons come from `mods/workspace-chrome/*.svg`: the app draws no asset reached through the symlink.
 - Colors come only from `theme()` names, so it follows any theme, light or dark. Accent tints append an
   alpha to `#rrggbb`; an accent that already has an alpha makes those fills solid.
+- `sips`, which makes the PNG, reads an SVG its own way: a color of eight digits (`#rrggbbaa`) comes out black, so
+  a picture writes `fill-opacity`; a list of fonts loses its bold, so `MAKE_PNG` names one; and it knows `font-weight="600"`,
+  not `bold`.
 - `on_size_change` sizes are in app-zoomed units: divide by `settings().zoom`.
 - Herdr runs mods on QuickJS and interrupts a render that takes longer than about 50 ms ("This view could not
   be re-rendered"), and any script that runs on for some hundreds of milliseconds (a module's top level or
@@ -591,6 +609,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   card with a chevron goes inside; the trail and `⌫` go back up. Clicking the card picked, or the chart
   around the cards, puts it down and shows the level's details.
 - The wheel zooms around the pointer and the % label follows; `0` fits.
+- `c` asks for a folder and leaves an SVG and a PNG there with the cards, lines and colors of the panel; a second time
+  replaces them, and a click on the message shows them in Finder.
 - `i` on a card picked lights what depends on it: on the tide tables, picking `db.ts` inside Server and
   pressing `i` frames Server as the source and lights Website (2 steps) and Jobs (2 steps) with the lines
   from them to Server; Mail and the database dim. Inside Website › Pages both pages show 3, the kit 2.
