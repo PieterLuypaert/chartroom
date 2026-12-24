@@ -94,6 +94,9 @@ steps to the nearest free place, at most 48px along or, with its rule, 24px up o
 shows behind its words.
 
 Card sizes at 100%: left to right, inside 236×78 and outside 184×36; top to bottom, 188×50 and 160×32.
+A name that does not fit takes a second line, broken between words (16px lines, 15px on a slim card). Its card is
+then 64px high top to bottom and 42px when slim; left to right it stays 78px, with one line under the name instead of
+two: the impact, else the first route, else the summary. A name still cut then shows whole under the pointer, before the summary.
 Outside services always take the outside size. **Inside cards**: 9px radius, `t.background` fill, 1px
 `t.border` frame, 14px of room on the left and 11px on the right, a 20px `t.raised` tile with a 12px kind
 icon in a column of its own, centred down the card beside its words (so it keeps as much room above it as
@@ -396,6 +399,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   and `tests` apart. The panel keeps each placing and section per walk, level and Direct only.
 - `layout.js`: `elkLevel` (bands 0/1/2, card sizes per direction) and `fromElk` (zoom, centering, band
   labels, whose place `stepAside` in `band-labels.js` finds once per layout, at 100%); `layOut` is the plain fallback (rows of 132–240 × 52px cards, curved lines with arrowheads).
+- `card-names.js`, pure: `nameOn` (a card's name in one or two lines, by the letter widths in `letters.js`, worked out
+  once per card). `sizeOf` in `layout.js` takes the card's height from it, so ELK leaves the room, and `fromElk` hands
+  the lines to the panel and the picture.
 - `dive.js` moves the chart's own zoom and pan on the way in and out: Herdr animates `opacity`, `width`,
   `height`, `left` and `top`, and has no scale. Each draw works out where the card should be at that very
   moment, so a slow draw means fewer steps, not a longer way. To keep a step light and steady:
