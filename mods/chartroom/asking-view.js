@@ -1,6 +1,7 @@
 import { div, PathBuilder, svg } from "gpui-kit";
 import { h_flex, Popup, Textarea, TextView, v_flex } from "gpui-base";
 import { withHeadings } from "./answer-text.js";
+import { answerToReplyTo } from "./conversations.js";
 import { MODELS, modelLabel } from "./models.js";
 import { heading, ICONS, iconOf, keyHint, ROW_HEIGHT, stopPress, thin, TYPE } from "./ui-kit.js";
 
@@ -33,27 +34,56 @@ function waiting(t, { id, color, words, onStop }) {
 const answerText = (id, isArriving) => div().id(id).text_size(TYPE.read).line_height(TYPE.readLine).opacity(isArriving ? 0 : 1).transition("opacity", ARRIVE);
 
 export function answers(t, ask) {
-  if (!ask.asks.length) return [];
+  if (!ask.conversations.length) return [];
   return [
-    heading(t, `Asked  ${ask.asks.length}`).pt(10),
-    ...ask.asks.map((one) => answerCard(t, one, ask)),
+    heading(t, `Asked  ${ask.conversations.length}`).mt(2).pt(10),
+    ...ask.conversations.flatMap(({ asks }) => conversation(t, asks, ask)),
   ];
 }
 
-function answerCard(t, one, ask) {
+// Not wrapped in one element, as `scroll_to_item` only reaches direct children of the list and a reply has to scroll into view.
+function conversation(t, asks, ask) {
+  const has = (id) => asks.some((one) => one.id === id);
+  const frame = has(ask.shownId) ? t.accent : has(ask.replying?.id) || asks.some((one) => one.status === "asking") ? thin(t.accent, "44") : t.border;
+  const last = answerToReplyTo(asks);
+  return asks.map((one, index) => answerCard(t, one, ask, { frame, isFirst: index === 0, isLast: index === asks.length - 1, canReply: one === last }));
+}
+
+function answerCard(t, one, ask, { frame, isFirst, isLast, canReply }) {
+  const hasCards = one.status === "done" && (one.cards?.length ?? 0) > 0;
+  return v_flex().id(`answer-${one.id}`).flex_none().mx(2).border_l(1).border_r(1).border_color(frame).bg(t.background)
+    .when(isFirst, (el) => el.mt(5).border_t(1).rounded_t(8))
+    .when(isLast, (el) => el.mb(3).border_b(1).rounded_b(8))
+    .when(hasCards, (el) => el.cursor_pointer().hover((s) => (isFirst && isLast ? s.border_color(t.accent) : s.bg(t.hover))).on_click((_e, cx) => ask.onShow(one, cx)))
+    .child(v_flex().px(10).py(8).gap(one.status === "asking" ? 9 : 6).when(!isFirst, (el) => el.border_t(1).border_color(t.border))
+      .child(h_flex().gap(6).items_start()
+        .child(div().flex_1().min_w(0).text_size(TYPE.strong).font_medium().text_color(t.foreground).child(one.question))
+        .when("model" in one, (el) => el.child(div().flex_none().pt(1).text_size(TYPE.small).text_color(t.dim).child(modelLabel(one.model)))))
+      .child(answerBody(t, one, ask))
+      .when(hasCards || canReply, (el) => el.child(answerFoot(t, one, ask, { hasCards, canReply }))));
+}
+
+function answerBody(t, one, ask) {
+  if (one.status === "done") return answerText(`answer-body-${one.id}`, ask.arriving === one.id).text_color(t.muted).child(TextView.markdown(`answer-text-${one.id}`, withHeadings(one.answer || "")));
+  if (one.status === "asking") return waiting(t, { id: `answer-${one.id}`, color: thin(t.foreground, "17"), words: "Your Claude is reading the code", onStop: (cx) => ask.onStop(one, cx) });
+  return div().text_size(TYPE.label).text_color(t.blocked).child(one.status === "stopped" ? "Stopped." : `No answer: ${one.error ?? "for no reason it gave"}`);
+}
+
+function answerFoot(t, one, ask, { hasCards, canReply }) {
   const isShown = ask.shownId === one.id;
-  const isAsking = one.status === "asking";
-  const body = one.status === "done" ? answerText(`answer-body-${one.id}`, ask.arriving === one.id).text_color(t.muted).child(TextView.markdown(`answer-text-${one.id}`, withHeadings(one.answer || "")))
-    : isAsking ? waiting(t, { id: `answer-${one.id}`, color: thin(t.foreground, "17"), words: "Your Claude is reading the code", onStop: (cx) => ask.onStop(one, cx) })
-      : div().text_size(TYPE.label).text_color(t.blocked).child(one.status === "stopped" ? "Stopped." : `No answer: ${one.error ?? "for no reason it gave"}`);
-  return v_flex().id(`answer-${one.id}`).mx(2).my(3).px(10).py(8).gap(isAsking ? 9 : 6).rounded(8).border_1().border_color(isShown ? t.accent : isAsking ? thin(t.accent, "44") : t.border).bg(t.background)
-    .when(one.status === "done" && (one.cards?.length ?? 0) > 0, (el) => el.cursor_pointer().hover((s) => s.border_color(t.accent)).on_click((_e, cx) => ask.onShow(one, cx)))
-    .child(h_flex().gap(6).items_start()
-      .child(div().flex_1().min_w(0).text_size(TYPE.strong).font_medium().text_color(t.foreground).child(one.question))
-      .when("model" in one, (el) => el.child(div().flex_none().pt(1).text_size(TYPE.small).text_color(t.dim).child(modelLabel(one.model)))))
-    .child(body)
-    .when(one.status === "done" && (one.cards?.length ?? 0) > 0, (el) => el.child(div().text_size(TYPE.small).text_color(isShown ? t.accent : t.dim)
-      .child(isShown ? `Lit on the chart: ${one.cards.length}` : `${one.cards.length} on the chart: click to light them`)));
+  return h_flex().gap(8).items_center()
+    .child(div().flex_1().min_w(0).when(hasCards, (el) => el.text_size(TYPE.small).text_color(isShown ? t.accent : t.dim)
+      .child(isShown ? `Lit on the chart: ${one.cards.length}` : `${one.cards.length} on the chart: click to light them`)))
+    .when(canReply, (el) => el.child(replyButton(t, one, ask)));
+}
+
+function replyButton(t, one, ask) {
+  const isOn = ask.replying?.id === one.id;
+  return div().id(`answer-${one.id}-reply`).flex_none().h(22).px(8).flex().items_center().rounded(6).border_1().text_size(TYPE.label)
+    .border_color(isOn ? thin(t.accent, "66") : t.border).text_color(isOn ? t.accent : t.muted)
+    .cursor_pointer().hover((s) => s.border_color(thin(t.accent, "88")).text_color(t.accent))
+    .tooltip(isOn ? "Ask something new instead" : "Ask on from this answer")
+    .on_mouse_down("left", stopPress).on_click((_e, cx) => ask.onReply(one, cx)).child(isOn ? "Replying" : "Reply");
 }
 
 export function explained(t, explain, label) {
@@ -116,6 +146,16 @@ const subject = (t, ask) => h_flex().id("ask-subject").min_w(0).gap(6).items_cen
   .tooltip(`Ask your Claude about ${ask.subject}`).on_mouse_down("left", stopPress).on_click(() => ask.onFocus())
   .child(svg(iconOf({ kind: ask.kind })).size(12).flex_none().text_color(t.muted));
 
+function replySubject(t, ask, words) {
+  const { replying } = ask;
+  return h_flex().id("ask-reply").min_w(0).gap(6).items_center().text_size(TYPE.small).text_color(t.muted)
+    .child(div().flex_none().child(words))
+    .when(!ask.isLow, (el) => el.child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(replying.question.replace(/\s+/g, " "))))
+    .child(div().id("ask-reply-off").flex_none().size(16).flex().items_center().justify_center().rounded(4).cursor_pointer().hover((s) => s.bg(t.hover))
+      .tooltip("Ask something new instead").on_mouse_down("left", stopPress).on_click((_e, cx) => ask.onReply(replying, cx))
+      .child(svg(`${ICONS}/x.svg`).size(12).text_color(t.muted)));
+}
+
 const subjectName = (t, ask) => div().min_w(0).truncate().font_medium().text_color(t.foreground).child(ask.subject);
 
 const field = (t, ask) => div().id("ask-field").min_w(0).cursor_text().on_mouse_down("left", stopPress)
@@ -123,7 +163,7 @@ const field = (t, ask) => div().id("ask-field").min_w(0).cursor_text().on_mouse_
 
 function fullBox(t, ask) {
   return framed(t, ask, v_flex()).pt(9).pb(8).gap(6)
-    .child(subject(t, ask).px(12).child(div().flex_none().child("About")).child(subjectName(t, ask)))
+    .child(ask.replying ? replySubject(t, ask, "Reply to").pl(12).pr(8) : subject(t, ask).px(12).child(div().flex_none().child("About")).child(subjectName(t, ask)))
     .child(field(t, ask).w_full().px(12))
     .child(h_flex().pl(6).pr(8).gap(8).items_center()
       .child(modelPicker(t, ask, "bottom_left"))
@@ -134,7 +174,7 @@ function fullBox(t, ask) {
 
 function lowBox(t, ask) {
   return framed(t, ask, h_flex()).pl(10).pr(5).py(4).gap(8).items_center()
-    .child(subject(t, ask).flex_shrink_1().max_w(120).child(subjectName(t, ask)))
+    .child(ask.replying ? replySubject(t, ask, "Reply").flex_none() : subject(t, ask).flex_shrink_1().max_w(120).child(subjectName(t, ask)))
     .child(field(t, ask).flex_1())
     .child(modelPicker(t, ask, "bottom_right"))
     .child(askButton(t, ask));

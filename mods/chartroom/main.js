@@ -55,7 +55,7 @@ export default class Chartroom extends View {
     this.hasSize = false;
     Object.assign(this, { layouts: new Map(), laying: new Set(), chartVersion: 0, lastVersion: 0, zoom: null, hovered: null, aheadCount: 0 });
     Object.assign(this, { plain: new Map(), plainLaying: new Set() });
-    Object.assign(this, { asks: [], asksFolder: null, waitingFor: null, shownAnswer: null, isTyping: false });
+    Object.assign(this, { asks: [], asksFolder: null, waitingFor: null, shownAnswer: null, replying: null, isTyping: false });
     Object.assign(this, { explanation: null, explainCount: 0, asked: null, arriving: null, questionRows: 0 });
     this.detailsFolded = stored(FOLDED_SETTING, false) === true;
     const size = (key) => (typeof stored(key, null) === "number" ? stored(key, null) : null);

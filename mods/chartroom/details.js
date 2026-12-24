@@ -7,7 +7,7 @@ import { impactSection, affectedBy, impactButton, impactWords } from "./impact-d
 export function detailsView({ t, details, level, chart, onPick, onOpen, ask, explain, impact = null, onEdit = null }) {
   const body = details ? cardDetails(t, details, onPick, onOpen, explain, impact, onEdit) : levelDetails(t, level, chart);
   return v_flex().size_full().min_h(0)
-    .child(v_flex().id("details").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(ask.scroll).px(8).py(8).gap(2)
+    .child(v_flex().id("details").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(ask.scroll).px(8).py(8)
       .child(v_flex().flex_none().gap(2).children(body))
       .children(answers(t, ask)))
     .child(askBox(t, ask));
