@@ -4,6 +4,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-24
+
+Save any level as a picture to share, and a chart that is easier to read.
+
 ### Added
 
 - `c`, or the button beside the zoom, saves the level in view as a picture in a folder you choose: the whole level with its title and what is lit (the card picked, an impact, an answer), in your theme's colors, as an SVG and, on macOS, a PNG three times as large. Saving the same view again replaces it, and any other file with that name is left alone.
@@ -84,7 +88,8 @@ The first release: an add-on for the [Herdr app](https://herdr.dev) that draws a
 
 - `./install.sh` links the mod, binds its keys and adds a **Chartroom** button to the layout's tab bar, on a fresh Herdr setup and in any layout, finding the tab bar by the mod that draws it. Where it cannot, it changes nothing and says what to add by hand.
 
-[Unreleased]: https://github.com/PieterLuypaert/chartroom/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/PieterLuypaert/chartroom/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/PieterLuypaert/chartroom/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/PieterLuypaert/chartroom/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/PieterLuypaert/chartroom/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/PieterLuypaert/chartroom/releases/tag/v1.0.0
