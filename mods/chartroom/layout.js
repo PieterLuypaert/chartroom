@@ -1,3 +1,5 @@
+import { stepAside } from "./band-labels.js";
+
 export const SIZES = { pad: 14, gap: 10, layerGap: 40, cardHeight: 52, minCardWidth: 132, maxCardWidth: 240, maxColumns: 8, portInset: 12, arc: 22, arrowLength: 7, arrowWidth: 3.5 };
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -204,7 +206,23 @@ export function fromElk(level, elk, { zoom = 1, viewWidth = 0, insideLabel = "In
     })
     .sort((a, b) => a.band - b.band || (elk.direction === "RIGHT" ? a.y - b.y || a.x - b.x : a.y - b.y || a.x - b.x));
   const lines = level.lines.filter((line) => elk.lines[line.key]).map((line) => ({ ...line, points: elk.lines[line.key].map(at) }));
-  return { cards, lines, bands: bandsOf(cards, elk.direction, insideLabel, zoom), left, width: left + width, height: elk.height * zoom, zoom, direction: elk.direction };
+  const bands = labelled(bandsOf(cards, elk.direction, insideLabel, zoom), level, elk, insideLabel, zoom);
+  return { cards, lines, bands, left, width: left + width, height: elk.height * zoom, zoom, direction: elk.direction };
+}
+
+const asides = new WeakMap();
+
+function labelled(bands, level, elk, insideLabel, zoom) {
+  if (asides.get(elk.cards)?.insideLabel !== insideLabel) {
+    const cards = [...level.inside, ...level.outside].filter((card) => elk.cards[card.id]).map((card) => {
+      const [x, y] = elk.cards[card.id];
+      return { band: bandOf(card), x, y, ...sizeOf(card, elk.direction) };
+    });
+    const lines = level.lines.filter((line) => elk.lines[line.key]).map((line) => ({ points: elk.lines[line.key] }));
+    asides.set(elk.cards, { insideLabel, all: bandsOf(cards, elk.direction, insideLabel, 1).map((band) => stepAside(band, cards, lines)) });
+  }
+  const { all } = asides.get(elk.cards);
+  return bands.map((band, index) => ({ ...band, y: band.y + all[index][1] * zoom, labelX: band.x + all[index][0] * zoom }));
 }
 
 function bandsOf(cards, direction, insideLabel, zoom) {

@@ -13,6 +13,8 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - With **Uses** on, a card says how many of its files are "used" instead of "affected".
 - The line above a level's name calls a part what its card calls it, such as "background jobs" instead of "worker".
 - The titles in an explanation or an answer, such as "How it works" and "Watch out", stand out as headings. They were bold, which Herdr's font does not have.
+- Every ring at the end of a line is round. Some were drawn flat.
+- A line no longer disappears behind the label of a band, such as "Uses 5": the label steps aside. Saved pictures too.
 
 ## [1.2.0] - 2026-12-23
 
