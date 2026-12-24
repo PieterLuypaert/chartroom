@@ -1,10 +1,10 @@
 import { mock } from "bun:test";
 
-const recorder = (kind) => {
+const recorder = (kind, width) => {
   const commands = [];
   const builder = new Proxy({}, {
     get: (_target, name) => (...args) => {
-      if (name === "build") return { kind, commands };
+      if (name === "build") return { kind, commands, ...(width && { width }) };
       commands.push([name, ...args]);
       return builder;
     },
@@ -38,7 +38,7 @@ const component = (kind) => ({ new: maker(kind), vertical: maker(kind), markdown
 mock.module("gpui-kit", () => ({
   View: class {},
   Background: { linear_gradient: (...args) => args },
-  PathBuilder: { stroke: () => recorder("stroke"), fill: () => recorder("fill") },
+  PathBuilder: { stroke: (width) => recorder("stroke", width), fill: () => recorder("fill") },
   div: maker("div"),
   image: maker("image"),
   svg: maker("svg"),

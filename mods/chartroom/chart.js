@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { LABEL_PAD, LABEL_SIZE, labelWords, RULE_AT } from "./band-labels.js";
-import { LINE_WIDTH, BUSY_LINES, quietAlpha, FADE, frameOf, geometryOf, litGeometryOf, painted, strokePaths } from "./lines.js";
+import { LINE_WIDTH, BUSY_LINES, quietAlpha, FADE, frameOf, geometryOf, litGeometryOf, painted, strokePaths, thinned } from "./lines.js";
 import { thin } from "./ui-kit.js";
 import { elkCard, plainCard } from "./cards.js";
 
@@ -38,7 +38,7 @@ export function chartView({ t, laid, selected, hovered, lighted = new Set(), rea
       ...(laid.bands ?? []).map((band) => div().absolute().left(band.x).top(band.y + RULE_AT * zoom).w(band.w).h(1).bg(t.border)),
       ...labels(t.chrome).map((ground) => ground.bg(t.chrome)),
       ...painted(all.strokes, thin(t.dim, quietAlpha(lines.length > BUSY_LINES, isFocused)), "lines", isMoving, frame),
-      ...painted(strokePaths(hot, LINE_WIDTH, drawn.frame), thin(t.accent, "90"), `hot-${hovered}`, false, frame),
+      ...painted(strokePaths(hot, LINE_WIDTH, drawn.frame, thinned(drawn.zoom ?? 1)), thin(t.accent, "90"), `hot-${hovered}`, false, frame),
       ...painted(bright.strokes, t.accent, `lit-${litKey}`, isLitEntering, frame),
       ...laid.cards.map(card),
       ...(isElk ? [...painted(all.rings, [t.chrome, t.dim], "ports", isMoving, frame), ...painted(bright.rings, [t.chrome, t.accent], `lit-ports-${litKey}`, isLitEntering, frame)] : []),

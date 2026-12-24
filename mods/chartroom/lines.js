@@ -1,4 +1,5 @@
 import { PathBuilder } from "gpui-kit";
+import { MIN_ZOOM } from "./fit.js";
 
 export const LINE_WIDTH = 1.2;
 
@@ -16,17 +17,19 @@ export const GLIDE = { duration: 220, easing: "ease-out" };
 
 const RADIUS = 9;
 
+export const thinned = (zoom) => Math.min(1, zoom / MIN_ZOOM);
+
 const built = new WeakMap();
 
 export function geometryOf(laid, lines, zoom) {
-  if (!built.has(laid)) built.set(laid, { strokes: strokePaths(lines, LINE_WIDTH, laid.frame), rings: laid.lines ? ringPaths(lines, zoom, laid.frame) : [] });
+  if (!built.has(laid)) built.set(laid, { strokes: strokePaths(lines, LINE_WIDTH, laid.frame, thinned(zoom)), rings: laid.lines ? ringPaths(lines, zoom, laid.frame) : [] });
   return built.get(laid);
 }
 
 export function litGeometryOf(laid, lit, zoom) {
   const kept = built.get(laid);
   const isSame = kept.lit?.lines.length === lit.length && lit.every((line, index) => line === kept.lit.lines[index]);
-  if (!isSame) kept.lit = { lines: lit, strokes: strokePaths(lit, LIT_LINE_WIDTH, laid.frame), rings: laid.lines ? ringPaths(lit, zoom, laid.frame) : [] };
+  if (!isSame) kept.lit = { lines: lit, strokes: strokePaths(lit, LIT_LINE_WIDTH, laid.frame, thinned(zoom)), rings: laid.lines ? ringPaths(lit, zoom, laid.frame) : [] };
   return kept.lit;
 }
 
@@ -65,13 +68,13 @@ export function painted(paths, colors, id, isHidden, frame = null) {
     .opacity(isHidden ? 0 : 1).transition("opacity", FADE));
 }
 
-export function strokePaths(lines, width, frame = null) {
+export function strokePaths(lines, width, frame = null, scale = 1) {
   if (!lines.length) return [];
-  let stroke = drawnIn(PathBuilder.stroke(width), frame);
+  let stroke = drawnIn(PathBuilder.stroke(width * scale), frame);
   let heads = PathBuilder.fill();
   let hasHeads = false;
   for (const line of lines) {
-    if (line.points) stroke = rounded(stroke, line.points);
+    if (line.points) stroke = rounded(stroke, line.points, RADIUS * scale);
     else {
       stroke = stroke.move_to(line.start[0], line.start[1]).cubic_bezier_to(line.end[0], line.end[1], line.c1[0], line.c1[1], line.c2[0], line.c2[1]);
       heads = heads.add_polygon(line.arrow, true);
@@ -81,7 +84,7 @@ export function strokePaths(lines, width, frame = null) {
   return hasHeads ? [stroke.build(), heads.build()] : [stroke.build()];
 }
 
-export function rounded(builder, points) {
+export function rounded(builder, points, radius = RADIUS) {
   let path = builder.move_to(points[0][0], points[0][1]);
   for (let i = 1; i < points.length - 1; i += 1) {
     const [px, py] = points[i - 1];
@@ -90,14 +93,14 @@ export function rounded(builder, points) {
     const into = Math.hypot(cx - px, cy - py);
     const out = Math.hypot(nx - cx, ny - cy);
     if (into < 0.5 || out < 0.5) continue;
-    const r = Math.min(RADIUS, into / 2, out / 2);
+    const r = Math.min(radius, into / 2, out / 2);
     path = path.line_to(cx - ((cx - px) / into) * r, cy - ((cy - py) / into) * r).curve_to(cx + ((nx - cx) / out) * r, cy + ((ny - cy) / out) * r, cx, cy);
   }
   const last = points.at(-1);
   return path.line_to(last[0], last[1]);
 }
 
-export const ringRadius = (zoom) => Math.max(2.4, 3.2 * zoom);
+export const ringRadius = (zoom) => Math.max(2.4, 3.2 * zoom) * thinned(zoom);
 
 const QUARTER_BOW = 0.5523;
 
@@ -115,7 +118,7 @@ export function ringPaths(lines, zoom, frame = null) {
   const reach = [-r, -r * QUARTER_BOW, 0, r * QUARTER_BOW, r];
   const placeOf = (at, from, whole) => reach.map((off) => (frame ? shareOf(at + off - from, whole) : at + off));
   let ground = PathBuilder.fill();
-  let edge = PathBuilder.stroke(1.2);
+  let edge = PathBuilder.stroke(LINE_WIDTH * thinned(zoom));
   for (const line of lines) {
     for (const [x, y] of [line.points[0], line.points.at(-1)]) {
       const [across, down] = [placeOf(x, frame?.left, frame?.width), placeOf(y, 0, frame?.height)];
