@@ -10,6 +10,7 @@ const { DetailsView } = await import("../mods/chartroom/details-view.js");
 const { HeaderView } = await import("../mods/chartroom/header-view.js");
 const { Keys } = await import("../mods/chartroom/keys.js");
 const { Levels } = await import("../mods/chartroom/levels.js");
+const { Saving } = await import("../mods/chartroom/saving.js");
 const { Viewport } = await import("../mods/chartroom/viewport.js");
 
 const text = readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8");
@@ -19,9 +20,11 @@ const WIDE = { width: 900, height: 700 };
 const NARROW = { width: 899, height: 700 };
 
 class Panel {}
-for (const mixin of [Viewport, Levels, DetailsView, Asking, HeaderView, Keys]) {
+for (const mixin of [Viewport, Levels, DetailsView, Asking, HeaderView, Saving, Keys]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) if (name !== "constructor") Panel.prototype[name] = mixin.prototype[name];
 }
+
+const hadWindow = globalThis.window;
 
 let panel;
 let did;
@@ -29,6 +32,7 @@ const cx = { notify() {}, spawn() {}, timer: { after() {} } };
 
 beforeEach(() => {
   resetHerdr();
+  globalThis.window = { paint_path: (_path, color) => element("path", color) };
   did = [];
   panel = Object.assign(new Panel(), {
     chart: readChart(text), kind: "chartroom", folder: "/tide", place: { cwd: "/tide", on: null }, size: WIDE, detailsDragged: { width: null, height: null },
@@ -38,7 +42,11 @@ beforeEach(() => {
     canvas: () => element("canvas"), heading: () => element("heading"), statusNote: "", editorPlace: () => null, impactAsk: () => null,
   });
 });
-afterAll(resetHerdr);
+afterAll(() => {
+  resetHerdr();
+  if (hadWindow === undefined) delete globalThis.window;
+  else globalThis.window = hadWindow;
+});
 
 const viewOf = (focus, laid = LAID) => ({ level: levelOf(panel.chart, focus), laid });
 const rows = (focus) => panel.headerRows(theme, viewOf(focus));
@@ -167,5 +175,17 @@ describe("the zoom buttons", () => {
     press({}, { stop_propagation: () => did.push("stopped") });
     expect(button).toBe("left");
     expect(did).toEqual(["focus", "stopped"]);
+  });
+
+  test("have the one that saves a picture beside them, dimmed while there is none to save", () => {
+    panel.savePicture = () => did.push("saved");
+    const laid = { ...LAID, cards: [{ id: "n:api" }] };
+    const colorOf = (root) => allIn(withId(root, "save-picture")).find((one) => one.kind === "path").made[0];
+    expect(ids(withId(chart(null, laid), "zoom"))).toEqual(["zoom", "zoom-out", "zoom-fit", "zoom-in", "save-picture"]);
+    click(chart(null, laid), "save-picture", cx);
+    expect(did).toEqual(["saved"]);
+    expect([colorOf(chart(null, laid)), colorOf(chart())]).toEqual([theme.muted, theme.dim]);
+    panel.isSavingPicture = true;
+    expect(colorOf(chart(null, laid))).toBe(theme.dim);
   });
 });

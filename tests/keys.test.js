@@ -5,12 +5,12 @@ import { readChart } from "../mods/chartroom/model.js";
 import { allIn, called, click, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
-const mixins = await Promise.all(["viewport", "levels", "details-view", "charting", "keys"].map((file) => import(`../mods/chartroom/${file}.js`)));
+const mixins = await Promise.all(["viewport", "levels", "details-view", "charting", "saving", "keys"].map((file) => import(`../mods/chartroom/${file}.js`)));
 const { keysStrip } = await import("../mods/chartroom/keys-view.js");
 
 const text = readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8");
 const theme = Object.fromEntries(["background", "chrome", "raised", "selected", "hover", "border", "foreground", "muted", "dim", "accent"].map((name) => [name, `#${name}`]));
-const LAID = { cards: [], lines: [], width: 800, height: 400, zoom: 1 };
+const LAID = { cards: [{ id: "n:api" }], lines: [], width: 800, height: 400, zoom: 1 };
 const EVENT = { "↑": "up", "↓": "down", "↵": "enter", "⌫": "backspace", "−": "-", esc: "escape", "⇧U": "u" };
 const FILE = "f:api/src/routes/tides.ts";
 
@@ -34,7 +34,7 @@ beforeEach(() => {
     view: () => viewNow(), cardOf: (view, id) => [...view.level.inside, ...view.level.outside].find((card) => card.id === id) ?? null, editorPlace: () => ({}), liveImpact: () => panel.impactOn,
     step: note("↑↓"), light() {}, explainSoon: (_cx, isAsked) => isAsked && did.push("e"), open: note("↵"), up: () => (did.push("⌫"), panel.focus !== null), toggleImpact: note("i"), hideImpact: note("hide"), openFile: note("o"),
     togglePicker: note("p"), openSearch: note("/"), openFullSize: note("f"), draw: note("u"), stop: note("s"), askAgain: note("⇧U"), dropAgain: note("not now"), openModels: note("m"), foldDetails: note("d"),
-    zoomTo: note("zoom"), hide: note("hide panel"), goHome: note("h"), leaveBig: note("not now"), showOldChart: note("other chart"),
+    zoomTo: note("zoom"), savePicture: note("c"), hide: note("hide panel"), goHome: note("h"), leaveBig: note("not now"), showOldChart: note("other chart"),
   });
 });
 afterAll(resetHerdr);
@@ -149,7 +149,9 @@ describe("the list of keys", () => {
     panel.explanation = { status: "done" };
     expect(works().e).toBe(false);
     panel.place = { cwd: "/tide", on: "far" };
-    expect(works()).toMatchObject({ a: false, m: false, u: false, "⇧U": false });
+    expect(works()).toMatchObject({ a: false, m: false, u: false, "⇧U": false, c: true });
+    panel.isSavingPicture = true;
+    expect(works().c).toBe(false);
   });
 
   test("says what a key does now", () => {

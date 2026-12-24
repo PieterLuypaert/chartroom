@@ -4,6 +4,7 @@ import { settings } from "herdr";
 import { detailsOf } from "./level-model.js";
 import { detailsSize, headingType } from "./layout.js";
 import { chartView } from "./chart.js";
+import { saveIcon } from "./save-icon.js";
 import { detailsView } from "./details.js";
 import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, store } from "./shared.js";
 
@@ -46,7 +47,7 @@ export class DetailsView {
         .child(v_flex().absolute().left(-this.pan.x).top(-this.pan.y)
           .when(isWide && Boolean(view.laid), (el) => el.child(this.heading(t, view.level)))
           .child(this.canvas(t, view)))
-        .when(Boolean(view.laid?.lines), (el) => el.child(this.zoomControls(t)))
+        .when(Boolean(view.laid?.lines), (el) => el.child(this.zoomControls(t, view)))
         .children(this.overChart(t, view)))
       .when(isWide && !this.detailsFolded, (el) => el.child(div().flex_none().relative().w(this.detailsShown(true)).h_full().border_l(1).border_color(t.border)
         .child(aside).child(this.edge(t, true))))
@@ -140,13 +141,15 @@ export class DetailsView {
         .when(sizes.summaryMax !== null, (text) => text.max_h(sizes.summaryMax).overflow_hidden()).child(part?.summary ?? this.chart.summary)));
   }
 
-  zoomControls(t) {
+  zoomControls(t, view) {
     const button = (id, width, child, tip, action) => div().id(id).h(22).min_w(width).px(5).flex().items_center().justify_center().rounded(5).text_size(12).text_color(t.muted)
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip(tip).on_click(action).child(child);
     return h_flex().id("zoom").absolute().right(12).bottom(12).p(2).gap(1).items_center().rounded(8).border_1().border_color(t.border).bg(t.background).shadow_md().cursor_default()
       .on_mouse_down("left", (_e, cx) => this.keepPress(cx))
       .child(button("zoom-out", 22, "−", "Zoom out (−)", (_e, cx) => this.zoomTo(this.zoomNow() / ZOOM_STEP, cx)))
       .child(button("zoom-fit", 42, `${Math.round(this.zoomNow() * 100)}%`, "Fit the width (0)", (_e, cx) => this.zoomTo(null, cx)))
-      .child(button("zoom-in", 22, "+", "Zoom in (+)", (_e, cx) => this.zoomTo(this.zoomNow() * ZOOM_STEP, cx)));
+      .child(button("zoom-in", 22, "+", "Zoom in (+)", (_e, cx) => this.zoomTo(this.zoomNow() * ZOOM_STEP, cx)))
+      .child(div().flex_none().w(1).h(14).mx(1).bg(t.border))
+      .child(button("save-picture", 22, saveIcon(this.canSavePicture(view) ? t.muted : t.dim), "Save as a picture (c)", (_e, cx) => this.savePicture(cx)));
   }
 }

@@ -4,6 +4,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- `c`, or the button beside the zoom, saves the level in view as a picture in a folder you choose: the whole level with its title and what is lit (the card picked, an impact, an answer), in your theme's colors, as an SVG and, on macOS, a PNG three times as large. Saving the same view again replaces it, and any other file with that name is left alone.
+
 ## [1.2.0] - 2026-12-23
 
 A home screen with your latest charts, a chart that appears while it is drawn, and a calmer panel around it.

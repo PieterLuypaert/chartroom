@@ -31,7 +31,7 @@ function framed(el, t, box, isSelected, onPick, onHover, zoom = 1) {
     .on_click((event, cx) => onPick(box, event.click_count >= 2, cx));
 }
 
-const DIMMED = 0.35;
+export const DIMMED = 0.35;
 
 function askMarks(t, box, radius, zoom = 1) {
   return [
@@ -61,21 +61,30 @@ function impactWords(box) {
 
 export const chevron = (t, size) => svg(`${ICONS}/chevron-right.svg`).size(size).flex_none().text_color(t.dim);
 
+export const isPill = (box) => !box.isInside || box.kind === "external";
+
+export const isMarkedBox = (box) => Boolean(box.isSource || box.impact);
+
+export const groundOf = (t, box, isSelected) => (isSelected ? t.selected : impactTint(t, box) ?? (box.isLighted ? thin(t.accent, "1c") : isPill(box) ? t.chrome : t.background));
+
+export function wordsOn(box, direction, zoom) {
+  const isTall = direction === "RIGHT";
+  const route = box.kind === "file" && isTall ? box.routes?.[0] ?? null : null;
+  const about = isTall ? twoLines(box.summary || subline(box), box.w - 52 * zoom, 11.8 * zoom).slice(0, route ? 1 : 2) : [subline(box)];
+  return { isTall, route, lines: isMarkedBox(box) ? [impactWords(box), ...about].slice(0, about.length) : about };
+}
+
 export function elkCard(t, box, isSelected, onPick, onHover, zoom, direction) {
-  const ground = isSelected ? t.selected : impactTint(t, box) ?? (box.isLighted ? thin(t.accent, "1c") : box.isInside && box.kind !== "external" ? t.background : t.chrome);
-  const isMarked = Boolean(box.isSource || box.impact);
-  if (!box.isInside || box.kind === "external") {
+  const ground = groundOf(t, box, isSelected);
+  const isMarked = isMarkedBox(box);
+  if (isPill(box)) {
     return framed(h_flex(), t, box, isSelected, onPick, onHover, zoom).rounded(box.h / 2).bg(ground).pl(13 * zoom).pr(11 * zoom).gap(7 * zoom).items_center()
       .children(askMarks(t, box, box.h / 2, zoom))
       .child(isMarked ? impactMark(t, box, 15 * zoom, zoom, true) : svg(iconOf(box)).size(13 * zoom).flex_none().text_color(t.muted))
       .child(div().flex_1().min_w(0).truncate().text_size(12.5 * zoom).text_color(t.muted).child(box.label))
       .when(box.isOpenable, (el) => el.child(chevron(t, 11 * zoom)));
   }
-  const isTall = direction === "RIGHT";
-  const route = box.kind === "file" && isTall ? box.routes?.[0] : null;
-  const width = box.w - 52 * zoom;
-  const about = isTall ? twoLines(box.summary || subline(box), width, 11.8 * zoom).slice(0, route ? 1 : 2) : [subline(box)];
-  const lines = isMarked ? [impactWords(box), ...about].slice(0, about.length) : about;
+  const { isTall, route, lines } = wordsOn(box, direction, zoom);
   const name = h_flex().min_w(0).gap(8 * zoom).items_center()
     .child(div().flex_1().min_w(0).truncate().text_size(13 * zoom).font_semibold().text_color(t.foreground).child(box.label))
     .when(box.isOpenable, (el) => el.child(chevron(t, 12 * zoom)));
@@ -99,7 +108,7 @@ export function routeChip(t, route, more, zoom) {
 
 export function plainCard(t, box, isSelected, onPick, onHover) {
   const isInside = box.isInside;
-  const isMarked = Boolean(box.isSource || box.impact);
+  const isMarked = isMarkedBox(box);
   const name = h_flex().min_w(0).gap(6).items_center()
     .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_medium().text_color(isInside ? t.foreground : t.muted).child(box.label))
     .when(box.isOpenable, (el) => el.child(chevron(t, 12)));

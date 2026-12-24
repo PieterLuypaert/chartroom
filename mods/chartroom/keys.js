@@ -82,6 +82,7 @@ export class Keys {
       isImpactOn: Boolean(this.liveImpact()),
       hasCard: Boolean(card),
       hasZoom: Boolean(view?.laid?.lines),
+      canSavePicture: this.canSavePicture(view),
       canGoInside: Boolean(card?.isOpenable),
       canOpenFile: card?.kind === "file" && Boolean(this.editorPlace()),
       canExplain: Boolean(card) && canAsk && this.explanation?.status !== "asking" && this.explanation?.status !== "done",
@@ -152,6 +153,7 @@ export class Keys {
     }
     else if (view?.laid && (k === "-" || k === "=" || k === "+")) this.zoomTo(this.zoomNow() * (k === "-" ? 1 / ZOOM_STEP : ZOOM_STEP), cx);
     else if (view?.laid && k === "0") this.zoomTo(null, cx);
+    else if (view?.laid && k === "c") this.savePicture(cx);
     else return false;
     return true;
   }

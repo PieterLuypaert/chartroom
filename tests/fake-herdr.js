@@ -9,6 +9,7 @@ const atRest = {
   nextCommand: () => new Promise(() => {}),
   notify: () => null,
   pickFolder: async () => null,
+  readTextFile: async () => null,
   panes: () => [],
   props: () => ({}),
   run: () => null,
@@ -18,6 +19,7 @@ const atRest = {
   spaces: () => [],
   theme: () => ({}),
   watchFolder: () => new Promise(() => {}),
+  writeTextFile: async () => null,
 };
 
 export const herdr = { ...atRest };

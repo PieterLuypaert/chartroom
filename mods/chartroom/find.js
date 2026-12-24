@@ -37,6 +37,21 @@ export async function chartInParts(run, folder, stamp, size) {
 export const FIND_EDITOR = `[ -f "$1" ] || exit 3;
 "\${SHELL:-/bin/sh}" -ilc "echo chartroom:visual; printenv VISUAL; echo chartroom:editor; printenv EDITOR; echo chartroom:end" </dev/null 2>/dev/null; exit 0`;
 
+export const FREE_PICTURE = `may() { [ ! -e "$1" ] && [ ! -L "$1" ]; };
+n=1; while [ $n -le 99 ]; do p=$1; [ $n -gt 1 ] && p="$1-$n";
+  if may "$p.svg" || head -c 2000 "$p.svg" 2>/dev/null | grep -qF "$2"; then
+    if may "$p.png" || sips -g model "$p.png" 2>/dev/null | grep -qF "$2"; then printf %s "$p"; exit 0; fi; fi;
+  n=$((n + 1)); done; exit 1`;
+
+// macOS' own SVG reader draws semibold only for one named font.
+export const MAKE_PNG = `command -v sips >/dev/null 2>&1 || exit 3;
+d=$(mktemp -d) || exit 1; trap 'rm -rf "$d"' EXIT;
+LC_ALL=C sed -e 's/font-family="[^"]*sans-serif"/font-family="Helvetica Neue"/' -e 's/font-family="[^"]*monospace"/font-family="Menlo"/g' "$1.svg" > "$d/chart.svg" &&
+sips -s format png -s make Chartroom -s model "$3" -Z "$2" "$d/chart.svg" --out "$d/chart.png" >/dev/null &&
+[ -s "$d/chart.png" ] && mv -f "$d/chart.png" "$1.png"`;
+
+export const SHOW_FILE = `[ -e "$1" ] || exit 1; if [ "$(uname)" = Darwin ]; then open -R "$1"; else xdg-open "$(dirname "$1")"; fi`;
+
 export const FIND_CHARTS = `${FUNCTIONS} for d in "$@"; do printf "%s\\t%s\\n" "$d" "$(charted "$d")"; done`;
 
 const ABOUT_BYTES = 8000;
