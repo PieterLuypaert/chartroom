@@ -16,7 +16,7 @@ export function impactFor(box, impact) {
   return { impact: one, isSource, isUsedBy: impact.isUsedBy, isDimmed: !isSource && !one, chain: one && impact.chainOf ? impact.chainOf(one.ref) : null };
 }
 
-export function chartView({ t, laid, selected, hovered, lighted = new Set(), reading = new Set(), news = new Set(), impact = null, isInstant = false, onPick, onHover, levelKey, fade = FADE, isEntering, isLitEntering, isMoving }) {
+export function chartView({ t, laid, selected, hovered, lighted = new Set(), reading = new Set(), news = new Set(), changes = null, impact = null, isInstant = false, onPick, onHover, levelKey, fade = FADE, isEntering, isLitEntering, isMoving }) {
   const drawn = laid.drawn ?? laid;
   const frame = laid.drawn ? frameOf(laid) : null;
   const lines = drawn.lines ?? drawn.curves;
@@ -28,7 +28,7 @@ export function chartView({ t, laid, selected, hovered, lighted = new Set(), rea
   const isFocused = Boolean(selected || hovered || lighted.size || impact);
   const all = geometryOf(drawn, lines, drawn.zoom ?? 1);
   const bright = litGeometryOf(drawn, lit, drawn.zoom ?? 1);
-  const card = (box) => (isElk ? elkCard : plainCard)(t, { ...box, isLighted: lighted.has(box.id), isRead: reading.has(box.id), hasNews: news.has(box.id), isInstant, ...impactFor(box, impact) }, box.id === selected, onPick, onHover, zoom, laid.direction);
+  const card = (box) => (isElk ? elkCard : plainCard)(t, { ...box, isLighted: lighted.has(box.id), isRead: reading.has(box.id), hasNews: news.has(box.id), change: changes?.get(box.id) ?? null, isInstant, ...impactFor(box, impact) }, box.id === selected, onPick, onHover, zoom, laid.direction);
   const litKey = impact ? `impact-${[...impact.lines].sort().join("|")}` : `${selected}-${lighted.size}`;
   const labels = (color) => (laid.bands ?? []).map((band) => div().absolute().left(band.labelX).top(band.y).px(LABEL_PAD * zoom).rounded(4)
     .text_size(LABEL_SIZE * zoom).font_medium().text_color(color).child(labelWords(band)));

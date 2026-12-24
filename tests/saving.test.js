@@ -12,8 +12,11 @@ import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const { longestSide, markFor, pictureName, Saving, showPicture } = await import("../mods/chartroom/saving.js");
 
-const chart = readChart(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
-const COLORS = ["chrome", "background", "raised", "selected", "border", "foreground", "muted", "dim", "accent"];
+const { Changes } = await import("../mods/chartroom/changes.js");
+
+const raw = JSON.parse(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
+const chart = readChart(JSON.stringify(raw));
+const COLORS = ["chrome", "background", "raised", "selected", "border", "foreground", "muted", "dim", "accent", "done"];
 const hasConverter = Boolean(Bun.which("sips"));
 const BOTH = hasConverter ? ["png", "svg"] : ["svg"];
 const layouts = {};
@@ -51,6 +54,7 @@ beforeEach(() => {
     view: () => ({ level: levelOf(chart, panel.focus), elk: layouts[String(panel.focus)], laid: { lines: [], cards: [{}] } }),
     direction: () => "DOWN", lighted: () => new Set(), asksHere: () => panel.asks,
     liveImpact: () => (panel.impactResult ? { source: panel.selected, result: panel.impactResult } : null),
+    changesOn: Changes.prototype.changesOn, areChangesOn: Changes.prototype.areChangesOn,
     impactHere: (level) => (panel.impactResult ? impactOn(chart, level, panel.impactResult) : null),
   });
 });
@@ -136,6 +140,28 @@ describe("saving the level in view", () => {
     await save();
     expect(files()).toEqual(named("tide-tables-whole-app", "tide-tables-inside-server", "tide-tables-whole-app-server", "tide-tables-whole-app-impact-server", "tide-tables-whole-app-uses-server", "tide-tables-whole-app-answer-who-sends-the-mail"));
     expect(readFileSync(join(folder, "tide-tables-whole-app-uses-server.svg"), "utf8")).toContain("What Server relies on");
+  });
+
+  test("keeps a picture with what is new apart from one without", async () => {
+    panel.chart = readChart(JSON.stringify({ ...raw, changes: [{ p: "api/src/index.ts", c: "changed" }] }));
+    panel.view = () => ({ level: levelOf(panel.chart, panel.focus), elk: layouts[String(panel.focus)], laid: { lines: [], cards: [{}] } });
+    await save();
+    panel.selected = "n:api";
+    await save();
+    kept["chartroom.changesHidden"] = true;
+    await save();
+    expect(files()).toEqual(named("tide-tables-whole-app-server", "tide-tables-whole-app-server-what-is-new", "tide-tables-whole-app-what-is-new"));
+    const saved = (name) => readFileSync(join(folder, `tide-tables-whole-app-server${name}.svg`), "utf8");
+    expect(saved("-what-is-new")).toContain("New since the last drawing");
+    expect(saved("-what-is-new")).toContain("1 changed");
+    expect(saved("")).not.toMatch(/New since|1 changed/);
+  });
+
+  test("names a picture as before on a level with nothing new on it", async () => {
+    panel.chart = readChart(JSON.stringify({ ...raw, changes: [{ p: "jobs/fetch.py", c: "changed" }] }));
+    panel.focus = "api";
+    await save();
+    expect(files()).toEqual(named("tide-tables-inside-server"));
   });
 
   test("writes the level that was in view when you pressed the key", async () => {

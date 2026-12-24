@@ -253,6 +253,16 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   file anew. The drawing screen takes the chart's place, titled "Drawing <name> again", with the same
   way to the old chart and back as an update. `esc` or **Not now** drops the strip, and so
   does another project. Only for the Chartroom's own chart, on this computer.
+- **What is new.** A chart drawn after another one knows which files are new, changed (their code, not their description
+  or links), moved (the same code at another path) or removed since. On a card it is a `t.done` line in place of its
+  grey one, or above its summary on a wide chart: "new", "changed" or "moved" on a file, "2 new · 4 changed" on a part for all
+  that is under it, and "11 changes" when there are more than two kinds. The slim cards around a level say nothing, and a card in an
+  impact says that instead. With no card picked the details end in "What is new": the counts, then at most 20 files, each
+  with where it is and what happened to it. A click goes to its card; a removed file has none, so its row is quiet.
+  `w`, or the button beside the zoom ("18 changes", or "18" on a chart under 420px, on `t.done` at alpha `22`), turns it
+  off: the cards are as before, the button is grey and the list is one line with **Show**. That goes for every copy and
+  project, and stays. It is on until then, and turning it on puts an impact away. The next update compares again, so
+  what was new is no longer. A first drawing says nothing, and there is no button and no `w` when nothing changed.
 - **Moving around.** Click a card to pick it: its lines light and fade in; hovering lights a card's lines
   too; arrow keys step through the cards in reading order. A click on the card picked, or on the chart
   around the cards, puts it down: its lines fade back, and the details and answers are the level's again
@@ -274,7 +284,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   they arrive; wheel zoom follows at once.
 - **Saving a picture.** `c` or the button beside the zoom asks for a folder and writes the level that was in view at
   that moment: all of it at 100%, also what is out of view, under the kind, the name, the summary and what is lit
-  ("Impact of Server", "What Server relies on", or the question asked). The name says the same:
+  ("Impact of Server", "What Server relies on", the question asked, or "New since the last drawing"). The name says the same:
   `tide-tables-whole-app`, `tide-tables-inside-server`, `tide-tables-whole-app-impact-server`. A message says where it
   is, and a click on it shows the file in Finder (the folder, on Linux). The same picture saved again replaces the one
   there, known by a mark in the file; for any other file with that name, a link too, it takes the next number.
@@ -394,7 +404,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   out both forms.
 - `model.js` reads `.chartroom/chart.json`, schema `chartroom/chart@1`: `meta` {generatedAt, root, repos
   [{path, head}]}, `project` {name, summary}, `nodes` [{id, parent, label, kind, summary, stats, rev}], `files`
-  [{p, n, loc, name, d, rev}], `routes` [{f, m, p, name}], `links` [{a, b, w, labels}]; refs are `n:<id>`,
+  [{p, n, loc, name, d, rev}], `routes` [{f, m, p, name}], `links` [{a, b, w, labels}], `changes` (only when there are any: [{p, c}],
+  `c` "new", "changed", "moved" with `from`, or "gone" with the `name` and part `n` it had); refs are `n:<id>`,
   `f:<path>`, `r:<index>`. `levelOf(chart, focus)` gives the inside cards (child parts plus the focus's own
   files), the outside cards linked to them (`side` "above" when they only use the level, else "below"), and
   one line per pair and direction with a weight and labels. `draw/build.js`'s `chartText` writes the file in
@@ -430,6 +441,11 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   labels, whose place `stepAside` in `band-labels.js` finds once per layout, at 100%); `layOut` is the plain fallback (rows of 132–240 × 52px cards, curved lines with arrowheads).
 - `fit.js`, pure: `wholeFit` (the zoom and pan that show a level whole) and `leastZoom` (how far out it may go), from its
   size at 100% (`levelAtOne` in `viewport.js`).
+- `draw/changes.js`, pure: `changesSince` compares the hashes of the last finished drawing with those of the scan. `state.json`
+  keeps them as `drawn`, also through drawings that end early, and takes the new ones only once `chart.json` is written; a
+  state of 1.4.0 or older has the hashes of what it described. Empty files never count as moved. `model.js` counts the changes under
+  each part while it reads the chart, in its slices. `changes-model.js`, pure: the words per card and the list per level,
+  each made once; `changes.js`: on, off and the click on a row; `changes-details.js`: the list and the button.
 - `card-names.js`, pure: `nameOn` (a card's name in one or two lines, by the letter widths in `letters.js`, worked out
   once per card). `sizeOf` in `layout.js` takes the card's height from it, so ELK leaves the room, and `fromElk` hands
   the lines to the panel and the picture.
@@ -478,7 +494,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   `shared`, one for all copies, keeps `chartroom.charts` (the last 30 charts opened: folder, machine, name, summary,
   files, date), `chartroom.opened` (the button tells an open tab that it was opened again), `chartroom.picture` (the
   picture saved last, for the click on its message), `chartroom.waiting` (what is on its way, also through a restart),
-  `chartroom.targets` (what the last 20 messages open, by number) and `chartroom.goal` (the one clicked last).
+  `chartroom.targets` (what the last 20 messages open, by number) and `chartroom.goal` (the one clicked last)
+  and `chartroom.changesHidden` (whether what is new is turned off).
   `localStorage`, one per copy, keeps `pinned`, `picked`, `detailsFolded`, `detailsWidth` and `detailsHeight`.
 - Programs: `sh`, `bun`, `git`, `ps`, `kill`, `claude`. The `draw/` pipeline, `bun draw/draw.js <folder>
   [--update | --fresh | --count]`: **scan** (no Claude; `git ls-files`, imports resolved for JS/TS, Python, Go, PHP, Java,
@@ -680,6 +697,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `⇧U` shows "Draw Chartroom again from scratch?" with the files, calls and time; `esc` drops it. **Draw
   again** shows "Drawing from scratch · Reading the code" over the chart, which stays until the new one
   is written.
+- After an update with a file added, one changed, one moved and one deleted, the first three say so on their cards and the
+  parts above count them, and the details list all four. `w` brings the plain chart back, also after a restart and in
+  another project; `w` again shows it.
 - `/`, part of a file's name and `↵` show that file picked on its part's level with its lines lit; a route
   such as `GET /ports` finds the file that answers it.
 - The picker lists every space's project under "Spaces", each saying "Charted" or "No chart". Switching

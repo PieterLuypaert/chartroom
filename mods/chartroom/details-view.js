@@ -4,6 +4,7 @@ import { settings } from "herdr";
 import { detailsOf } from "./level-model.js";
 import { detailsSize, headingType } from "./layout.js";
 import { chartView } from "./chart.js";
+import { changesButton } from "./changes-details.js";
 import { saveIcon } from "./save-icon.js";
 import { detailsView } from "./details.js";
 import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, store } from "./shared.js";
@@ -28,7 +29,7 @@ export class DetailsView {
     const onPick = (card, isOpening, cx) => this.pick(card, isOpening, cx);
     const explain = { canExplain: Boolean(this.folder) && !this.place?.on, record: this.explanation?.card === this.selected ? this.explanation : null, isArriving: Boolean(this.selected) && this.arriving?.key === this.selected, onExplain: (cx) => this.explainSoon(cx, true), onStop: (cx) => this.stopExplaining(cx) };
     const onEdit = details?.card.kind === "file" && this.editorPlace() ? (line, cx) => this.openFile(details.card, line, cx) : null;
-    const aside = detailsView({ t, details, level: view.level, chart: this.chart, onPick, onOpen: (card, cx) => this.open(card, cx), ask: this.askView(), explain, impact: details ? this.impactAsk(details.card, view.level) : null, onEdit });
+    const aside = detailsView({ t, details, level: view.level, chart: this.chart, onPick, onOpen: (card, cx) => this.open(card, cx), ask: this.askView(), explain, impact: details ? this.impactAsk(details.card, view.level) : null, changes: details ? null : this.changesAsk(view.level), onEdit });
     const body = isWide ? h_flex() : v_flex();
     const isDragging = Boolean(this.drag && this.didDrag);
     return body.flex_1().min_h(0).min_w(0)
@@ -124,7 +125,7 @@ export class DetailsView {
     const motion = { levelKey: `${this.levelCount}`, fade: this.levelFade, isEntering: this.isEntering, isLitEntering: this.isLitEntering, isMoving: this.isMoving };
     return v_flex().when(Boolean(this.dive), (el) => el.absolute().left(0).top(this.dive.top))
       .when(Boolean(view.note), (el) => el.child(div().px(16).pt(8).text_size(11.5).text_color(t.dim).child(view.note)))
-      .child(chartView({ t, laid: this.laidOnTheWay(view.laid), selected: this.selected, hovered: this.dive ? null : this.hovered, lighted: this.lighted(), reading: this.cardsRead(), news: this.cardsWithNews(), impact: this.impactHere(view.level), isInstant: this.isWheeling || Boolean(this.dive), onPick: (card, isOpening, cx) => this.pickOnChart(card, isOpening, cx), onHover: (id, isHovered, cx) => this.hover(id, isHovered, cx), ...motion }));
+      .child(chartView({ t, laid: this.laidOnTheWay(view.laid), selected: this.selected, hovered: this.dive ? null : this.hovered, lighted: this.lighted(), reading: this.cardsRead(), news: this.cardsWithNews(), changes: this.changesOn(view.level), impact: this.impactHere(view.level), isInstant: this.isWheeling || Boolean(this.dive), onPick: (card, isOpening, cx) => this.pickOnChart(card, isOpening, cx), onHover: (id, isHovered, cx) => this.hover(id, isHovered, cx), ...motion }));
   }
 
   heading(t, level) {
@@ -145,12 +146,14 @@ export class DetailsView {
   zoomControls(t, view) {
     const button = (id, width, child, tip, action) => div().id(id).h(22).min_w(width).px(5).flex().items_center().justify_center().rounded(5).text_size(12).text_color(t.muted)
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip(tip).on_click(action).child(child);
+    const count = this.chart.changes.length;
     return h_flex().id("zoom").absolute().right(12).bottom(12).p(2).gap(1).items_center().rounded(8).border_1().border_color(t.border).bg(t.background).shadow_md().cursor_default()
       .on_mouse_down("left", (_e, cx) => this.keepPress(cx))
       .child(button("zoom-out", 22, "−", "Zoom out (−)", (_e, cx) => this.zoomTo(this.zoomNow() / ZOOM_STEP, cx)))
       .child(button("zoom-fit", 42, `${Math.round(this.zoomNow() * 100)}%`, this.wholeNext() ? "Fit the whole level (0)" : "Fit the width (0)", (_e, cx) => this.fitLevel(cx)))
       .child(button("zoom-in", 22, "+", "Zoom in (+)", (_e, cx) => this.zoomTo(this.zoomNow() * ZOOM_STEP, cx)))
       .child(div().flex_none().w(1).h(14).mx(1).bg(t.border))
+      .when(count > 0, (el) => el.child(changesButton(t, { count, isOn: this.areChangesOn(), width: this.chartWidth(), onToggle: (cx) => this.toggleChanges(cx) })))
       .child(button("save-picture", 22, saveIcon(this.canSavePicture(view) ? t.muted : t.dim), "Save as a picture (c)", (_e, cx) => this.savePicture(cx)));
   }
 }

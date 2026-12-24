@@ -5,7 +5,7 @@ import { readChart } from "../mods/chartroom/model.js";
 import { allIn, called, click, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
-const mixins = await Promise.all(["viewport", "levels", "details-view", "charting", "saving", "keys"].map((file) => import(`../mods/chartroom/${file}.js`)));
+const mixins = await Promise.all(["viewport", "levels", "details-view", "charting", "saving", "changes", "keys"].map((file) => import(`../mods/chartroom/${file}.js`)));
 const { keysStrip } = await import("../mods/chartroom/keys-view.js");
 
 const text = readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8");
@@ -161,6 +161,27 @@ describe("the list of keys", () => {
     const words = Object.fromEntries(rows().map((row) => [row.keys.join(""), row.words]));
     expect(words).toMatchObject({ i: "Hide the impact", d: "Show the details", "⇧U": "See the drawing", 0: "Fit the width or all of it", esc: "Back, then close" });
     expect(works()).toMatchObject({ u: false, s: true, "⇧U": true });
+  });
+
+  test("has w only on a chart that says what is new, with what it does now", () => {
+    const words = () => rows().find((row) => row.keys[0] === "w")?.words;
+    const kept = new Map();
+    Object.assign(herdr, { shared: (key) => kept.get(key), setShared: (key, value) => void kept.set(key, value) });
+    open();
+    expect(words()).toBeUndefined();
+    panel.isKeysOpen = false;
+    did = [];
+    press("w");
+    expect([kept.size, did]).toEqual([0, []]);
+    open();
+    panel.chart = readChart(JSON.stringify({ ...JSON.parse(text), changes: [{ p: "api/src/index.ts", c: "changed" }] }));
+    expect([words(), works().w]).toEqual(["Hide what is new", true]);
+    press("w");
+    open();
+    expect(words()).toBe("Show what is new");
+    press("w");
+    open();
+    expect(words()).toBe("Hide what is new");
   });
 
   test("has no full size or closing in a tab of its own", () => {

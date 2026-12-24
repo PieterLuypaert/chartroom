@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asksFor, asksFrom, CHANGED, explainKey, FIND_ASKS, FIND_EXPLAIN, FIND_MAP, mapFrom, START_ASK, START_DRAW } from "../mods/chartroom/find.js";
 import { cardIdOn, isExplanationCurrent, levelOf } from "../mods/chartroom/level-model.js";
+import { listOn, wordsOnCards } from "../mods/chartroom/changes-model.js";
 import { readChart } from "../mods/chartroom/model.js";
 import { elkLevel, fromElk } from "../mods/chartroom/layout.js";
 
@@ -66,6 +67,7 @@ describe("a project drawn, explored, asked about and updated", () => {
     expect(chart.name).toBe("Tide Tables");
     expect([...chart.nodes.keys()].sort()).toEqual(["api", "stripe", "web"]);
     expect(asked()[0]).toBe("parts");
+    expect([chart.changes, "changes" in raw]).toEqual([[], false]);
   }, 30000);
 
   test("keeps everything it writes out of git", () => {
@@ -131,9 +133,38 @@ describe("a project drawn, explored, asked about and updated", () => {
     expect(found.progress).toMatchObject({ step: "done", isUpdate: true });
     expect(asked()).toEqual(["describe api/src/tides.ts"]);
     raw = JSON.parse(found.text);
+    expect(raw.changes).toEqual([{ p: "api/src/tides.ts", c: "changed" }]);
     expect(isExplanationCurrent(readChart(found.text), explained["n:web"])).toBe(true);
     expect(isExplanationCurrent(readChart(found.text), explained["n:api"])).toBe(false);
     expect(changed()).toBe("0 0");
     expect(existsSync(join(project, ".chartroom", "pid"))).toBe(false);
   }, 30000);
+
+  const again = async (how) => {
+    const before = map().progress.startedAt;
+    expect(sh(START_DRAW, project, script("draw.js"), how)).toMatchObject({ code: 0, stdout: "started\n" });
+    return readChart((await drawn(before)).text);
+  };
+
+  test("Update and Draw again: say what is new since the last drawing, on its card and on the part above", async () => {
+    write("api/src/moon.ts", "export const phase = 1;\n");
+    write("api/src/server.ts", `${files["api/src/server.ts"]}// one more line\n`);
+    write("web/src/lib/client.ts", files["web/src/client.ts"]);
+    rmSync(join(project, "web/src/client.ts"));
+    rmSync(join(project, "api/src/tides.ts"));
+    const updated = await again("--update");
+    expect(updated.changes).toEqual([
+      { p: "api/src/moon.ts", c: "new" },
+      { p: "api/src/server.ts", c: "changed" },
+      { p: "web/src/lib/client.ts", c: "moved", from: "web/src/client.ts" },
+      { p: "api/src/tides.ts", c: "gone", name: "Named tides.ts", n: "api" },
+    ]);
+    expect(Object.fromEntries(wordsOnCards(updated, levelOf(updated, null)))).toEqual({ "n:api": "3 changes", "n:web": "1 moved" });
+    expect(Object.fromEntries(wordsOnCards(updated, levelOf(updated, "api")))).toEqual({ "f:api/src/moon.ts": "new", "f:api/src/server.ts": "changed" });
+    expect(listOn(updated, levelOf(updated, "api")).rows.at(-1)).toMatchObject({ label: "Named tides.ts", words: "removed", isGone: true });
+
+    write("api/src/moon.ts", "export const phase = 2;\n");
+    expect((await again("--fresh")).changes).toEqual([{ p: "api/src/moon.ts", c: "changed" }]);
+    expect((await again("--update")).changes).toEqual([]);
+  }, 60000);
 });

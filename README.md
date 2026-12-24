@@ -37,6 +37,7 @@ Here, everything that Chart builder relies on: Project scan, Claude helpers, the
 | **Hear when it is ready** | Close the Chartroom while your Claude works. A message says when the chart, the explanation or the answer is ready, and a click opens it on that card. |
 | **Save as a picture** | Press `c` to save the level you see, with what is lit, as an SVG that stays sharp at any size and, on macOS, a PNG. For a README, a slide, or someone without Herdr. |
 | **Stay current** | The panel sees when the code moves on. An update re-describes only the files that changed, and keeps the explanations of the rest. |
+| **See what is new** | After an update, the parts and files that are new, changed or moved say so in green, and the details list them, with what was removed. Press `w`, or click the button with the count, to turn it off and see the plain chart. |
 | **Draw again** | The parts named anew and every file described again. It says the files, calls and time first, and the chart stays until the new one is done. |
 | **Details** | What a card or level holds, beside the chart or under it. Drag their edge to resize them, or fold them away. |
 | **Fits in** | Follows the focused space or any project you pick, full size in a tab or as a side panel, in your Herdr theme's colors. |

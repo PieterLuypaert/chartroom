@@ -1,6 +1,6 @@
 import { LABEL_PAD, LABEL_SIZE, labelWords, RULE_AT } from "./band-labels.js";
 import { NAME } from "./card-names.js";
-import { DIMMED, groundOf, isMarkedBox, isPill, wordsOn } from "./cards.js";
+import { DIMMED, groundOf, isMarkedBox, isPill, leadColor, wordsOn } from "./cards.js";
 import { impactFor, litOn } from "./chart.js";
 import { fromElk } from "./layout.js";
 import { shareOf, widthOf } from "./letters.js";
@@ -134,6 +134,7 @@ function routeOf(route, more, t, { x, y, end }) {
 function roomy(card, icons, t, isPicked, direction) {
   const isMarked = isMarkedBox(card);
   const { isTall, route, lines } = wordsOn(card, direction, 1);
+  const first = leadColor(t, card);
   const size = isTall ? 11.8 : 11;
   const middle = card.y + card.h / 2;
   const x = card.x + 43;
@@ -151,11 +152,11 @@ function roomy(card, icons, t, isPicked, direction) {
   return framed(card, t, isPicked, 9) + lead
     + nameOf(card, NAME.inside, { x, y: middles[0], room: end - x - (card.isOpenable ? 20 : 0), color: t.foreground, weight: 600 })
     + (card.isOpenable ? icon(ARROW, icons, { x: end - 12, y: middles[0] - 6 - (isLong ? NAME.inside.line / 2 : 0), size: 12, color: t.dim }) : "")
-    + lines.map((line, index) => text(fitted(line, end - x, size), { x, y: middles[index + 1], size, color: isMarked && index === 0 ? t.accent : isTall ? t.muted : t.dim, weight: isMarked && index === 0 ? 500 : null })).join("")
+    + lines.map((line, index) => text(fitted(line, end - x, size), { x, y: middles[index + 1], size, color: first && index === 0 ? first : isTall ? t.muted : t.dim, weight: first && index === 0 ? 500 : null })).join("")
     + (route ? routeOf(route, card.routes.length - 1, t, { x, y: middles.at(-1), end }) : "");
 }
 
-function headingOf({ name, part, summary, cards, about }, t, room) {
+function headingOf({ name, part, summary, cards, about, tone }, t, room) {
   const kind = `${part ? kindOf(part).word : "the whole app"} · ${plural(cards, "card")}`;
   let y = 18;
   const rows = [];
@@ -170,19 +171,19 @@ function headingOf({ name, part, summary, cards, about }, t, room) {
   for (const line of wrapped(summary, room, 13)) row(line, 13, 20, t.muted, null);
   if (about) {
     y += 6;
-    row(fitted(about, room, 13), 13, 20, t.accent, 600);
+    row(fitted(about, room, 13), 13, 20, t[tone], 600);
   }
   return { rows: rows.join(""), height: y + 4 };
 }
 
-function* pictureSteps({ t, level, elk, direction, name, part = null, summary = "", about = "", selected = null, lighted = new Set(), impact = null, icons = new Map(), mark = "" }, sliceMs) {
+function* pictureSteps({ t, level, elk, direction, name, part = null, summary = "", about = "", tone = "accent", selected = null, lighted = new Set(), changes = null, impact = null, icons = new Map(), mark = "" }, sliceMs) {
   const clock = sliceClock(sliceMs);
   const laid = fromElk(level, { ...elk, direction }, { zoom: 1, viewWidth: 0, insideLabel: part ? "Inside" : "Parts" });
   const lit = new Set(litOn(laid.lines, { selected, lighted, impact }));
   const isFocused = Boolean(selected || lighted.size || impact);
   const dim = thin(t.dim, quietAlpha(laid.lines.length > BUSY_LINES, isFocused));
   const width = Math.ceil(Math.max(laid.width + 2 * EDGE, LEAST_WIDTH));
-  const heading = headingOf({ name, part, summary, cards: laid.cards.length, about }, t, Math.min(width - 2 * PAD, WIDEST_WORDS));
+  const heading = headingOf({ name, part, summary, cards: laid.cards.length, about, tone }, t, Math.min(width - 2 * PAD, WIDEST_WORDS));
   const height = Math.ceil(heading.height + laid.height + EDGE);
   const pause = function* () {
     if (!clock.isDue()) return;
@@ -199,7 +200,7 @@ function* pictureSteps({ t, level, elk, direction, name, part = null, summary = 
   }
   const parts = [];
   for (const one of laid.cards) {
-    const card = { ...one, isLighted: lighted.has(one.id), ...impactFor(one, impact) };
+    const card = { ...one, isLighted: lighted.has(one.id), change: changes?.get(one.id) ?? null, ...impactFor(one, impact) };
     const isPicked = card.id === selected;
     const drawn = isPill(card) ? pill(card, icons, t, isPicked) : roomy(card, icons, t, isPicked, direction);
     parts.push(card.isDimmed ? `<g opacity="${DIMMED}">${drawn}</g>` : `<g>${drawn}</g>`);

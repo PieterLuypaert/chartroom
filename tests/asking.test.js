@@ -8,6 +8,7 @@ import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const { Asking } = await import("../mods/chartroom/asking.js");
 const { settled } = await import("../mods/chartroom/ready.js");
+const { Changes } = await import("../mods/chartroom/changes.js");
 const { ASK_KEYS, askBox, suggestionsFor } = await import("../mods/chartroom/asking-view.js");
 const { chartView } = await import("../mods/chartroom/chart.js");
 const { DetailsView } = await import("../mods/chartroom/details-view.js");
@@ -22,7 +23,7 @@ const API = "n:api";
 const SITE = "n:site";
 
 class Panel {}
-for (const mixin of [Viewport, Levels, DetailsView, Asking]) {
+for (const mixin of [Viewport, Levels, DetailsView, Changes, Asking]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) if (name !== "constructor") Panel.prototype[name] = mixin.prototype[name];
 }
 

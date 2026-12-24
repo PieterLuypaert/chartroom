@@ -33,6 +33,7 @@ function chartColumns(s) {
     key(["−", "+"], "Zoom", s.hasZoom),
     key(["0"], "Fit the width or all of it", s.hasZoom),
     key(["c"], "Save as a picture", s.canSavePicture),
+    ...(s.hasChanges ? [key(["w"], s.areChangesOn ? "Hide what is new" : "Show what is new")] : []),
     key(["d"], s.areDetailsFolded ? "Show the details" : "Hide the details"),
     ...(s.hasFullSize ? [key(["f"], "Full size")] : []),
   ] };

@@ -13,6 +13,7 @@ import { Viewport } from "./viewport.js";
 import { Levels } from "./levels.js";
 import { Dive } from "./dive.js";
 import { Impact } from "./impact.js";
+import { Changes } from "./changes.js";
 import { Finding } from "./finding.js";
 import { Home, lastTold, tellOpened } from "./home.js";
 import { hasButton, Lookout } from "./lookout.js";
@@ -229,7 +230,7 @@ export default class Chartroom extends View {
   }
 }
 
-for (const mixin of [Charting, Asking, Viewport, Levels, Dive, Impact, Finding, Picking, Home, Lookout, Editing, Saving, Keys, HeaderView, DetailsView]) {
+for (const mixin of [Charting, Asking, Viewport, Levels, Dive, Impact, Changes, Finding, Picking, Home, Lookout, Editing, Saving, Keys, HeaderView, DetailsView]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) {
     if (name !== "constructor") Object.defineProperty(Chartroom.prototype, name, Object.getOwnPropertyDescriptor(mixin.prototype, name));
   }

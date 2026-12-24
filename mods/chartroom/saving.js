@@ -42,11 +42,14 @@ export class Saving {
   shot(view) {
     const { level, elk } = view;
     const part = level.focus === null ? null : this.chart.nodes.get(level.focus);
-    const { about, words } = this.whatIsLit(level);
+    const lit = this.whatIsLit(level);
+    const changes = this.changesOn(level);
+    const words = changes?.size ? [...lit.words, "what is new"] : lit.words;
+    const about = lit.about || !changes?.size ? { about: lit.about } : { about: "New since the last drawing", tone: "done" };
     const place = part ? ["inside", part.label] : ["whole app"];
     return {
-      t: { ...theme() }, level, elk, direction: this.direction(), name: part?.label ?? this.chart.name, part, summary: part?.summary ?? this.chart.summary ?? "", about,
-      selected: this.selected, lighted: this.lighted(), impact: this.impactHere(level),
+      t: { ...theme() }, level, elk, direction: this.direction(), name: part?.label ?? this.chart.name, part, summary: part?.summary ?? this.chart.summary ?? "", ...about,
+      selected: this.selected, lighted: this.lighted(), changes, impact: this.impactHere(level),
       file: pictureName([this.chart.name, ...place, ...words]),
       mark: markFor([this.chart.name, ...trailOf(this.chart, level.focus).map((one) => one.label), ...words]),
     };

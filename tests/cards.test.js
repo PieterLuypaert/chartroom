@@ -6,7 +6,7 @@ import { readChart } from "../mods/chartroom/model.js";
 import { allIn, called, wordsIn } from "./fake-gpui.js";
 
 const { impactFor } = await import("../mods/chartroom/chart.js");
-const { elkCard, wordsOn } = await import("../mods/chartroom/cards.js");
+const { elkCard, plainCard, wordsOn } = await import("../mods/chartroom/cards.js");
 
 const chart = readChart(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
 
@@ -96,5 +96,46 @@ describe("a card with a long name", () => {
     expect(tip({ isCut: true })).toBe("Chart panel in Herdr: Shows the chart.");
     expect(tip({ isCut: true, summary: "" })).toBe("Chart panel in Herdr");
     expect(tip({ isCut: true, chain: ["n:a", "n:b"] })).toMatch(/^Chart panel in Herdr: /);
+  });
+});
+
+describe("a card with something new", () => {
+  const t = Object.fromEntries(["background", "chrome", "raised", "selected", "hover", "border", "foreground", "muted", "dim", "accent", "done"].map((name) => [name, `#${name}`]));
+  const place = { x: 0, y: 0, h: 64, summary: "Shows the tides." };
+  const wide = { w: 236, h: 78 };
+  const draw = (box, direction = "DOWN") => elkCard(t, { ...place, ...box }, false, () => {}, () => {}, 1, direction);
+  const plain = (box) => plainCard(t, { ...place, ...box }, false, () => {}, () => {});
+  const inGreen = (root) => allIn(root).filter((one) => called(one, "text_color")[0]?.[0] === "#done").flatMap(wordsIn);
+
+  test("says it in green in place of the grey line where cards are narrow", () => {
+    for (const root of [draw({ ...part, change: "2 new · 4 changed" }), plain({ ...part, change: "2 new · 4 changed" })]) {
+      expect(wordsIn(root)).toEqual(["Website", "2 new · 4 changed"]);
+      expect(inGreen(root)).toEqual(["2 new · 4 changed"]);
+    }
+  });
+
+  test("says it above the summary where cards are wide, and keeps the size of the card", () => {
+    const long = "Shows the tides, and all of what goes with them, for every port along the coast.";
+    expect(wordsIn(draw({ ...part, ...wide, summary: long, change: "4 changed" }, "RIGHT"))).toEqual(["Website", "4 changed", long]);
+    expect(wordsIn(draw({ ...part, ...wide, names: ["Website of", "the tides"], change: "4 changed" }, "RIGHT"))).toEqual(["Website of", "the tides", "4 changed"]);
+    const routed = { ...file, ...wide, routes: [{ m: "GET", p: "/tides" }], change: "new" };
+    expect(wordsIn(draw(routed, "RIGHT"))).toEqual(["a.js", "new", "GET", "/tides"]);
+    expect(wordsIn(draw({ ...part, ...wide, summary: "", change: "4 changed" }, "RIGHT"))).toEqual(["Website", "4 changed", "app · 6 files"]);
+  });
+
+  test("steps aside for an impact, and is not said on the slim cards around a level", () => {
+    const reached = { isUsedBy: true, impact: { steps: 1, files: 4 }, change: "2 new" };
+    for (const root of [draw({ ...part, ...reached }), plain({ ...part, ...reached }), draw({ ...part, ...wide, ...reached }, "RIGHT")]) {
+      expect(wordsIn(root)).toContain("4 of 6 files affected");
+      expect([wordsIn(root).includes("2 new"), inGreen(root)]).toEqual([false, []]);
+    }
+    expect([draw({ ...service, change: "2 new" }), plain({ ...service, change: "2 new" })].flatMap(inGreen)).toEqual([]);
+  });
+
+  test("is drawn as before with nothing new on it", () => {
+    for (const box of [part, file, service]) {
+      for (const direction of ["DOWN", "RIGHT"]) expect(JSON.stringify(draw({ ...box, change: null }, direction))).toBe(JSON.stringify(draw(box, direction)));
+      expect(JSON.stringify(plain({ ...box, change: null }))).toBe(JSON.stringify(plain(box)));
+    }
   });
 });

@@ -7,6 +7,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 ### Added
 
 - A message when a chart, an explanation or an answer is ready while you are not looking at that chart: "The chart of Tide tables is ready". A click opens that chart, on the card or level it is about. One that ended early says why, and one you stopped says nothing. With Herdr behind another app the message waits until you are back, and a chart sounds at once, unless Herdr's sounds are off.
+- What is new since the last drawing. After an update, a part says "2 new · 4 changed" in green and a file "new", "changed" or "moved", and with no card picked the details list them, with the files that were removed. `w`, or the button with the count beside the zoom, turns it off and on, for every project and until you change it. A saved picture shows it while it is on.
 
 ## [1.4.0] - 2026-12-24
 

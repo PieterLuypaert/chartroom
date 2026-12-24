@@ -68,10 +68,33 @@ function* indexSteps(graph, clock) {
   const routesOf = new Map();
   routes.forEach((route, index) => push(routesOf, route.f, index));
   const name = graph.project?.name || graph.meta?.rootName || "This app";
-  const chart = { name, summary: graph.project?.summary ?? "", meta: graph.meta ?? {}, nodes, children, files, filesOf, routes, routesOf, links: graph.links ?? [] };
+  const chart = { name, summary: graph.project?.summary ?? "", meta: graph.meta ?? {}, nodes, children, files, filesOf, routes, routesOf, links: graph.links ?? [], changes: graph.changes ?? [] };
   chart.linksUnder = yield* linksUnderSteps(chart, clock);
   Object.assign(chart, yield* endsSteps(chart, clock));
+  Object.assign(chart, yield* changesSteps(chart, clock));
   return chart;
+}
+
+export const partOfChange = (chart, one) => (one.c === "gone" ? one.n : chart.files.get(one.p)?.n) ?? null;
+
+function* changesSteps(chart, clock) {
+  const chains = new Map();
+  const changesIn = new Map();
+  const changeOf = new Map();
+  for (const one of chart.changes) {
+    const part = partOfChange(chart, one);
+    if (!chains.has(part)) chains.set(part, [null, ...lineage(chart, part)]);
+    for (const id of chains.get(part)) {
+      if (!changesIn.has(id)) changesIn.set(id, new Map());
+      push(changesIn.get(id), one.c, one);
+    }
+    changeOf.set(one.p, one.c);
+    if (clock.isDue()) {
+      yield;
+      clock.restart();
+    }
+  }
+  return { changesIn, changeOf };
 }
 
 function* endsSteps(chart, clock) {
