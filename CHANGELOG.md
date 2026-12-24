@@ -4,6 +4,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-24
+
+Ask on from an answer, and see all of a big level at once.
+
 ### Added
 
 - `0`, or a click on the percentage, fits the whole level in view, and then its width again. After zooming or dragging, the first press goes back to the width.
@@ -103,7 +107,8 @@ The first release: an add-on for the [Herdr app](https://herdr.dev) that draws a
 
 - `./install.sh` links the mod, binds its keys and adds a **Chartroom** button to the layout's tab bar, on a fresh Herdr setup and in any layout, finding the tab bar by the mod that draws it. Where it cannot, it changes nothing and says what to add by hand.
 
-[Unreleased]: https://github.com/PieterLuypaert/chartroom/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/PieterLuypaert/chartroom/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/PieterLuypaert/chartroom/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/PieterLuypaert/chartroom/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/PieterLuypaert/chartroom/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/PieterLuypaert/chartroom/compare/v1.0.0...v1.1.0
