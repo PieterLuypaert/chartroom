@@ -34,10 +34,6 @@ export class Dive {
     return { far, near: nearZoom({ card: box, view: this.visible(), zoom: far }) };
   }
 
-  headingAtOne() {
-    return this.isWide() ? this.headingNow() / this.zoomNow() : 0;
-  }
-
   runDive(dive, cx) {
     const { chart, levelAsked } = this;
     const { laid } = this.view(null);

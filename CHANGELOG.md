@@ -6,13 +6,18 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ### Added
 
+- `0`, or a click on the percentage, fits the whole level in view, and then its width again. After zooming or dragging, the first press goes back to the width.
 - **Reply** under an answer asks a follow-up question, such as "and why is that?". Your Claude gets the last three questions and answers of the conversation with it, and the reply stands under the answer it follows, in the same card.
 
 ### Changed
 
+- Zooming out goes on below 60%, down to 25%, until all of a big level is in view. Lines and their rings get thinner there, so they stay apart.
 - The newest eight questions kept per card and per level are now the newest eight conversations, each kept whole.
-
 - A long name on a card takes a second line instead of being cut off, in the panel and in a saved picture. A name too long for two lines shows whole when you hover over the card.
+
+### Fixed
+
+- Zooming with the wheel keeps what is under the pointer in its place, also while a level is narrower than the chart.
 
 ## [1.3.0] - 2026-12-24
 

@@ -114,7 +114,8 @@ The picked card has a `t.selected` fill and a `t.accent` frame; a card an answer
 alpha `1c` and an accent frame. **Lines** are 1.2px `t.dim` at alpha `b0` (`60` while something is picked
 or hovered; on a level with more than 18 lines, `4a` and `26`). A hovered card's lines are `t.accent` at
 alpha `90`; the picked card's are 1.8px `t.accent`. Corners round at 9px, and each end has a small ring
-(radius 3.2 × zoom, at least 2.4). Until the layout arrives: "Laying the chart out…" with a spinner; an
+(radius 3.2 × zoom, at least 2.4). Below 60% line widths, corners and rings shrink with the zoom (`thinned`), or
+rings side by side run into each other. Until the layout arrives: "Laying the chart out…" with a spinner; an
 empty level: "Nothing on this level."
 
 **Zoom buttons.** `−` `NN%` `+` (22px high, 12px `t.muted`, only with ELK's layout) float 12px from the bottom right
@@ -264,9 +265,12 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   backs away to its whole in 380ms. A level of more than 60 cards does neither, nor does a plainly laid out
   one, one still being laid out, a search result or a row under Impact's **Elsewhere**: the new level only
   fades in, in 180ms. A press that moves 4px drags the chart (the release is no click); it moves freely as long as
-  120px stays in view. The wheel or two fingers zoom around the pointer (60% to 160%); with shift or ⌘ they
-  pan. `−`/`+` zoom by 1.2×; `0` or a click on the % fits the width (at most 100%, at least 75%, so a wide
-  chart then scrolls sideways). On a resize, zoom or fold, cards glide in 220ms and the lines hide until
+  120px stays in view. The wheel or two fingers zoom around the pointer (60% to 160%, and further out, to 25%, on a
+  level that needs it to be in view as a whole); with shift or ⌘ they
+  pan. `−`/`+` zoom by 1.2×. A level opens at its width (at most 100%, at least 75%, so a wide
+  chart then scrolls sideways). `0` or a click on the % goes from there to the whole level, heading included, in the middle of the
+  chart, and from anywhere else back to the width; a level that is whole at its width stays as it is. The tooltip of
+  the % says which comes next. On a resize, zoom or fold, cards glide in 220ms and the lines hide until
   they arrive; wheel zoom follows at once.
 - **Saving a picture.** `c` or the button beside the zoom asks for a folder and writes the level that was in view at
   that moment: all of it at 100%, also what is out of view, under the kind, the name, the summary and what is lit
@@ -408,6 +412,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   no deeper, so the list has no `gap` and its children carry their own margins.
 - `layout.js`: `elkLevel` (bands 0/1/2, card sizes per direction) and `fromElk` (zoom, centering, band
   labels, whose place `stepAside` in `band-labels.js` finds once per layout, at 100%); `layOut` is the plain fallback (rows of 132–240 × 52px cards, curved lines with arrowheads).
+- `fit.js`, pure: `wholeFit` (the zoom and pan that show a level whole) and `leastZoom` (how far out it may go), from its
+  size at 100% (`levelAtOne` in `viewport.js`).
 - `card-names.js`, pure: `nameOn` (a card's name in one or two lines, by the letter widths in `letters.js`, worked out
   once per card). `sizeOf` in `layout.js` takes the card's height from it, so ELK leaves the room, and `fromElk` hands
   the lines to the panel and the picture.
@@ -628,7 +634,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - The top level shows "Used by", "Parts" and "Uses" bands joined by right-angled lines. Double-clicking a
   card with a chevron goes inside; the trail and `⌫` go back up. Clicking the card picked, or the chart
   around the cards, puts it down and shows the level's details.
-- The wheel zooms around the pointer and the % label follows; `0` fits.
+- The wheel zooms around the pointer and the % label follows. On a level that runs off the bottom `0` shows all of it, and
+  `0` again its width; from the whole level the wheel zooms in on the card under the pointer.
 - `c` asks for a folder and leaves an SVG and a PNG there with the cards, lines and colors of the panel; a second time
   replaces them, and a click on the message shows them in Finder.
 - `i` on a card picked lights what depends on it: on the tide tables, picking `db.ts` inside Server and

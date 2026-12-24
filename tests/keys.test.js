@@ -159,7 +159,7 @@ describe("the list of keys", () => {
     Object.assign(panel, { impactOn: {}, detailsFolded: true });
     open();
     const words = Object.fromEntries(rows().map((row) => [row.keys.join(""), row.words]));
-    expect(words).toMatchObject({ i: "Hide the impact", d: "Show the details", "⇧U": "See the drawing", esc: "Back, then close" });
+    expect(words).toMatchObject({ i: "Hide the impact", d: "Show the details", "⇧U": "See the drawing", 0: "Fit the width or all of it", esc: "Back, then close" });
     expect(works()).toMatchObject({ u: false, s: true, "⇧U": true });
   });
 

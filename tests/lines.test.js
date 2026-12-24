@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import "./fake-gpui.js";
 
-const { frameOf, geometryOf, litGeometryOf, ringPaths, strokePaths } = await import("../mods/chartroom/lines.js");
+const { frameOf, geometryOf, litGeometryOf, ringPaths, ringRadius, strokePaths } = await import("../mods/chartroom/lines.js");
 
 const lines = [
   { key: "a", from: "n:a", to: "n:b", points: [[140, 40], [200, 40], [200, 160], [300, 160]] },
@@ -95,5 +95,23 @@ describe("litGeometryOf", () => {
     const other = litGeometryOf(laid, [lines[1]], 0.9);
     expect(other.strokes[0].commands[0]).toEqual(["move_to", 140, 60]);
     expect(litGeometryOf(laid, [], 0.9)).toMatchObject({ strokes: [], rings: [] });
+  });
+});
+
+describe("thickness", () => {
+  const at = (zoom) => {
+    const one = { ...laid, zoom };
+    const all = geometryOf(one, lines, zoom);
+    const lit = litGeometryOf(one, lines.slice(0, 1), zoom);
+    return { quiet: all.strokes[0].width, lit: lit.strokes[0].width, edge: all.rings[1].width, ring: ringRadius(zoom), corner: 200 - all.strokes[0].commands.find(([name]) => name === "line_to")[1] };
+  };
+
+  test("is the same at every zoom from 60% up, but for the rings, which grow", () => {
+    for (const zoom of [0.6, 0.8, 1, 1.6]) expect(at(zoom)).toEqual({ quiet: 1.2, lit: 1.8, edge: 1.2, ring: Math.max(2.4, 3.2 * zoom), corner: 9 });
+  });
+
+  test("shrinks with the zoom below 60%, so rings side by side stay apart", () => {
+    const { quiet, lit, edge, ring, corner } = at(0.3);
+    for (const [got, wanted] of [[quiet, 0.6], [lit, 0.9], [edge, 0.6], [ring, 1.2], [corner, 4.5]]) expect(got).toBeCloseTo(wanted, 10);
   });
 });

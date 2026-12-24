@@ -1,14 +1,15 @@
 import { settings } from "herdr";
+import { leastZoom, wholeFit } from "./fit.js";
 import { FADE } from "./lines.js";
 
 const ENTER_MS = 30;
 const MOVE_MS = 260;
-const MIN_ZOOM = 0.6;
 const MAX_ZOOM = 1.6;
 const DRAG_STEP = 4;
 const KEEP_IN_VIEW = 120;
 const WHEEL_REST_MS = 160;
 const HEADING_HEIGHT = 130;
+const SAME_ZOOM = 0.005;
 
 export class Viewport {
   enter(cx) {
@@ -61,24 +62,46 @@ export class Viewport {
     });
   }
 
-  zoomTo(next, cx, around = null) {
-    const before = this.zoomNow();
-    this.zoom = next === null ? null : Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
+  zoomTo(next, cx) {
+    this.zoom = next === null ? null : this.zoomWithin(next);
     if (next === null) this.pan = { x: 0, y: 0 };
-    else if (around) {
-      const scale = this.zoom / before;
-      this.panTo((this.pan.x + around.x) * scale - around.x, (this.pan.y + around.y) * scale - around.y);
-    }
+    this.moving(cx);
+    cx.notify();
+  }
+
+  zoomWithin(next) {
+    const least = leastZoom(this.levelAtOne(), this.visible());
+    return Math.min(MAX_ZOOM, Math.max(Math.min(least, this.zoomNow()), next));
+  }
+
+  levelAtOne() {
+    const laid = this.memo?.laid;
+    return laid?.lines ? { width: (laid.width - (laid.left ?? 0)) / laid.zoom, height: laid.height / laid.zoom + this.headingAtOne() } : null;
+  }
+
+  wholeNext() {
+    const size = this.levelAtOne();
+    if (!size || this.zoom !== null || this.pan.x || this.pan.y) return null;
+    const whole = wholeFit(size, this.visible());
+    return whole.zoom < this.zoomNow() - SAME_ZOOM ? whole : null;
+  }
+
+  fitLevel(cx) {
+    const whole = this.wholeNext();
+    if (!whole) return this.zoomTo(null, cx);
+    Object.assign(this, whole);
     this.moving(cx);
     cx.notify();
   }
 
   wheelZoom(next, around, cx) {
     const before = this.zoomNow();
-    this.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
+    this.zoom = this.zoomWithin(next);
     if (around) {
       const scale = this.zoom / before;
-      this.panTo((this.pan.x + around.x) * scale - around.x, (this.pan.y + around.y) * scale - around.y);
+      const left = this.memo?.laid?.left ?? 0;
+      const leftNext = Math.max(0, (this.chartWidth() - this.levelAtOne().width * this.zoom) / 2);
+      this.panTo((this.pan.x + around.x - left) * scale + leftNext - around.x, (this.pan.y + around.y) * scale - around.y);
     }
     const count = ++this.wheelCount;
     this.isWheeling = true;
@@ -138,6 +161,10 @@ export class Viewport {
 
   headingNow() {
     return this.headingHeight ?? HEADING_HEIGHT * this.zoomNow();
+  }
+
+  headingAtOne() {
+    return this.isWide() ? this.headingNow() / this.zoomNow() : 0;
   }
 
   hover(id, isHovered, cx) {
