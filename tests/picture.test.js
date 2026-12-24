@@ -4,10 +4,11 @@ import { layOutLevels } from "../draw/lay.js";
 import { impactOf, impactOn } from "../mods/chartroom/impact-model.js";
 import { elkLevel } from "../mods/chartroom/layout.js";
 import { levelOf } from "../mods/chartroom/level-model.js";
+import { widthOf } from "../mods/chartroom/letters.js";
 import { readChart } from "../mods/chartroom/model.js";
 import "./fake-gpui.js";
 
-const { colored, escaped, fitted, iconsOf, pictureInSlices, pictureOf, symbolOf, widthOf, wrapped } = await import("../mods/chartroom/picture.js");
+const { colored, escaped, fitted, iconsOf, pictureInSlices, pictureOf, symbolOf, wrapped } = await import("../mods/chartroom/picture.js");
 
 const chart = readChart(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
 const t = { chrome: "#eae1d4", background: "#f1eae0", raised: "#faf5ec", selected: "#ddd2c0", border: "#dacfbe", foreground: "#1c1713", muted: "#6a5f53", dim: "#8a7f73", accent: "#b93c0b" };
@@ -76,6 +77,23 @@ describe("a level as a picture", () => {
     expect(words[0]).toMatch(/^server · \d+ cards$/);
     expect(words[1]).toBe(chart.nodes.get("api").label);
     expect(wordsIn(tagsIn(pictureOf(shot())))[0]).toMatch(/^the whole app · /);
+  });
+
+  test("draws the ground of a band's label under the lines and its words over them, both stepped aside", () => {
+    const one = shot();
+    const elk = one.elk;
+    const [x] = Object.values(elk.cards).reduce((least, at) => (at[0] < least[0] ? at : least));
+    const through = { ...elk, cards: { ...elk.cards }, lines: { ...elk.lines, [one.level.lines[0].key]: [[x + 8, 0], [x + 8, elk.height]] } };
+    const tags = tagsIn(pictureOf({ ...one, elk: through }));
+    const placed = (test) => tags.map((tag, index) => ({ ...tag, index })).filter(test);
+    const lines = placed((tag) => tag.name === "path" && tag.stroke).map((tag) => tag.index);
+    const grounds = placed((tag) => tag.name === "rect" && tag.height === "16" && tag.fill === t.chrome);
+    const words = placed((tag) => tag.name === "text" && /^(Used by|Inside|Parts|Uses) \d+$/.test(tag.words));
+    expect(words.length).toBeGreaterThan(1);
+    expect(grounds.map((ground) => Number(ground.x) + 6)).toEqual(words.map((word) => expect.closeTo(Number(word.x), 1)));
+    expect(words.some((word) => Number(word.x) > x + 8 + 6)).toBe(true);
+    expect(Math.max(...grounds.map((ground) => ground.index))).toBeLessThan(Math.min(...lines));
+    expect(Math.min(...words.map((word) => word.index))).toBeGreaterThan(Math.max(...lines));
   });
 
   test("lights the picked card with its lines", () => {

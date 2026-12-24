@@ -1,6 +1,8 @@
+import { LABEL_PAD, LABEL_SIZE, labelWords, RULE_AT } from "./band-labels.js";
 import { DIMMED, groundOf, isMarkedBox, isPill, wordsOn } from "./cards.js";
 import { impactFor, litOn } from "./chart.js";
 import { fromElk } from "./layout.js";
+import { shareOf, widthOf } from "./letters.js";
 import { BUSY_LINES, LINE_WIDTH, LIT_LINE_WIDTH, quietAlpha, ringRadius, rounded } from "./lines.js";
 import { inSlices, sliceClock, straight } from "./slices.js";
 import { iconOf, kindOf, plural, thin } from "./ui-kit.js";
@@ -28,13 +30,6 @@ export function colored(name, color) {
   const [, solid, alpha] = /^(#[0-9a-f]{6})([0-9a-f]{2})?$/i.exec(color ?? "") ?? [null, color ?? "none", undefined];
   return `${name}="${escaped(solid)}"${alpha === undefined ? "" : ` ${name}-opacity="${Math.round((parseInt(alpha, 16) / 255) * 1000) / 1000}"`}`;
 }
-
-// Measured in Inter, Helvetica Neue, Arial and San Francisco, as a picture is read in the font at hand.
-const SHARES = [[/[\sIijl]/, 0.26], [/[!',.:;ft·()/[\]|]/, 0.33], [/[r{}`-]/, 0.41], [/[17J_aceksvxyz"*]/, 0.55], [/[Mm%@W…—]/, 0.91], [/[GNOQw]/, 0.76], [/[&A-Z]/, 0.69], [/[\u0020-\u024f]/, 0.6]];
-
-const shareOf = (letter) => SHARES.find(([letters]) => letters.test(letter))?.[1] ?? 1;
-
-export const widthOf = (words, size) => Array.from(words).reduce((sum, letter) => sum + shareOf(letter) * size, 0);
 
 export function fitted(words, room, size) {
   const text = clean(words);
@@ -205,10 +200,8 @@ function* pictureSteps({ t, level, elk, direction, name, part = null, summary = 
     parts.push(card.isDimmed ? `<g opacity="${DIMMED}">${drawn}</g>` : `<g>${drawn}</g>`);
     yield* pause();
   }
-  const labels = laid.bands.map((band) => {
-    const words = `${band.label} ${band.count}`;
-    return box(band.x, band.y + 1, widthOf(words, 11) + 14, 16, 4, colored("fill", t.chrome)) + text(words, { x: band.x + 6, y: band.y + 9, size: 11, color: t.dim, weight: 500 });
-  });
+  const grounds = laid.bands.map((band) => box(band.labelX, band.y + 1, widthOf(labelWords(band), LABEL_SIZE) + 2 * LABEL_PAD, 16, 4, colored("fill", t.chrome)));
+  const labels = laid.bands.map((band) => text(`${band.label} ${band.count}`, { x: band.labelX + LABEL_PAD, y: band.y + RULE_AT, size: LABEL_SIZE, color: t.dim, weight: 500 }));
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${FONTS}" role="img" data-chartroom="${escaped(mark)}">`,
     `<title>${escaped([name, about].filter(Boolean).join(": "))}</title>`,
@@ -216,7 +209,8 @@ function* pictureSteps({ t, level, elk, direction, name, part = null, summary = 
     box(0, 0, width, height, 12, colored("fill", t.chrome)),
     heading.rows,
     `<g transform="translate(${EDGE} ${round(heading.height)})">`,
-    laid.bands.map((band) => box(band.x, band.y + 9, band.w, 1, 0, colored("fill", t.border))).join(""),
+    laid.bands.map((band) => box(band.x, band.y + RULE_AT, band.w, 1, 0, colored("fill", t.border))).join(""),
+    ...grounds,
     strokes(quiet.paths, dim, LINE_WIDTH),
     strokes(bright.paths, t.accent, LIT_LINE_WIDTH),
     ...parts,

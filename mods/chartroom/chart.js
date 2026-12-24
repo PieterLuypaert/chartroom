@@ -1,4 +1,5 @@
 import { div } from "gpui-kit";
+import { LABEL_PAD, LABEL_SIZE, labelWords, RULE_AT } from "./band-labels.js";
 import { LINE_WIDTH, BUSY_LINES, quietAlpha, FADE, frameOf, geometryOf, litGeometryOf, painted, strokePaths } from "./lines.js";
 import { thin } from "./ui-kit.js";
 import { elkCard, plainCard } from "./cards.js";
@@ -29,16 +30,18 @@ export function chartView({ t, laid, selected, hovered, lighted = new Set(), rea
   const bright = litGeometryOf(drawn, lit, drawn.zoom ?? 1);
   const card = (box) => (isElk ? elkCard : plainCard)(t, { ...box, isLighted: lighted.has(box.id), isRead: reading.has(box.id), hasNews: news.has(box.id), isInstant, ...impactFor(box, impact) }, box.id === selected, onPick, onHover, zoom, laid.direction);
   const litKey = impact ? `impact-${[...impact.lines].sort().join("|")}` : `${selected}-${lighted.size}`;
+  const labels = (color) => (laid.bands ?? []).map((band) => div().absolute().left(band.labelX).top(band.y).px(LABEL_PAD * zoom).rounded(4)
+    .text_size(LABEL_SIZE * zoom).font_medium().text_color(color).child(labelWords(band)));
   return div().id(`level-${levelKey}`).relative().when(isElk, (el) => el.w(laid.width)).when(!isElk, (el) => el.w_full()).h(laid.height)
     .opacity(isEntering ? 0 : 1).transition("opacity", fade)
     .children([
-      ...(laid.bands ?? []).map((band) => div().absolute().left(band.x).top(band.y + 9 * zoom).w(band.w).h(1).bg(t.border)),
+      ...(laid.bands ?? []).map((band) => div().absolute().left(band.x).top(band.y + RULE_AT * zoom).w(band.w).h(1).bg(t.border)),
+      ...labels(t.chrome).map((ground) => ground.bg(t.chrome)),
       ...painted(all.strokes, thin(t.dim, quietAlpha(lines.length > BUSY_LINES, isFocused)), "lines", isMoving, frame),
       ...painted(strokePaths(hot, LINE_WIDTH, drawn.frame), thin(t.accent, "90"), `hot-${hovered}`, false, frame),
       ...painted(bright.strokes, t.accent, `lit-${litKey}`, isLitEntering, frame),
       ...laid.cards.map(card),
       ...(isElk ? [...painted(all.rings, [t.chrome, t.dim], "ports", isMoving, frame), ...painted(bright.rings, [t.chrome, t.accent], `lit-ports-${litKey}`, isLitEntering, frame)] : []),
-      ...(laid.bands ?? []).map((band) => div().absolute().left(band.x).top(band.y).px(6 * zoom).bg(t.chrome).rounded(4)
-        .text_size(11 * zoom).font_medium().text_color(t.dim).child(`${band.label}  ${band.count}`)),
+      ...labels(t.dim),
     ]);
 }
