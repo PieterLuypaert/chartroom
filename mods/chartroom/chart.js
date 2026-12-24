@@ -12,7 +12,7 @@ export function impactFor(box, impact) {
   if (!impact) return {};
   const one = impact.cards.get(box.id) ?? null;
   const isSource = impact.sources.has(box.id);
-  return { impact: one, isSource, isDimmed: !isSource && !one, chain: one && impact.chainOf ? impact.chainOf(one.ref) : null };
+  return { impact: one, isSource, isUsedBy: impact.isUsedBy, isDimmed: !isSource && !one, chain: one && impact.chainOf ? impact.chainOf(one.ref) : null };
 }
 
 export function chartView({ t, laid, selected, hovered, lighted = new Set(), reading = new Set(), news = new Set(), impact = null, isInstant = false, onPick, onHover, levelKey, fade = FADE, isEntering, isLitEntering, isMoving }) {

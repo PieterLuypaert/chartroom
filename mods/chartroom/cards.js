@@ -55,8 +55,9 @@ function impactWords(box) {
   if (box.isSource) return "source";
   const { files } = box.impact;
   const total = box.kind === "file" ? 0 : box.stats?.files ?? 0;
-  if (!files) return "affected";
-  return total ? `${files} of ${plural(total, "file")} affected` : box.kind === "file" ? "affected" : `${plural(files, "file")} affected`;
+  const reached = box.isUsedBy ? "affected" : "used";
+  if (!files || box.kind === "file") return reached;
+  return `${total ? `${files} of ${plural(total, "file")}` : plural(files, "file")} ${reached}`;
 }
 
 export const chevron = (t, size) => svg(`${ICONS}/chevron-right.svg`).size(size).flex_none().text_color(t.dim);

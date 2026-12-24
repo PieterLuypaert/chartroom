@@ -97,7 +97,7 @@ export function impactOn(chart, level, impact, { steps: most = Infinity } = {}) 
     return from !== null && to !== null && (isUsedBy ? from > to : to > from);
   }).map((line) => line.key));
   const away = [...elsewhere.values()].sort((a, b) => a.steps - b.steps || a.part.localeCompare(b.part));
-  return { cards, sources, lines, elsewhere: away, counts: isAll ? impact.counts : counts };
+  return { cards, sources, lines, isUsedBy, elsewhere: away, counts: isAll ? impact.counts : counts };
 }
 
 function endLabel(chart, end) {
