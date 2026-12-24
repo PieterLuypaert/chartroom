@@ -4,6 +4,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- A message when a chart, an explanation or an answer is ready while you are not looking at that chart: "The chart of Tide tables is ready". A click opens that chart, on the card or level it is about. One that ended early says why, and one you stopped says nothing. With Herdr behind another app the message waits until you are back, and a chart sounds at once, unless Herdr's sounds are off.
+
 ## [1.4.0] - 2026-12-24
 
 Ask on from an answer, and see all of a big level at once.
