@@ -72,6 +72,8 @@ export const isPill = (box) => !box.isInside || box.kind === "external";
 
 export const isMarkedBox = (box) => Boolean(box.isSource || box.impact);
 
+export const leadColor = (t, box) => (isMarkedBox(box) ? t.accent : box.change && !isPill(box) ? t.done : null);
+
 export const groundOf = (t, box, isSelected) => (isSelected ? t.selected : impactTint(t, box) ?? (box.isLighted ? thin(t.accent, "1c") : isPill(box) ? t.chrome : t.background));
 
 const isLongNamed = (box) => box.names?.length > 1;
@@ -81,8 +83,10 @@ export function wordsOn(box, direction, zoom) {
   const route = box.kind === "file" && isTall ? box.routes?.[0] ?? null : null;
   if (isTall && isLongNamed(box)) {
     if (isMarkedBox(box)) return { isTall, route: null, lines: [impactWords(box)] };
+    if (box.change) return { isTall, route: null, lines: [box.change] };
     return { isTall, route, lines: route ? [] : [box.summary || subline(box)] };
   }
+  if (box.change && !isMarkedBox(box)) return { isTall, route, lines: isTall && !route ? [box.change, box.summary || subline(box)] : [box.change] };
   const about = isTall ? twoLines(box.summary || subline(box), box.w - 52 * zoom, 11.8 * zoom).slice(0, route ? 1 : 2) : [subline(box)];
   return { isTall, route, lines: isMarkedBox(box) ? [impactWords(box), ...about].slice(0, about.length) : about };
 }
@@ -107,8 +111,9 @@ export function elkCard(t, box, isSelected, onPick, onHover, zoom, direction) {
     : h_flex().min_w(0).gap(8 * zoom).items_center()
       .child(div().flex_1().min_w(0).truncate().text_size(NAME.inside.size * zoom).font_semibold().text_color(t.foreground).child(box.label))
       .when(box.isOpenable, (el) => el.child(chevron(t, 12 * zoom)));
+  const first = leadColor(t, box);
   const words = lines.map((line, index) => div().min_w(0).truncate().text_size((isTall ? 11.8 : 11) * zoom)
-    .text_color(isMarked && index === 0 ? t.accent : isTall ? t.muted : t.dim).when(isMarked && index === 0, (el) => el.font_medium()).child(line));
+    .text_color(first && index === 0 ? first : isTall ? t.muted : t.dim).when(Boolean(first) && index === 0, (el) => el.font_medium()).child(line));
   const lead = isMarked ? impactMark(t, box, 20 * zoom, zoom)
     : div().size(20 * zoom).flex_none().rounded(5 * zoom).bg(t.raised).flex().items_center().justify_center().child(svg(iconOf(box)).size(12 * zoom).text_color(t.muted));
   return framed(h_flex(), t, box, isSelected, onPick, onHover, zoom).rounded(9 * zoom).bg(ground).pl(14 * zoom).pr(11 * zoom).gap(8 * zoom).items_center()
@@ -131,7 +136,8 @@ export function plainCard(t, box, isSelected, onPick, onHover) {
   const name = h_flex().min_w(0).gap(6).items_center()
     .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_medium().text_color(isInside ? t.foreground : t.muted).child(box.label))
     .when(box.isOpenable, (el) => el.child(chevron(t, 12)));
-  const second = div().min_w(0).truncate().text_size(11).text_color(isMarked ? t.accent : t.dim).child(isMarked ? impactWords(box) : subline(box));
+  const first = leadColor(t, box);
+  const second = div().min_w(0).truncate().text_size(11).text_color(first ?? t.dim).child(isMarked ? impactWords(box) : first ? box.change : subline(box));
   const lead = isMarked ? impactMark(t, box, 16, 1)
     : div().size(16).flex_none().flex().items_center().justify_center().child(svg(iconOf(box)).size(13).text_color(isInside ? t.muted : t.dim));
   return framed(h_flex(), t, box, isSelected, onPick, onHover).pl(13).pr(10).gap(6).items_center().rounded(8)

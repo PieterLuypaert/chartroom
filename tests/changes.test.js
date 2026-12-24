@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { buildChart, chartText } from "../draw/build.js";
 import { changesSince, drawnBefore } from "../draw/changes.js";
+import { changesWords, listOn, wordsOnCards } from "../mods/chartroom/changes-model.js";
+import { levelOf } from "../mods/chartroom/level-model.js";
+import { readChart } from "../mods/chartroom/model.js";
 
+const raw = JSON.parse(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
+const chartWith = (changes) => readChart(JSON.stringify({ ...raw, changes }));
 const CHANGES = [
   { p: "api/src/routes/tides.ts", c: "changed" },
   { p: "api/src/routes/ports.ts", c: "new" },
@@ -62,5 +68,38 @@ describe("what changed since the last drawing", () => {
     expect(Object.keys(built([]))).not.toContain("changes");
     expect(chartText(built([]))).toBe(chartText(built(undefined)));
     expect(Object.keys(built(CHANGES)).at(-1)).toBe("changes");
+    expect(readChart(chartText(built(CHANGES))).changes).toEqual(CHANGES);
+  });
+});
+
+describe("on the cards of a level", () => {
+  const words = (chart, focus) => Object.fromEntries(wordsOnCards(chart, levelOf(chart, focus)));
+
+  test("is counted on a part, for all that is under it", () => {
+    expect(words(chartWith(CHANGES), null)).toEqual({ "n:api": "1 new · 2 changed", "n:jobs": "1 moved · 1 removed" });
+    expect(words(chartWith(CHANGES), "api")).toEqual({ "n:api.routes": "1 new · 1 changed", "f:api/src/index.ts": "changed" });
+  });
+
+  test("is one word on a file, and nothing on the cards around the level", () => {
+    expect(words(chartWith(CHANGES), "api.routes")).toEqual({ "f:api/src/routes/tides.ts": "changed", "f:api/src/routes/ports.ts": "new" });
+    expect(words(chartWith(CHANGES), "jobs")).toEqual({ "f:jobs/notify.py": "moved" });
+    expect(words(chartWith(CHANGES), "site")).toEqual({});
+  });
+
+  test("is one count when more than two kinds would not fit", () => {
+    const more = [...CHANGES, { p: "api/src/gone.ts", c: "gone", name: "Gone", n: "api" }];
+    expect(words(chartWith(more), null)["n:api"]).toBe("4 changes");
+    expect([changesWords(1), changesWords(1234)]).toEqual(["1 change", "1,234 changes"]);
+  });
+
+  test("is nothing on a chart of an older release", () => {
+    const chart = readChart(JSON.stringify(raw));
+    expect([chart.changes, words(chart, null), listOn(chart, levelOf(chart, null)).count]).toEqual([[], {}, 0]);
+  });
+
+  test("leaves out a part the chart does not have", () => {
+    const chart = chartWith([{ p: "x/y.ts", c: "gone", name: "", n: "not-there" }]);
+    expect(words(chart, null)).toEqual({});
+    expect(listOn(chart, levelOf(chart, null)).rows).toMatchObject([{ label: "y.ts", where: "x" }]);
   });
 });
