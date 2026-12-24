@@ -34,28 +34,22 @@ export const prebuildLines = (laid) => geometryOf(laid, laid.lines ?? laid.curve
 
 export const frameOf = (laid) => ({ left: laid.left, width: laid.width - laid.left, height: laid.height });
 
+const shareOf = (part, whole) => `${Math.round((part / whole) * 1e6) / 1e4}%`;
+
 function inShares(builder, { left, width, height }) {
-  const across = (value) => `${Math.round((value / width) * 1e6) / 1e4}%`;
-  const down = (value) => `${Math.round((value / height) * 1e6) / 1e4}%`;
+  const across = (x) => shareOf(x - left, width);
+  const down = (y) => shareOf(y, height);
   const shares = {
     move_to(x, y) {
-      builder = builder.move_to(across(x - left), down(y));
+      builder = builder.move_to(across(x), down(y));
       return shares;
     },
     line_to(x, y) {
-      builder = builder.line_to(across(x - left), down(y));
+      builder = builder.line_to(across(x), down(y));
       return shares;
     },
     curve_to(x, y, cx, cy) {
-      builder = builder.curve_to(across(x - left), down(y), across(cx - left), down(cy));
-      return shares;
-    },
-    arc_to(rx, ry, rotation, isLarge, isSweep, x, y) {
-      builder = builder.arc_to(across(rx), down(ry), rotation, isLarge, isSweep, across(x - left), down(y));
-      return shares;
-    },
-    close() {
-      builder = builder.close();
+      builder = builder.curve_to(across(x), down(y), across(cx), down(cy));
       return shares;
     },
     build: () => builder.build(),
@@ -105,16 +99,28 @@ export function rounded(builder, points) {
 
 export const ringRadius = (zoom) => Math.max(2.4, 3.2 * zoom);
 
+const QUARTER_BOW = 0.5523;
+
+// In quarters, as Herdr draws some half circles of arc_to flat, depending on where they stand.
+const circle = (builder, [x0, xa, x, xb, x1], [y0, ya, y, yb, y1]) => builder.move_to(x1, y)
+  .cubic_bezier_to(x, y1, x1, yb, xb, y1)
+  .cubic_bezier_to(x0, y, xa, y1, x0, yb)
+  .cubic_bezier_to(x, y0, x0, ya, xa, y0)
+  .cubic_bezier_to(x1, y, xb, y0, x1, ya)
+  .close();
+
 export function ringPaths(lines, zoom, frame = null) {
   if (!lines.length) return [];
   const r = ringRadius(zoom);
-  const circle = (builder, x, y) => builder.move_to(x + r, y).arc_to(r, r, 0, false, true, x - r, y).arc_to(r, r, 0, false, true, x + r, y).close();
-  let ground = drawnIn(PathBuilder.fill(), frame);
-  let edge = drawnIn(PathBuilder.stroke(1.2), frame);
+  const reach = [-r, -r * QUARTER_BOW, 0, r * QUARTER_BOW, r];
+  const placeOf = (at, from, whole) => reach.map((off) => (frame ? shareOf(at + off - from, whole) : at + off));
+  let ground = PathBuilder.fill();
+  let edge = PathBuilder.stroke(1.2);
   for (const line of lines) {
     for (const [x, y] of [line.points[0], line.points.at(-1)]) {
-      ground = circle(ground, x, y);
-      edge = circle(edge, x, y);
+      const [across, down] = [placeOf(x, frame?.left, frame?.width), placeOf(y, 0, frame?.height)];
+      ground = circle(ground, across, down);
+      edge = circle(edge, across, down);
     }
   }
   return [ground.build(), edge.build()];
