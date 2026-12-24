@@ -144,6 +144,24 @@ describe("the header of a narrow view", () => {
   });
 });
 
+describe("the line above a level's name", () => {
+  const lineOf = (focus) => wordsIn(DetailsView.prototype.heading.call(panel, theme, levelOf(panel.chart, focus)))[0];
+
+  test("calls a part what its card calls it", () => {
+    const words = { ui: "app", service: "server", worker: "background jobs", feature: "feature", library: "shared code", data: "data", config: "setup", test: "tests", external: "outside service", misc: "other" };
+    for (const [kind, word] of Object.entries(words)) {
+      panel.chart.nodes.get("api").kind = kind;
+      expect(lineOf("api")).toMatch(new RegExp(`^${word} · \\d+ cards$`));
+    }
+    expect(lineOf(null)).toMatch(/^the whole app · \d+ cards$/);
+  });
+
+  test("counts a single card as one", () => {
+    const level = { ...levelOf(panel.chart, "api"), outside: [] };
+    expect(wordsIn(DetailsView.prototype.heading.call(panel, theme, { ...level, inside: level.inside.slice(0, 1) }))[0]).toBe("server · 1 card");
+  });
+});
+
 describe("the zoom buttons", () => {
   test("stand on the chart in both views, once it is laid out", () => {
     for (const size of [WIDE, NARROW]) {

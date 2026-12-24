@@ -7,6 +7,7 @@ import { chartView } from "./chart.js";
 import { saveIcon } from "./save-icon.js";
 import { detailsView } from "./details.js";
 import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, store } from "./shared.js";
+import { kindOf, plural } from "./ui-kit.js";
 
 const LOW_VIEW = 700;
 const LOW_DETAILS = 320;
@@ -129,7 +130,7 @@ export class DetailsView {
   heading(t, level) {
     const part = level.focus === null ? null : this.chart.nodes.get(level.focus);
     const cards = level.inside.length + level.outside.length;
-    const kind = part ? `${part.kind === "external" ? "outside service" : part.kind ?? "part"} · ${cards} cards` : `the whole app · ${cards} cards`;
+    const kind = `${part ? kindOf(part).word : "the whole app"} · ${plural(cards, "card")}`;
     const isLow = (this.viewSize?.height ?? this.size.height) < LOW_VIEW;
     const sizes = headingType(this.zoomNow(), isLow);
     const grown = this.dive ? this.zoomNow() / this.dive.far : 1;
