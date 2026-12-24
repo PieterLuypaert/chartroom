@@ -15,6 +15,7 @@ import { Dive } from "./dive.js";
 import { Impact } from "./impact.js";
 import { Finding } from "./finding.js";
 import { Home, lastTold, tellOpened } from "./home.js";
+import { hasButton, Lookout } from "./lookout.js";
 import { Picking } from "./picking.js";
 import { Editing } from "./editing.js";
 import { Saving, SHOW_PICTURE, showPicture } from "./saving.js";
@@ -99,6 +100,7 @@ export default class Chartroom extends View {
     Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null });
     this.moveTo(JSON.stringify(this.where()), this.where());
     if (asked.tab) Object.assign(this, { focus: asked.focus ?? null, selected: asked.selected ?? null });
+    this.joinLookout(asked, cx);
     this.wasShown = isOpen();
     if (this.wasShown) this.refresh(cx);
     cx.timer.every(READ_MS, (cx) => {
@@ -109,7 +111,9 @@ export default class Chartroom extends View {
     cx.timer.every(CHANGED_MS, (cx) => isOpen() && this.checkChanged(cx));
     cx.spawn(async (cx) => {
       for (;;) {
-        if ((await nextCommand()) === "focus") this.handle.focus();
+        const command = await nextCommand();
+        if (command === "focus") this.handle.focus();
+        else if (!hasButton()) this.heardReady(command);
         cx.notify();
       }
     });
@@ -117,12 +121,14 @@ export default class Chartroom extends View {
 
   passFocus(cx) {
     this.back = new Map();
+    this.keepLookout(cx);
     cx.spawn(async () => {
       for (;;) {
         const command = await nextCommand();
         if (command === "focus") run("pane.go", { direction: "down" });
         else if (/^(chartroom[.:])?full$/.test(command)) this.toggleFullSize();
         else if (command.replace(/^chartroom[.:]/, "") === SHOW_PICTURE) showPicture();
+        else this.heardReady(command);
       }
     });
   }
@@ -196,6 +202,7 @@ export default class Chartroom extends View {
     this.watchShown(cx);
     if (isOpen() && JSON.stringify(this.where()) !== this.context) this.refresh(cx);
     this.watchHome(cx);
+    this.watchGoal(cx);
     if (this.chart && !this.isHome) this.followDive();
     const view = this.chart && !this.isHome && !this.isChartHidden() ? this.view(cx) : null;
     const failed = this.progress?.step === "failed" && !this.isDrawing && this.chart ? endedWords(this.progress, this.log) : "";
@@ -222,7 +229,7 @@ export default class Chartroom extends View {
   }
 }
 
-for (const mixin of [Charting, Asking, Viewport, Levels, Dive, Impact, Finding, Picking, Home, Editing, Saving, Keys, HeaderView, DetailsView]) {
+for (const mixin of [Charting, Asking, Viewport, Levels, Dive, Impact, Finding, Picking, Home, Lookout, Editing, Saving, Keys, HeaderView, DetailsView]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) {
     if (name !== "constructor") Object.defineProperty(Chartroom.prototype, name, Object.getOwnPropertyDescriptor(mixin.prototype, name));
   }

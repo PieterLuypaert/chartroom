@@ -2,6 +2,7 @@ import { focused, layout, panes, props, spaces } from "herdr";
 
 export const BLOCK = "chartroom";
 export const MOD = "chartroom";
+export const BUTTON = "chartroom-button";
 export const ICONS = "mods/workspace-chrome";
 export const PINNED = "pinned";
 export const PICKED = "picked";

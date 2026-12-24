@@ -359,6 +359,16 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   is on its way. The reply is asked with the last three questions and answers it follows, on the model of its answer
   if the list has it, or the one picked for it, which is not remembered. The ×, **Replying**, and another card, level or project
   end it. Without **Reply** a question knows nothing of earlier ones. A conversation stands where its newest question would.
+- **A message when it is ready.** A drawing, an explanation or an answer started from the panel gives one message when
+  it ends and its chart is not in view (in the side panel, or in the tab shown): "The chart of Tide tables is ready"
+  ("is up to date" after an update), "Your Claude explained Server", or `Your Claude answered "What does this part do?"`.
+  At home, on another chart and behind another tab count as not in view. One that ended early says so, with why ("The
+  chart of Tide tables is not finished"); one the person stopped says nothing. A click opens the chart where it was
+  started, in the side panel or in a tab, and on the card or level it is about, with the answer lit: in a tab, first
+  the one that has that chart, then one in the space it was started in, then one in this space. With Herdr behind another
+  app the message waits until Herdr is in front again. The end of a drawing plays Herdr's `done` sound at once
+  (`blocked` when it ended early), unless its sounds are off; explanations and answers are silent. What ends while Herdr
+  is closed is told when it opens.
 - **Details.** `d` folds them away or back, remembered. Picking a new card with the mouse unfolds them.
   Dragging their edge sizes them, remembered too; folded and back, they keep the size dragged to.
 - **Remote project** (a space on another machine): the chart is read there every 15s (no folder watch) and
@@ -410,6 +420,12 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `conversations.js`, pure: `conversationsOf` (questions grouped by the first one they go back to) and `answerToReplyTo`,
   used by the panel and by `ask.js`. Each question is a direct child of the details' list, as `scroll_to_item` reaches
   no deeper, so the list has no `gap` and its children carry their own margins.
+- `lookout.js`: `waitFor` puts what was started on a list (`chartroom.waiting`), and every 3s, only while something is
+  on it, one `FIND_ENDED` looks at all of it. The button's copy does this, as it is there with the panel closed; in a layout
+  without the button every panel does. Whoever takes one off the list says it, so there is one message. All copies share the
+  module, so `copies` holds the open panels to tell which charts are in view. A click hands its `chartroom.goal` to the
+  panel or tab, which takes it within 10s. `ready.js`, pure: the list, `outcomeOf` (what became of one: the record must be
+  newer than the start, and 20s without one is a start that failed) and `messageFor` (the words).
 - `layout.js`: `elkLevel` (bands 0/1/2, card sizes per direction) and `fromElk` (zoom, centering, band
   labels, whose place `stepAside` in `band-labels.js` finds once per layout, at 100%); `layOut` is the plain fallback (rows of 132–240 × 52px cards, curved lines with arrowheads).
 - `fit.js`, pure: `wholeFit` (the zoom and pan that show a level whole) and `leastZoom` (how far out it may go), from its
@@ -452,16 +468,17 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `find.js`: shell snippets run as `exec("sh", ["-c", SNIPPET, name, ...args], { on })`. `FIND_MAP` (chart,
   progress, log tail, whether a drawing runs), `FIND_CHARTS` (which folders have a chart), `COUNT_FILES`, `START_DRAW` /
   `STOP_DRAW` (`nohup bun draw.js <folder> [--update | --fresh]`, and kill), `START_ASK` / `STOP_ASK` / `FIND_ASKS` /
-  `FIND_EXPLAIN`, `FIND_EDITOR` (what the login shell sets, once the file is there), `FREE_PICTURE` (the first name that is free or its own), `MAKE_PNG` (3 without `sips`), `SHOW_FILE`, and `CHANGED` (commits past the charted heads, uncommitted files newer than the chart).
+  `FIND_EXPLAIN`, `FIND_ENDED` (of each project and record: whether a drawing runs, the record, the log's end, the chart's name), `FIND_EDITOR` (what the login shell sets, once the file is there), `FREE_PICTURE` (the first name that is free or its own), `MAKE_PNG` (3 without `sips`), `SHOW_FILE`, and `CHANGED` (commits past the charted heads, uncommitted files newer than the chart).
 - `editor.js`, pure: `editorFrom` (the editor asked for), `editorArgv` (the command, through `sh` so that an
   editor's own options and quotes count) and `placeFor` (where it opens). `editing.js` runs them.
-- From `"herdr"`: `appHome, exec, focused, home, layout, nextCommand, notify, panes, pickFolder, props, readTextFile,
-  run, setShared, settings, shared, spaces, theme, watchFolder, writeTextFile`. Commands: `tab.new {space, name: "Chartroom", mod: "chartroom",
-  props}`, `tab.new {space, name, folder, argv}`, `terminal.open {place, name, folder, argv}`, `tab.select`, `layout.hide {id: "chartroom"}`, `pane.focus`, `pane.go`.
+- From `"herdr"`: `appHome, exec, focused, home, layout, nextCommand, notify, panes, pickFolder, playSound, props, readTextFile,
+  run, setShared, settings, shared, spaces, theme, watchFolder, window, writeTextFile`. Commands: `tab.new {space, name: "Chartroom", mod: "chartroom",
+  props}`, `tab.new {space, name, folder, argv}`, `terminal.open {place, name, folder, argv}`, `tab.select`, `space.select`, `layout.show {id: "chartroom"}`, `layout.hide {id: "chartroom"}`, `pane.focus`, `pane.go`.
   `watchFolder(<folder>/.chartroom)` reads again on changes to `chart.json`, `progress.json` or `pid`.
   `shared`, one for all copies, keeps `chartroom.charts` (the last 30 charts opened: folder, machine, name, summary,
-  files, date), `chartroom.opened` (the button tells an open tab that it was opened again) and `chartroom.picture` (the
-  picture saved last, for the click on its message).
+  files, date), `chartroom.opened` (the button tells an open tab that it was opened again), `chartroom.picture` (the
+  picture saved last, for the click on its message), `chartroom.waiting` (what is on its way, also through a restart),
+  `chartroom.targets` (what the last 20 messages open, by number) and `chartroom.goal` (the one clicked last).
   `localStorage`, one per copy, keeps `pinned`, `picked`, `detailsFolded`, `detailsWidth` and `detailsHeight`.
 - Programs: `sh`, `bun`, `git`, `ps`, `kill`, `claude`. The `draw/` pipeline, `bun draw/draw.js <folder>
   [--update | --fresh | --count]`: **scan** (no Claude; `git ls-files`, imports resolved for JS/TS, Python, Go, PHP, Java,
@@ -566,6 +583,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   checkout.
 - Herdr replaces its own layouts (main, terminals, win98; `layout:<name>` in `installed.json`) on every
   start. `install.sh` puts the Chartroom into a copy of one, `<name>-chart`, which needs the app open.
+- Herdr hands `<mod>.<command>` only to copies that are shown, so a message's click goes to the button (`chartroom.ready-<number>`).
+  Without the button a panel in view takes it, and with the panel closed the click only shows the panel (`layout.show`).
+- `window()` is null in a check, and its `active` says whether Herdr is in front.
 - Only the button copy acts on `chartroom.full` and `chartroom.picture` (the click on a saved picture's message): a layout without a tab bar the install can find gets the
   panel and no button, and ⌥⌘F does nothing there (`f` in the panel still opens full size). `install.sh`
   then prints the button's block, to put at the end of the tab bar's row by hand.
@@ -647,6 +667,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   the tide tables' `tides.ts` opens it at line 4. With `$VISUAL` and `$EDITOR` unset, that is `vi`.
 - While an answer or an explanation is on its way its place breathes, and so does its card on the chart, also
   with another card picked; when it comes then, the card carries a dot until it is picked.
+- Closing the panel during a drawing gives one message when it is done, and a click opens that chart. With the chart in
+  view there is none. Two projects drawn at once give one message each, with their own name. A question asked before going
+  to another project gives a message whose click comes back to the card with its answer lit.
 - `⇧↵` starts a new line in the question box and `↵` asks. A suggestion only fills it.
 - A question asked with a card picked is listed only on that card; with nothing picked, only that level's
   questions show. Clicking an answer lights its cards.

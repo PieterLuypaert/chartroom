@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asksFor, asksFrom, CHANGED, chartedFrom, chartInParts, FIND_ASKS, FIND_CHARTS, FIND_HOME, FIND_MAP, fromScratchWords, homeFrom, INLINE_BYTES, mapFrom, START_ASK, START_DRAW, STOP_ASK, STOP_DRAW } from "../mods/chartroom/find.js";
+import { asksFor, asksFrom, CHANGED, chartedFrom, chartInParts, endedFrom, FIND_ASKS, FIND_CHARTS, FIND_ENDED, FIND_HOME, FIND_MAP, fromScratchWords, homeFrom, INLINE_BYTES, mapFrom, START_ASK, START_DRAW, STOP_ASK, STOP_DRAW } from "../mods/chartroom/find.js";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-")));
 const write = (path, text) => {
@@ -120,6 +120,30 @@ describe("FIND_HOME", () => {
 
   test("knows a project whose first drawing stopped", () => {
     expect(homeFrom(sh(FIND_HOME, failed).stdout).get(failed)).toMatchObject({ root: failed, hasChart: false, progress: { step: "failed" } });
+  });
+});
+
+describe("FIND_ENDED", () => {
+  const look = (...asked) => endedFrom(sh(FIND_ENDED, ...asked.flatMap(({ folder, file }) => [folder, file])).stdout, asked);
+  const file = "progress.json";
+
+  test("says of each drawing whether it runs, how far it came, the end of its log and the chart's name", () => {
+    const named = project("sea wall's", { ".chartroom/chart.json": '{"schema":"chartroom/chart@1","meta":{},"project":{"name":"Sea wall"},"nodes":[]}', ".chartroom/progress.json": '{\n"step": "done"\n}' });
+    expect(look({ folder: drawing, file }, { folder: failed, file }, { folder: named, file }, { folder: bare, file }, { folder: join(home, "sunk"), file })).toEqual([
+      { state: "running", record: { step: "describe", done: 3 }, log: "scanning", name: null },
+      { state: "idle", record: { step: "failed", error: "no claude" }, log: "line one Not logged in", name: null },
+      { state: "idle", record: { step: "done" }, log: "", name: "Sea wall" },
+      { state: "idle", record: null, log: "", name: null },
+      { state: "gone", record: null, log: "", name: null },
+    ]);
+  });
+
+  test("reads an answer and an explanation, also in a project that is being drawn", () => {
+    write(join(drawing, ".chartroom", "asks", "17.json"), '{\n"status": "done"\n}\n');
+    expect(look({ folder: drawing, file: "asks/17.json" }, { folder: drawing, file: "explains/0a.json" })).toEqual([
+      { state: "idle", record: { status: "done" }, log: "", name: null },
+      { state: "idle", record: null, log: "", name: null },
+    ]);
   });
 });
 

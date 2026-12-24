@@ -4,7 +4,8 @@ import { readChartInSlices } from "./model.js";
 import { BIG_FILES, CHANGED, chartInParts, COUNT_FILES, FIND_MAP, mapFrom, START_DRAW, STOP_DRAW } from "./find.js";
 import { DRAW_WAYS } from "./drawing.js";
 import { isUnfinished } from "./drawing-model.js";
-import { MOD, isOpen, pauseOn } from "./shared.js";
+import { waitFor } from "./lookout.js";
+import { MOD, baseName, isOpen, pauseOn } from "./shared.js";
 
 const WATCHED = /\/((chart|graph|progress)\.json|pid)$/;
 
@@ -62,6 +63,7 @@ export class Charting {
   }
 
   async close() {
+    this.leaveLookout();
     this.question?.release();
     this.searchField?.release();
     this.foundScroll?.release();
@@ -191,6 +193,7 @@ export class Charting {
     const isUpdate = this.kind === "chartroom" && !isFresh;
     const isFirst = this.kind === "none" && !isUnfinished(this.progress);
     const context = this.context;
+    const label = this.chart?.name;
     Object.assign(this, { isStarting: true, isAskingAgain: false, isOldChartShown: false });
     this.handle.focus();
     cx.notify();
@@ -203,8 +206,10 @@ export class Charting {
           folder = top.code === 0 ? top.stdout.trim() : place.cwd;
         }
         if (isFirst && !isAgreed && (await this.isTooBigToStart(folder, script, context))) return;
+        const since = Date.now();
         const started = await exec("sh", ["-c", START_DRAW, "draw", folder, script, isUpdate ? "--update" : isFresh ? "--fresh" : ""]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
+        waitFor({ kind: "chart", folder, label: label ?? baseName(folder), since });
         if (this.context === context) {
           Object.assign(this, { folder, big: null, isDrawing: true, progress: { step: "scan", isUpdate, isFresh, done: 0, total: 0 } });
           this.watch(place, cx);
