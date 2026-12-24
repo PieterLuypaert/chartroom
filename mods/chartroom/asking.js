@@ -5,6 +5,7 @@ import { asksFor, asksFrom, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP
 import { ASK_MODEL, store } from "./shared.js";
 import { suggestionsFor } from "./asking-view.js";
 import { conversationsOf } from "./conversations.js";
+import { waitFor } from "./lookout.js";
 import { settled } from "./ready.js";
 
 const ASK_POLL_MS = 1500;
@@ -59,6 +60,7 @@ export class Asking {
     const id = String(Date.now());
     const reply = this.replyHere();
     const asked = { question, card, focus, model: this.modelNow(), ...(reply && { follows: reply.id }) };
+    const label = this.chart.name;
     this.question.set_value("");
     this.replying = null;
     this.asks = [{ id, ...asked, status: "asking" }, ...this.asks];
@@ -66,8 +68,10 @@ export class Asking {
     this.detailsScroll.scroll_to_item(NEWEST_ANSWER + conversationsOf(this.asksHere())[0].asks.length - 1);
     cx.spawn(async (cx) => {
       try {
+        const since = Date.now();
         const started = await exec("sh", ["-c", START_ASK, "ask", folder, await this.script("ask.js"), id, JSON.stringify(asked)]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
+        waitFor({ kind: "ask", folder, label, id, question, card, focus, since });
         cx.timer.after(ASK_POLL_MS, (cx) => this.loadAsks(cx));
       } catch (error) {
         this.asks = this.asks.map((one) => (one.id === id ? { ...one, status: "failed", error: error.message ?? String(error) } : one));
@@ -181,7 +185,8 @@ export class Asking {
   }
 
   explain(card, count, cx, isAsked) {
-    const { folder, chart } = this;
+    const { folder, chart, focus } = this;
+    const name = this.labelOf(card, focus);
     cx.spawn(async (cx) => {
       try {
         const record = await explanationIn(folder, card);
@@ -199,8 +204,9 @@ export class Asking {
         this.explanation = { card, status: "asking" };
         cx.notify();
         const since = Date.now();
-        const started = await exec("sh", ["-c", START_ASK, "explain", folder, await this.script("ask.js"), explainKey(card), JSON.stringify({ explain: true, card, focus: this.focus })]);
+        const started = await exec("sh", ["-c", START_ASK, "explain", folder, await this.script("ask.js"), explainKey(card), JSON.stringify({ explain: true, card, focus })]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
+        waitFor({ kind: "explain", folder, label: chart.name, card, focus, name, since });
         if (this.folder === folder) this.followExplaining(card, cx, since);
       } catch (error) {
         if (count === this.explainCount) this.explanation = { card, status: "failed", error: error.message ?? String(error) };

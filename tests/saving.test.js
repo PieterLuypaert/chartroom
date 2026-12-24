@@ -243,7 +243,7 @@ describe("the button in the tab bar", () => {
     };
     herdr.nextCommand = () => (commands.length ? Promise.resolve(commands.shift()) : new Promise(() => {}));
     button.toggleFullSize = () => did.push("full size");
-    button.passFocus({ spawn: (run) => void run() });
+    button.passFocus({ spawn: (run) => void run(), timer: { every() {} } });
     await Bun.sleep(5);
     expect(did).toEqual(["full size"]);
     expect(told.length).toBe(2);

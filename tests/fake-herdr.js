@@ -9,6 +9,7 @@ const atRest = {
   nextCommand: () => new Promise(() => {}),
   notify: () => null,
   pickFolder: async () => null,
+  playSound: () => null,
   readTextFile: async () => null,
   panes: () => [],
   props: () => ({}),
@@ -19,6 +20,7 @@ const atRest = {
   spaces: () => [],
   theme: () => ({}),
   watchFolder: () => new Promise(() => {}),
+  window: () => null,
   writeTextFile: async () => null,
 };
 

@@ -1,7 +1,8 @@
-import { exec, home, props, setShared, shared, spaces } from "herdr";
+import { exec, home, props, setShared, shared } from "herdr";
 import { FIND_HOME, homeFrom } from "./find.js";
 import { atOf, CHOOSE, homeOf, homeSources, keyOf, movedAt, rowOf, withOpened } from "./home-model.js";
 import { homeRoom, homeScreen } from "./home-view.js";
+import { belongsTo } from "./lookout.js";
 import { PINNED, isOpen, isTab, location, store } from "./shared.js";
 
 const KEPT = "chartroom.charts";
@@ -47,18 +48,12 @@ export class Home {
     const told = shared(OPENED);
     if (told && told.at !== this.toldAt) {
       this.toldAt = told.at;
-      if (this.isTold(told)) {
+      if (belongsTo(props(), told)) {
         if (!told.project) this.goHome(cx);
         else if (this.isHome) cx.timer.after(0, (cx) => this.openProject({ ...told.project, id: keyOf(told.project) }, cx));
       }
     }
     if (this.isHome && isOpen() && this.homeKey !== JSON.stringify(this.homeSources())) this.checkHome(cx);
-  }
-
-  isTold({ space, folder, on }) {
-    const { space: own, project } = props() ?? {};
-    if (spaces().some((one) => one.id === own)) return own === space;
-    return Boolean(project) && project.folder === folder && (project.on ?? null) === on;
   }
 
   checkHome(cx) {
@@ -140,6 +135,7 @@ export class Home {
   wasRead(context, cx) {
     if (this.opening === context) this.leaveHome();
     else this.keep();
+    if (this.goal) this.reachGoal(cx);
     if (this.drawFor !== context) return;
     this.drawFor = null;
     if (this.kind === "none" && !this.isDrawing) this.draw(cx);
