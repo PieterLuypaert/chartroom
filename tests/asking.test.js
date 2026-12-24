@@ -169,6 +169,28 @@ describe("the wait for an answer", () => {
   });
 });
 
+describe("the text of an answer", () => {
+  const written = "**What it does:** Serves the tides.\n\n**Watch out:**\n- It sleeps";
+  const shown = (id) => allIn(withId(details(), id)).filter((one) => one.kind === "TextView").map((one) => one.made[1]);
+
+  test("has its titles as headings, and is kept as it was written", async () => {
+    panel.asks = [{ id: "3", question: "Why?", card: API, status: "done", answer: written, cards: [] }];
+    explaining(API, { status: "done", answer: written, cards: [], chart: panel.chart.meta.generatedAt ?? null });
+    await pick(API);
+    const read = ["#### What it does\n\nServes the tides.\n\n#### Watch out\n- It sleeps"];
+    expect(shown("answer-body-3")).toEqual(read);
+    expect(shown(`explained-body-${API}`)).toEqual(read);
+    expect(panel.asks[0].answer).toBe(written);
+  });
+
+  test("is one text, so all of it can be selected and copied at once", async () => {
+    panel.asks = [{ id: "3", question: "Why?", card: API, status: "done", answer: written, cards: [] }, { id: "4", question: "How?", card: API, status: "done", cards: [] }];
+    await pick(API);
+    expect(shown("answer-body-3").length).toBe(1);
+    expect(shown("answer-body-4")).toEqual([""]);
+  });
+});
+
 describe("the card asked about", () => {
   test("is read until the answer is there, also with another card picked, and then has news", async () => {
     await pick(API);

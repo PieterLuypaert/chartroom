@@ -128,7 +128,7 @@ says "Your Claude reads it: what it does, how it works, what to watch out for") 
 **Explain** holds its place unseen until the panel knows whether the card is explained, so **Show impact** does
 not move, and it goes once asked. When it could not start it says **Try again**, with "Not explained: …" under
 the row. Once asked, an 8px box with a 6px accent dot,
-"Your Claude explains <card>" over the wait, then "Explained by your Claude · Sonnet" (the model it ran on), "N lit on the chart" and the Markdown text. For a file: its path, line count and
+"Your Claude explains <card>" over the wait, then "Explained by your Claude · Sonnet" (the model it ran on), "N lit on the chart" and the Markdown text, its bold titles as headings. For a file: its path, line count and
 routes, each a row that lights under the pointer and opens the file at its line. Then "Uses  N" and "Used by  N", one 28px row per card: icon, name, what the link carries ("3
 links" when nothing is named). Then "Asked  N", at most 8 answer cards (8px radius, `t.background`, accent
 frame while lit): the question in medium with the model it was asked on beside it in 11px `t.dim`
@@ -412,7 +412,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   600 cards with 1800 lines make 776 KB.
 - `chart.js`: `chartView` (cards; lines as `PathBuilder` paths through `window.paint_path`; port rings;
   bands), `detailsView` (the details). `asking-view.js`: the explanation, the answers, the wait and the question
-  box (`TextView.markdown`, `Textarea`). In a `Textarea` `↵` adds a line before it submits, so `ASK_KEYS` binds
+  box (`TextView.markdown`, `Textarea`). `answer-text.js`, pure: `withHeadings` writes a bold title of an answer ("**How
+  it works:**") as a heading when it is shown, as Herdr's own font, Geist, comes in one weight and bold does not show. In a `Textarea` `↵` adds a line before it submits, so `ASK_KEYS` binds
   it to asking, in the box's own key context. `search-box.js`: `searchBox` (the header's box, its field with
   `SEARCH_KEYS`, and the dropdown). `dropdown.js`: `dropdownFrame` (the frame both dropdowns share). `keys-model.js`: `keyColumns` (every key with what it does and whether it does
   anything now, from `keyState` in `keys.js`); `keys-view.js`: the `?`, its list and the notes. `drawing-screen.js`: the screens of a project without a chart, a first drawing, one that ended early and

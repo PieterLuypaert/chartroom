@@ -1,5 +1,6 @@
 import { div, PathBuilder, svg } from "gpui-kit";
 import { h_flex, Popup, Textarea, TextView, v_flex } from "gpui-base";
+import { withHeadings } from "./answer-text.js";
 import { MODELS, modelLabel } from "./models.js";
 import { heading, ICONS, iconOf, keyHint, ROW_HEIGHT, stopPress, thin, TYPE } from "./ui-kit.js";
 
@@ -42,7 +43,7 @@ export function answers(t, ask) {
 function answerCard(t, one, ask) {
   const isShown = ask.shownId === one.id;
   const isAsking = one.status === "asking";
-  const body = one.status === "done" ? answerText(`answer-body-${one.id}`, ask.arriving === one.id).text_color(t.muted).child(TextView.markdown(`answer-text-${one.id}`, one.answer || ""))
+  const body = one.status === "done" ? answerText(`answer-body-${one.id}`, ask.arriving === one.id).text_color(t.muted).child(TextView.markdown(`answer-text-${one.id}`, withHeadings(one.answer || "")))
     : isAsking ? waiting(t, { id: `answer-${one.id}`, color: thin(t.foreground, "17"), words: "Your Claude is reading the code", onStop: (cx) => ask.onStop(one, cx) })
       : div().text_size(TYPE.label).text_color(t.blocked).child(one.status === "stopped" ? "Stopped." : `No answer: ${one.error ?? "for no reason it gave"}`);
   return v_flex().id(`answer-${one.id}`).mx(2).my(3).px(10).py(8).gap(isAsking ? 9 : 6).rounded(8).border_1().border_color(isShown ? t.accent : isAsking ? thin(t.accent, "44") : t.border).bg(t.background)
@@ -61,7 +62,7 @@ export function explained(t, explain, label) {
   const isAsking = one.status === "asking";
   const title = isAsking ? `Your Claude explains ${label}` : one.model ? `Explained by your Claude · ${modelLabel(one.model)}` : "Explained by your Claude";
   const body = isAsking ? waiting(t, { id: "explaining", color: thin(t.accent, "33"), words: "Your Claude is reading it", onStop: explain.onStop })
-    : answerText(`explained-body-${one.card}`, explain.isArriving).text_color(t.foreground).child(TextView.markdown(`explained-${one.id ?? one.card}`, one.answer || ""));
+    : answerText(`explained-body-${one.card}`, explain.isArriving).text_color(t.foreground).child(TextView.markdown(`explained-${one.id ?? one.card}`, withHeadings(one.answer || "")));
   return [v_flex().mx(4).mt(6).mb(4).px(11).py(9).gap(isAsking ? 9 : 6).rounded(8).border_1().border_color(thin(t.accent, "55")).bg(thin(t.accent, "12"))
     .child(h_flex().flex_wrap().gap(6).items_center()
       .child(div().size(6).flex_none().rounded_full().bg(t.accent))
