@@ -11,7 +11,7 @@ import "./fake-gpui.js";
 const { colored, escaped, fitted, iconsOf, pictureInSlices, pictureOf, symbolOf, wrapped } = await import("../mods/chartroom/picture.js");
 
 const chart = readChart(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
-const t = { chrome: "#eae1d4", background: "#f1eae0", raised: "#faf5ec", selected: "#ddd2c0", border: "#dacfbe", foreground: "#1c1713", muted: "#6a5f53", dim: "#8a7f73", accent: "#b93c0b" };
+const t = { chrome: "#eae1d4", background: "#f1eae0", raised: "#faf5ec", selected: "#ddd2c0", border: "#dacfbe", foreground: "#1c1713", muted: "#6a5f53", dim: "#8a7f73", accent: "#b93c0b", done: "#2e6b1f" };
 const ICON = '<svg\n  class="lucide"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n>\n  <path d="M4 4h16" />\n</svg>\n';
 const cardsOf = (level) => [...level.inside, ...level.outside];
 const layouts = {};
@@ -77,6 +77,18 @@ describe("a level as a picture", () => {
     expect(words[0]).toMatch(/^server · \d+ cards$/);
     expect(words[1]).toBe(chart.nodes.get("api").label);
     expect(wordsIn(tagsIn(pictureOf(shot())))[0]).toMatch(/^the whole app · /);
+  });
+
+  test("says what is new in green on its cards and under its heading, and nothing without any", () => {
+    for (const [focus, direction] of [[null, "RIGHT"], [null, "DOWN"], ["api.routes", "RIGHT"]]) {
+      const [card] = levelOf(chart, focus).inside;
+      const told = { changes: new Map([[card.id, "2 new"]]), about: "New since the last drawing", tone: "done" };
+      const green = (more) => named(tagsIn(pictureOf(shot(focus, direction, more))), "text").filter((one) => one.fill === t.done).map((one) => one.words);
+      expect(green(told)).toEqual(["New since the last drawing", "2 new"]);
+      const impact = impactOn(chart, levelOf(chart, focus), impactOf(chart, card.id));
+      expect(green({ ...told, about: "", impact })).toEqual([]);
+      for (const none of [null, new Map()]) expect(pictureOf(shot(focus, direction, { changes: none }))).toBe(pictureOf(shot(focus, direction)));
+    }
   });
 
   test("draws the ground of a band's label under the lines and its words over them, both stepped aside", () => {
