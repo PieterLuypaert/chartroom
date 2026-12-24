@@ -33,7 +33,7 @@ Here, everything that Chart builder relies on: Project scan, Claude helpers, the
 | **Impact** | Everything that depends on the card picked, any number of steps away, lit on the chart. The details group it by step and show the chain back to it. No Claude needed, so it is instant. |
 | **Open** | A file or endpoint opens in your editor (`$VISUAL` or `$EDITOR`, else `vi`), an endpoint at its line. |
 | **Explain** | Your Claude explains any card: what it does and how it fits in. |
-| **Ask** | Ask about a card or a level, and see the cards in the answer lit on the chart. Pick the model it is asked on. |
+| **Ask** | Ask about a card or a level, and see the cards in the answer lit on the chart. **Reply** to an answer to ask on from it. Pick the model it is asked on. |
 | **Save as a picture** | Press `c` to save the level you see, with what is lit, as an SVG that stays sharp at any size and, on macOS, a PNG. For a README, a slide, or someone without Herdr. |
 | **Stay current** | The panel sees when the code moves on. An update re-describes only the files that changed, and keeps the explanations of the rest. |
 | **Draw again** | The parts named anew and every file described again. It says the files, calls and time first, and the chart stays until the new one is done. |

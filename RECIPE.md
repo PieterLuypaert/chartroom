@@ -136,9 +136,11 @@ the row. Once asked, an 8px box with a 6px accent dot,
 "Your Claude explains <card>" over the wait, then "Explained by your Claude · Sonnet" (the model it ran on), "N lit on the chart" and the Markdown text, its bold titles as headings. For a file: its path, line count and
 routes, each a row that lights under the pointer and opens the file at its line. Then "Uses  N" and "Used by  N", one 28px row per card: icon, name, what the link carries ("3
 links" when nothing is named). Then "Asked  N", at most 8 answer cards (8px radius, `t.background`, accent
-frame while lit): the question in medium with the model it was asked on beside it in 11px `t.dim`
+frame while lit, at alpha `44` while waiting or replied to): the question in medium with the model it was asked on beside it in 11px `t.dim`
 ("Opus"), then the answer in Markdown, the wait, or "No answer: …" in `t.blocked`; a finished answer that
-names cards adds "3 on the chart: click to light them".
+names cards adds "3 on the chart: click to light them". The last answer has a framed **Reply** at its right, 22px
+high, which says **Replying** in `t.accent` while the box is on it. Replies stand under the answer they follow in
+the same card, a `t.border` line between them; one conversation counts as one in "Asked  N".
 
 The wait stands where the text will come: three 9px lines of 97, 90 and 58% that breathe (`loop` on their
 opacity, 35 to 100%, each at a pace of its own), then a breathing 6px `t.working` dot, "Your Claude is reading
@@ -149,10 +151,10 @@ card inside a part shows both on that part on the levels above.
 
 At the foot, the question box: 12px radius on `t.background`, its frame `t.accent` while typing. In it, "About
 <card or level>" in 11px with its kind's icon, the field (placeholder "Ask your Claude about it", one line
-growing to five), and a row with the model button, "↵ ask · ⇧↵ new line" once there are words, and a solid
+growing to five; on a reply "Reply to <question>" on one line with a 16px × at its right instead of "About"), and a row with the model button, "↵ ask · ⇧↵ new line" once there are words, and a solid
 **Ask**, `t.raised` and inert without words. Above it, until something is asked about this card or level or
 other words are typed, two or three suggestions as 24px pills. In a side panel whose details are under 320px
-high it is one row (icon, name, field, model, **Ask**) without suggestions. The model button is 26px high,
+high it is one row (icon, name, field, model, **Ask**) without suggestions, with "Reply" and the × in place of icon and name on a reply. The model button is 26px high,
 frameless, `t.hover` under the pointer and `t.selected` while open: the model chosen in 12px `t.muted` and a
 12px chevron-down. Open, a list hangs over it, 170px wide on `t.background` with a `t.border` frame and an 8px
 radius: "Ask on" in 11px medium `t.muted`, then a 28px row per model (Default, Opus 5.5, Opus 5, Opus 4.8,
@@ -349,6 +351,10 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   click picks, `esc` closes. A question is asked on the model picked (Default: the person's Claude Code
   default, no `--model`), remembered per copy in `localStorage`. An explanation always runs on `sonnet` (or
   `$CHARTROOM_DESCRIBE_MODEL`), whatever the list says.
+- **Reply.** **Reply** puts the field on the last answer of a conversation; it is not there while a question in it
+  is on its way. The reply is asked with the last three questions and answers it follows, on the model of its answer
+  if the list has it, or the one picked for it, which is not remembered. The ×, **Replying**, and another card, level or project
+  end it. Without **Reply** a question knows nothing of earlier ones. A conversation stands where its newest question would.
 - **Details.** `d` folds them away or back, remembered. Picking a new card with the mouse unfolds them.
   Dragging their edge sizes them, remembered too; folded and back, they keep the size dragged to.
 - **Remote project** (a space on another machine): the chart is read there every 15s (no folder watch) and
@@ -397,6 +403,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   the details' section: title, counts, groups by steps with each row's files, chain and what carries it
   (`labels`, or `names` on older charts) or the card it comes through, `elsewhere` with where each part is,
   and `tests` apart. The panel keeps each placing and section per walk, level and Direct only.
+- `conversations.js`, pure: `conversationsOf` (questions grouped by the first one they go back to) and `answerToReplyTo`,
+  used by the panel and by `ask.js`. Each question is a direct child of the details' list, as `scroll_to_item` reaches
+  no deeper, so the list has no `gap` and its children carry their own margins.
 - `layout.js`: `elkLevel` (bands 0/1/2, card sizes per direction) and `fromElk` (zoom, centering, band
   labels, whose place `stepAside` in `band-labels.js` finds once per layout, at 100%); `layOut` is the plain fallback (rows of 132–240 × 52px cards, curved lines with arrowheads).
 - `card-names.js`, pure: `nameOn` (a card's name in one or two lines, by the letter widths in `letters.js`, worked out
@@ -514,7 +523,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   `.chartroom/asks/<id>.json` (or `explains/<hash>.json` for an explanation, model `sonnet`), status asking
   then done, failed or stopped, with the `model` it was asked on, `answer`, up to 8 `cards` and the card's
   `rev`. A question's `model` (in its JSON) must be one `models.js` lists or a full name (`claude-…`), or the
-  answer fails saying so. `lay.js '<levels json>'` runs ELK
+  answer fails saying so. A reply's `follows` is the id of the answer before it, which `ask.js` reads from the same
+  folder, up to three back; it fails when that answer is gone. Kept are the newest 8 conversations per card and per level and
+  about 200 questions in all, a conversation always whole. `lay.js '<levels json>'` runs ELK
   (layered, partitioned by band, orthogonal edges, fixed-side ports) and prints `{layouts}`.
 - `keys.json`: `"global": { "cmd-alt-f": "chartroom.full", "cmd-alt-shift-f": "layout.toggle:chartroom" }`.
 - `install.sh [layout]` needs `jq`, `bun` and `herdr-app` (from the PATH, else `~/.local/bin`, which a new
@@ -632,6 +643,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `⇧↵` starts a new line in the question box and `↵` asks. A suggestion only fills it.
 - A question asked with a card picked is listed only on that card; with nothing picked, only that level's
   questions show. Clicking an answer lights its cards.
+- **Reply** under "What does this part do?" and then "and what uses it most?" gets an answer about that part, under the
+  first one in the same card. Picking another card before asking puts "About <card>" back in the box.
 - After a commit, the "The code moved on since this chart" strip appears within 30s, and **Update the
   chart** starts an update.
 - `⇧U` shows "Draw Chartroom again from scratch?" with the files, calls and time; `esc` drops it. **Draw
