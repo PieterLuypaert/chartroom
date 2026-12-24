@@ -1,0 +1,157 @@
+import { beforeAll, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { layOutLevels } from "../draw/lay.js";
+import { impactOf, impactOn } from "../mods/chartroom/impact-model.js";
+import { elkLevel } from "../mods/chartroom/layout.js";
+import { levelOf } from "../mods/chartroom/level-model.js";
+import { readChart } from "../mods/chartroom/model.js";
+import "./fake-gpui.js";
+
+const { colored, escaped, fitted, iconsOf, pictureInSlices, pictureOf, symbolOf, widthOf, wrapped } = await import("../mods/chartroom/picture.js");
+
+const chart = readChart(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
+const t = { chrome: "#eae1d4", background: "#f1eae0", raised: "#faf5ec", selected: "#ddd2c0", border: "#dacfbe", foreground: "#1c1713", muted: "#6a5f53", dim: "#8a7f73", accent: "#b93c0b" };
+const ICON = '<svg\n  class="lucide"\n  xmlns="http://www.w3.org/2000/svg"\n  width="24"\n  height="24"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="2"\n>\n  <path d="M4 4h16" />\n</svg>\n';
+const cardsOf = (level) => [...level.inside, ...level.outside];
+const layouts = {};
+
+beforeAll(async () => {
+  const levels = [[null, "RIGHT"], [null, "DOWN"], ["api", "DOWN"], ["api.routes", "RIGHT"]].map(([focus, direction]) => elkLevel(`${focus}:${direction}`, levelOf(chart, focus), direction));
+  Object.assign(layouts, await layOutLevels(levels));
+});
+
+function shot(focus = null, direction = "DOWN", more = {}) {
+  const level = levelOf(chart, focus);
+  const part = focus === null ? null : chart.nodes.get(focus);
+  return { t, level, elk: layouts[`${focus}:${direction}`], direction, name: part?.label ?? chart.name, part, summary: part?.summary ?? chart.summary, icons: new Map(iconsOf(cardsOf(level)).map((name) => [name, ICON])), mark: "chartroom-1234", ...more };
+}
+
+function tagsIn(xml) {
+  const open = [];
+  const all = [];
+  let rest = xml;
+  while (rest) {
+    const at = rest.indexOf("<");
+    const words = at < 0 ? rest : rest.slice(0, at);
+    if (/&(?!(amp|lt|gt|quot);)|>/.test(words)) throw new Error(`loose sign in: ${words}`);
+    if (at < 0) break;
+    const [whole, close, name, attributes, end] = /^<(\/?)([\w-]+)((?:\s+[\w:-]+="[^"<]*")*)\s*(\/?)>/.exec(rest.slice(at)) ?? [];
+    if (!whole) throw new Error(`no tag: ${rest.slice(at, at + 80)}`);
+    const pairs = [...attributes.matchAll(/([\w:-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]);
+    if (new Set(pairs.map(([key]) => key)).size !== pairs.length) throw new Error(`twice the same in: ${whole}`);
+    if (close && open.pop() !== name) throw new Error(`closes nothing: ${whole}`);
+    if (!close) all.push({ name, words: /^[^<]*/.exec(rest.slice(at + whole.length))[0], ...Object.fromEntries(pairs) });
+    if (!close && !end) open.push(name);
+    rest = rest.slice(at + whole.length);
+  }
+  if (open.length) throw new Error(`left open: ${open}`);
+  return all;
+}
+
+const named = (tags, name) => tags.filter((one) => one.name === name);
+const wordsIn = (tags) => named(tags, "text").map((one) => one.words);
+
+describe("a level as a picture", () => {
+  for (const [focus, direction] of [[null, "RIGHT"], [null, "DOWN"], ["api", "DOWN"], ["api.routes", "RIGHT"]]) {
+    test(`holds every card and line of ${focus ?? "the whole app"} laid out ${direction}, inside its edges`, () => {
+      const one = shot(focus, direction);
+      const tags = tagsIn(pictureOf(one));
+      const [root] = tags;
+      const words = wordsIn(tags).join("\n");
+      for (const card of cardsOf(one.level)) expect(words).toContain(escaped(card.label).slice(0, 8));
+      const lines = named(tags, "path").map((path) => path.d).join("").match(/M/g)?.length ?? 0;
+      expect(lines - named(tags, "symbol").length).toBe(one.level.lines.length);
+      expect(named(tags, "circle").length).toBe(2 * one.level.lines.length);
+      const top = Number(/translate\(\d+ ([\d.]+)\)/.exec(named(tags, "g").find((group) => group.transform).transform)[1]);
+      for (const box of named(tags, "rect").slice(1)) {
+        expect(Number(box.x) + Number(box.width) + 8).toBeLessThanOrEqual(Number(root.width));
+        expect(Number(box.y) + Number(box.height) + top).toBeLessThanOrEqual(Number(root.height));
+      }
+      expect(Number(root.width)).toBe(Math.max(520, Math.ceil(one.elk.width + 16)));
+    });
+  }
+
+  test("says what it shows: the kind, the name and the summary", () => {
+    const words = wordsIn(tagsIn(pictureOf(shot("api"))));
+    expect(words[0]).toMatch(/^server · \d+ cards$/);
+    expect(words[1]).toBe(chart.nodes.get("api").label);
+    expect(wordsIn(tagsIn(pictureOf(shot())))[0]).toMatch(/^the whole app · /);
+  });
+
+  test("lights the picked card with its lines", () => {
+    const one = shot(null, "DOWN", { selected: "n:api" });
+    const touching = one.level.lines.filter((line) => line.from === "n:api" || line.to === "n:api").length;
+    const tags = tagsIn(pictureOf(one));
+    expect(touching).toBeGreaterThan(0);
+    expect(named(tags, "circle").filter((ring) => ring.stroke === t.accent).length).toBe(2 * touching);
+    expect(named(tags, "rect").filter((box) => box.fill === t.selected && box.stroke === t.accent).length).toBe(1);
+    expect(named(tagsIn(pictureOf(shot())), "circle").filter((ring) => ring.stroke === t.accent)).toEqual([]);
+  });
+
+  test("shows an impact as the chart does: its steps, its files, and the rest dimmed", () => {
+    const one = shot(null, "DOWN", { selected: "n:api", about: "Impact of Tide API" });
+    const impact = impactOn(chart, one.level, impactOf(chart, "n:api"));
+    const tags = tagsIn(pictureOf({ ...one, impact }));
+    const words = wordsIn(tags);
+    expect(impact.cards.size).toBeGreaterThan(0);
+    expect(words).toContain("Impact of Tide API");
+    expect(words.filter((word) => /^\d+$/.test(word)).length).toBe([...impact.cards.keys()].filter((id) => !impact.sources.has(id)).length);
+    expect(named(tags, "g").filter((group) => group.opacity === "0.35").length).toBe(cardsOf(one.level).filter((card) => !impact.cards.has(card.id) && !impact.sources.has(card.id)).length);
+  });
+
+  test("writes a see-through color as a color and its share, which every reader of SVG knows", () => {
+    expect(colored("fill", "#b93c0b40")).toBe('fill="#b93c0b" fill-opacity="0.251"');
+    expect(colored("fill", "#b93c0b")).toBe('fill="#b93c0b"');
+    const one = shot(null, "DOWN", { selected: "n:api" });
+    expect(pictureOf({ ...one, impact: impactOn(chart, one.level, impactOf(chart, "n:api")) })).not.toMatch(/"#[0-9a-f]{8}"/i);
+  });
+
+  test("stays a valid file whatever a name or a summary holds", () => {
+    const one = shot();
+    const odd = 'a <b>&amp; "c" \u0000\u0007\u001b ]]> 潮汐 🌊 --';
+    const level = { ...one.level, inside: one.level.inside.map((card) => ({ ...card, label: odd, summary: odd })) };
+    for (const direction of ["RIGHT", "DOWN"]) {
+      const svg = pictureOf({ ...one, level, elk: layouts[`null:${direction}`], direction, name: odd, summary: odd, about: odd, mark: odd });
+      expect(() => tagsIn(svg)).not.toThrow();
+      expect(svg).not.toMatch(/[\u0000-\u0009\u000b-\u001f]/);
+    }
+  });
+
+  test("is drawn without an icon Herdr no longer has", () => {
+    const tags = tagsIn(pictureOf(shot(null, "DOWN", { icons: new Map([["chevron-right", null]]) })));
+    expect(named(tags, "use").filter((use) => use.href !== "#chevron-right")).toEqual([]);
+    expect(wordsIn(tags).length).toBeGreaterThan(5);
+  });
+
+  test("comes out the same in slices", async () => {
+    let pauses = 0;
+    const one = shot(null, "RIGHT", { selected: "n:api" });
+    expect(await pictureInSlices(one, async () => void (pauses += 1), 0)).toBe(pictureOf(one));
+    expect(pauses).toBeGreaterThan(cardsOf(one.level).length - 1);
+  });
+});
+
+describe("what goes into it", () => {
+  test("takes an icon over with its look, and none of what the picture sets itself", () => {
+    expect(symbolOf("folder", ICON)).toBe('<symbol id="folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16" /></symbol>');
+    expect(symbolOf("odd", '<svg xmlns:xlink="x" id="mine" viewBox="0 0 1 1"><g/></svg>')).toBe('<symbol id="odd" viewBox="0 0 1 1"><g/></symbol>');
+    expect(symbolOf("gone", null)).toBe("");
+  });
+
+  test("cuts a text only where it does not fit", () => {
+    expect(fitted("Tides", 200, 13)).toBe("Tides");
+    const cut = fitted("A very long name of a part", 80, 13);
+    expect(cut).toMatch(/^A very.*…$/);
+    expect(widthOf(cut, 13)).toBeLessThanOrEqual(80);
+    expect(fitted("🌊🌊🌊🌊🌊🌊", 40, 13)).toBe("🌊🌊…");
+  });
+
+  test("wraps a summary between words, and cuts a word longer than a line", () => {
+    const lines = wrapped("Shows when it is high and low water in every harbour", 120, 13);
+    expect(lines.length).toBeGreaterThan(2);
+    expect(lines.join(" ")).toBe("Shows when it is high and low water in every harbour");
+    for (const line of lines) expect(widthOf(line, 13)).toBeLessThanOrEqual(120);
+    expect(wrapped("a".repeat(60), 120, 13)[0]).toEndWith("…");
+    expect(wrapped("", 120, 13)).toEqual([]);
+  });
+});
