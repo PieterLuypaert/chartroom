@@ -72,6 +72,7 @@ export class Charting {
     this.homeScroll?.release();
     this.modelList?.release();
     this.drawMenuList?.release();
+    this.saveMenuList?.release();
   }
 
   // exec hands back at most 8 MiB.
@@ -264,6 +265,7 @@ export class Charting {
 
   askAgain(cx) {
     if (!this.canDrawAgain()) return;
+    this.pageAsked = null;
     this.isAskingAgain = true;
     cx.notify();
   }

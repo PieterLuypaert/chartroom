@@ -173,6 +173,7 @@ export default class Chartroom extends View {
     this.error = "";
     this.isAskingAgain = false;
     this.pageAsked = null;
+    this.isSaveMenuOpen = false;
     this.big = null;
     this.isOldChartShown = false;
     this.watchCount = (this.watchCount ?? 0) + 1;

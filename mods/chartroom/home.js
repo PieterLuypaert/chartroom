@@ -38,7 +38,7 @@ export class Home {
   // Also called while rendering, where a notify would loop.
   goHome(cx) {
     this.endDive();
-    Object.assign(this, { isHome: true, homeAt: null, homeError: "", opening: null, drawFor: null, isPicking: false, isSearching: false, isKeysOpen: false, isModelOpen: false, isDrawMenuOpen: false });
+    Object.assign(this, { isHome: true, homeAt: null, homeError: "", opening: null, drawFor: null, isPicking: false, isSearching: false, isKeysOpen: false, isModelOpen: false, isDrawMenuOpen: false, isSaveMenuOpen: false });
     this.homeScroll.scroll_to_item(0);
     this.checkHome(cx);
     cx.spawn(async () => this.handle.focus());
