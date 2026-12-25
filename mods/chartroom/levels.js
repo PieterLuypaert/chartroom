@@ -76,11 +76,7 @@ export class Levels {
     const version = this.chartVersion;
     cx.spawn(async (cx) => {
       try {
-        const payload = JSON.stringify({ levels: wanted.map((one) => elkLevel(one.key, one.level, one.direction)) });
-        if (payload.length > MAX_LAY_ARG) throw new Error("this level is too big for ELK");
-        const result = await exec("bun", [await this.script("lay.js"), payload]);
-        if (result.code !== 0) throw new Error(result.stderr.trim() || `bun ended with ${result.code}`);
-        const { layouts } = JSON.parse(result.stdout);
+        const layouts = await this.laidByElk(wanted.map((one) => elkLevel(one.key, one.level, one.direction)));
         if (version !== this.chartVersion) return;
         for (const one of wanted) this.layouts.set(one.key, layouts[one.key] ?? { error: "ELK sent no layout for it" });
         if (wanted.some((one) => one.key === this.levelKey(this.focus, this.direction()))) {
@@ -94,6 +90,14 @@ export class Levels {
         cx.notify();
       }
     });
+  }
+
+  async laidByElk(levels) {
+    const payload = JSON.stringify({ levels });
+    if (payload.length > MAX_LAY_ARG) throw new Error("this level is too big for ELK");
+    const result = await exec("bun", [await this.script("lay.js"), payload]);
+    if (result.code !== 0) throw new Error(result.stderr.trim() || `bun ended with ${result.code}`);
+    return JSON.parse(result.stdout).layouts;
   }
 
   layAhead(cx) {

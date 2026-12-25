@@ -156,6 +156,20 @@ function roomy(card, icons, t, isPicked, direction) {
     + (route ? routeOf(route, card.routes.length - 1, t, { x, y: middles.at(-1), end }) : "");
 }
 
+const drawnCard = (card, icons, t, isPicked, direction) => (isPill(card) ? pill(card, icons, t, isPicked) : roomy(card, icons, t, isPicked, direction));
+
+const bandParts = (laid, t) => ({
+  rules: laid.bands.map((band) => box(band.x, band.y + RULE_AT, band.w, 1, 0, colored("fill", t.border))).join(""),
+  grounds: laid.bands.map((band) => box(band.labelX, band.y + 1, widthOf(labelWords(band), LABEL_SIZE) + 2 * LABEL_PAD, 16, 4, colored("fill", t.chrome))),
+  labels: laid.bands.map((band) => text(`${band.label} ${band.count}`, { x: band.labelX + LABEL_PAD, y: band.y + RULE_AT, size: LABEL_SIZE, color: t.dim, weight: 500 })),
+});
+
+function* pausing(clock) {
+  if (!clock.isDue()) return;
+  yield;
+  clock.restart();
+}
+
 function headingOf({ name, part, summary, cards, about, tone }, t, room) {
   const kind = `${part ? kindOf(part).word : "the whole app"} · ${plural(cards, "card")}`;
   let y = 18;
@@ -185,29 +199,23 @@ function* pictureSteps({ t, level, elk, direction, name, part = null, summary = 
   const width = Math.ceil(Math.max(laid.width + 2 * EDGE, LEAST_WIDTH));
   const heading = headingOf({ name, part, summary, cards: laid.cards.length, about, tone }, t, Math.min(width - 2 * PAD, WIDEST_WORDS));
   const height = Math.ceil(heading.height + laid.height + EDGE);
-  const pause = function* () {
-    if (!clock.isDue()) return;
-    yield;
-    clock.restart();
-  };
   const quiet = { paths: [], rings: [] };
   const bright = { paths: [], rings: [] };
   for (const line of laid.lines) {
     const drawn = lit.has(line) ? bright : quiet;
     drawn.paths.push(pathOf(line));
     drawn.rings.push(ringsOf(line, t, lit.has(line) ? t.accent : t.dim));
-    yield* pause();
+    yield* pausing(clock);
   }
   const parts = [];
   for (const one of laid.cards) {
     const card = { ...one, isLighted: lighted.has(one.id), change: changes?.get(one.id) ?? null, ...impactFor(one, impact) };
     const isPicked = card.id === selected;
-    const drawn = isPill(card) ? pill(card, icons, t, isPicked) : roomy(card, icons, t, isPicked, direction);
+    const drawn = drawnCard(card, icons, t, isPicked, direction);
     parts.push(card.isDimmed ? `<g opacity="${DIMMED}">${drawn}</g>` : `<g>${drawn}</g>`);
-    yield* pause();
+    yield* pausing(clock);
   }
-  const grounds = laid.bands.map((band) => box(band.labelX, band.y + 1, widthOf(labelWords(band), LABEL_SIZE) + 2 * LABEL_PAD, 16, 4, colored("fill", t.chrome)));
-  const labels = laid.bands.map((band) => text(`${band.label} ${band.count}`, { x: band.labelX + LABEL_PAD, y: band.y + RULE_AT, size: LABEL_SIZE, color: t.dim, weight: 500 }));
+  const { rules, grounds, labels } = bandParts(laid, t);
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${FONTS}" role="img" data-chartroom="${escaped(mark)}">`,
     `<title>${escaped([name, about].filter(Boolean).join(": "))}</title>`,
@@ -215,7 +223,7 @@ function* pictureSteps({ t, level, elk, direction, name, part = null, summary = 
     box(0, 0, width, height, 12, colored("fill", t.chrome)),
     heading.rows,
     `<g transform="translate(${EDGE} ${round(heading.height)})">`,
-    laid.bands.map((band) => box(band.x, band.y + RULE_AT, band.w, 1, 0, colored("fill", t.border))).join(""),
+    rules,
     ...grounds,
     strokes(quiet.paths, dim, LINE_WIDTH),
     strokes(bright.paths, t.accent, LIT_LINE_WIDTH),
