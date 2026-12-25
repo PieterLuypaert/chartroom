@@ -122,7 +122,7 @@ function* pageSteps({ t, chart, levels, cards, icons, view, style, savedAt, mark
     '<header><button type="button" id="up" aria-label="Up a level" title="Up a level (Backspace)" hidden>‹</button><nav id="trail" aria-label="Where you are"></nav></header>',
     `<main id="stage" tabindex="-1"><div id="world">${levels[0].drawn}</div></main>`,
     `<div id="zoom" role="group" aria-label="Zoom">${zoomButton("zoom-out", "Zoom out (−)", "−")}${zoomButton("zoom-fit", "Fit the width or all of it (0)", "100%")}${zoomButton("zoom-in", "Zoom in (+)", "+")}</div>`,
-    `<aside id="details" tabindex="0" aria-label="Details"><div id="told"><h1>${escaped(chart.name)}</h1><p>${escaped(chart.summary)}</p></div><noscript><p>Open this page in a browser with JavaScript to go through the chart.</p></noscript><footer>${escaped(madeWords(chart, savedAt))}</footer></aside>`,
+    `<aside id="details" tabindex="0" aria-label="Details"><div id="told"><h1>${escaped(chart.name)}</h1><p>${escaped(chart.summary)}</p></div><p id="said" role="status"></p><noscript><p>Open this page in a browser with JavaScript to go through the chart.</p></noscript><footer>${escaped(madeWords(chart, savedAt))}</footer></aside>`,
     ...levels.slice(1).map(({ drawn }, index) => `<template data-level="${index + 1}">${drawn}</template>`),
     `<script type="application/json" id="chart">${data}</script>`,
     `<script type="module" nonce="${nonce}">\n${view}</script>`,

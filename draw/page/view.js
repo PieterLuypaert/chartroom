@@ -9,6 +9,7 @@ const DRAG_STEP = 5;
 const TWICE_MS = 400;
 const SAME = 0.005;
 const LINE_PX = 16;
+const MOST_PINCH = 25;
 
 const between = (value, low, high) => Math.min(high, Math.max(low, value));
 
@@ -88,7 +89,7 @@ function icon(name) {
 class ChartPage {
   constructor() {
     this.data = JSON.parse(document.getElementById("chart").textContent);
-    for (const id of ["stage", "world", "told", "trail", "up", "details"]) this[id] = document.getElementById(id);
+    for (const id of ["stage", "world", "told", "said", "trail", "up", "details"]) this[id] = document.getElementById(id);
     this.drawn = [this.world.firstElementChild, ...[...document.querySelectorAll("template[data-level]")].map((one) => one.content.firstElementChild)];
     Object.assign(this, { at: 0, picked: null, camera: { x: 0, y: 0, zoom: 1 }, isMoved: false, isWhole: false, pressed: null, pointers: new Map(), hold: null, didDrag: false });
     document.body.classList.add("live");
@@ -182,7 +183,7 @@ class ChartPage {
     return this.picked === null ? null : this.world.querySelector(`[data-card="${this.picked}"]`);
   }
 
-  pick(card) {
+  pick(card, isBroughtIn = true) {
     this.cardNow()?.classList.remove("picked");
     this.picked = card;
     const now = this.cardNow();
@@ -192,7 +193,7 @@ class ChartPage {
     (now ?? this.world.querySelector("[data-card]"))?.setAttribute("tabindex", "0");
     this.light();
     this.tell();
-    if (now) this.bringIn(now);
+    if (now && isBroughtIn) this.bringIn(now);
   }
 
   light() {
@@ -208,6 +209,8 @@ class ChartPage {
 
   tell() {
     this.told.replaceChildren(...(this.picked === null ? this.levelTold() : this.cardTold(this.data.cards[this.picked])));
+    const { about, counts } = this.picked === null ? this.data.levels[this.at] : this.data.cards[this.picked];
+    this.said.textContent = about || counts || "";
     this.details.scrollTop = 0;
   }
 
@@ -254,13 +257,16 @@ class ChartPage {
     const isTwice = this.pressed?.card === card && event.timeStamp - this.pressed.at < TWICE_MS;
     this.pressed = { card, at: event.timeStamp };
     const { opens } = this.data.cards[card];
-    if (!isTwice) this.pick(card === this.picked ? null : card);
+    // A screen reader's press has no click count, and comes after the focus that picked the card.
+    if (!isTwice) this.pick(card === this.picked && event.detail > 0 ? null : card, false);
     else if (opens !== undefined) this.go(opens);
   }
 
   focused(event) {
     const one = event.target.closest("[data-card]");
-    if (one && one.matches(":focus-visible") && Number(one.dataset.card) !== this.picked) this.pick(Number(one.dataset.card));
+    if (!one || !one.matches(":focus-visible")) return;
+    if (Number(one.dataset.card) === this.picked) this.bringIn(one);
+    else this.pick(Number(one.dataset.card));
   }
 
   step(by) {
@@ -275,10 +281,13 @@ class ChartPage {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const isOnChart = !event.target.closest?.("#details, #zoom, header");
     const opens = this.data.cards[this.picked]?.opens;
+    const own = event.target.closest?.("[data-card]");
+    const isPress = isOnChart && (event.key === "Enter" || event.key === " ");
     const steps = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
     if (isOnChart && steps[event.key]) this.step(steps[event.key]);
-    else if (isOnChart && event.key === "Enter" && opens !== undefined) this.go(opens);
-    else if (isOnChart && (event.key === "Enter" || event.key === " ")) return event.preventDefault();
+    else if (isPress && own && Number(own.dataset.card) !== this.picked) this.pick(Number(own.dataset.card));
+    else if (isPress && event.key === "Enter" && opens !== undefined) this.go(opens);
+    else if (isPress) return event.preventDefault();
     else if (event.key === "Backspace") this.goUp();
     else if (event.key === "Escape" && this.picked !== null) this.pick(null);
     else if (event.key === "Escape") this.goUp();
@@ -341,7 +350,7 @@ class ChartPage {
       this.isMoved = true;
       return this.moveTo({ ...this.camera, x: this.camera.x - across, y: this.camera.y - down });
     }
-    this.zoomTo(this.camera.zoom * (event.ctrlKey ? 1.01 : 1.0025) ** -down, this.placeOf(event));
+    this.zoomTo(this.camera.zoom * (event.ctrlKey ? 1.01 ** -between(down, -MOST_PINCH, MOST_PINCH) : 1.0025 ** -down), this.placeOf(event));
   }
 
   pointerDown(event) {
@@ -359,6 +368,7 @@ class ChartPage {
 
   pointerMoved(event) {
     if (!this.pointers.has(event.pointerId)) return;
+    if (event.pointerType === "mouse" && !(event.buttons & 1)) return this.pointerUp(event);
     this.pointers.set(event.pointerId, this.placeOf(event));
     const { camera, at, apart } = this.hold;
     this.holdOn();
