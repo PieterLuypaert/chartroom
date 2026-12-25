@@ -33,6 +33,7 @@ function chartColumns(s) {
     key(["−", "+"], "Zoom", s.hasZoom),
     key(["0"], "Fit the width or all of it", s.hasZoom),
     key(["c"], "Save as a picture", s.canSavePicture),
+    key(["⇧C"], "Save as a web page", s.canSavePage),
     ...(s.hasChanges ? [key(["w"], s.areChangesOn ? "Hide what is new" : "Show what is new")] : []),
     key(["d"], s.areDetailsFolded ? "Show the details" : "Hide the details"),
     ...(s.hasFullSize ? [key(["f"], "Full size")] : []),
@@ -41,7 +42,7 @@ function chartColumns(s) {
     key(["u"], s.isOwn ? "Update it" : "Draw it", s.canDraw && !s.isDrawing),
     key(["⇧U"], s.isDrawnOver ? "See the drawing" : "Draw it again", s.isDrawnOver || s.canDrawAgain),
     key(["s"], "Stop the drawing", s.isDrawing),
-    key(["esc"], s.isTab ? "Back" : "Back, then close", !s.isTab || s.isAskingAgain || s.isImpactOn || s.isInside),
+    key(["esc"], s.isTab ? "Back" : "Back, then close", !s.isTab || s.isAskingAgain || s.isAskingPage || s.isImpactOn || s.isInside),
   ] };
   return [[around, view], [card, chart]];
 }

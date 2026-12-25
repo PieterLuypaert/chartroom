@@ -5,13 +5,13 @@ import { readChart } from "../mods/chartroom/model.js";
 import { allIn, called, click, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
-const mixins = await Promise.all(["viewport", "levels", "details-view", "charting", "saving", "changes", "keys"].map((file) => import(`../mods/chartroom/${file}.js`)));
+const mixins = await Promise.all(["viewport", "levels", "details-view", "charting", "saving", "page-saving", "changes", "keys"].map((file) => import(`../mods/chartroom/${file}.js`)));
 const { keysStrip } = await import("../mods/chartroom/keys-view.js");
 
 const text = readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8");
 const theme = Object.fromEntries(["background", "chrome", "raised", "selected", "hover", "border", "foreground", "muted", "dim", "accent"].map((name) => [name, `#${name}`]));
 const LAID = { cards: [{ id: "n:api" }], lines: [], width: 800, height: 400, zoom: 1 };
-const EVENT = { "↑": "up", "↓": "down", "↵": "enter", "⌫": "backspace", "−": "-", esc: "escape", "⇧U": "u" };
+const EVENT = { "↑": "up", "↓": "down", "↵": "enter", "⌫": "backspace", "−": "-", esc: "escape", "⇧U": "u", "⇧C": "c" };
 const FILE = "f:api/src/routes/tides.ts";
 
 class Panel {}
@@ -34,7 +34,7 @@ beforeEach(() => {
     view: () => viewNow(), cardOf: (view, id) => [...view.level.inside, ...view.level.outside].find((card) => card.id === id) ?? null, editorPlace: () => ({}), liveImpact: () => panel.impactOn,
     step: note("↑↓"), light() {}, explainSoon: (_cx, isAsked) => isAsked && did.push("e"), open: note("↵"), up: () => (did.push("⌫"), panel.focus !== null), toggleImpact: note("i"), hideImpact: note("hide"), openFile: note("o"),
     togglePicker: note("p"), openSearch: note("/"), openFullSize: note("f"), draw: note("u"), stop: note("s"), askAgain: note("⇧U"), dropAgain: note("not now"), openModels: note("m"), foldDetails: note("d"),
-    zoomTo: note("zoom"), savePicture: note("c"), hide: note("hide panel"), goHome: note("h"), leaveBig: note("not now"), showOldChart: note("other chart"),
+    zoomTo: note("zoom"), savePicture: note("c"), askPage: note("⇧C"), hide: note("hide panel"), goHome: note("h"), leaveBig: note("not now"), showOldChart: note("other chart"),
   });
 });
 afterAll(resetHerdr);
@@ -135,7 +135,7 @@ describe("the list of keys", () => {
       expect(working.length).toBeGreaterThan(2);
       for (const key of working) {
         did = [];
-        press(EVENT[key] ?? key, { modifiers: { shift: key === "⇧U" } });
+        press(EVENT[key] ?? key, { modifiers: { shift: key.startsWith("⇧") } });
         expect([key, did.filter((one) => one !== "notify" && one !== "stopped").length > 0]).toEqual([key, true]);
       }
     });
@@ -151,7 +151,9 @@ describe("the list of keys", () => {
     panel.place = { cwd: "/tide", on: "far" };
     expect(works()).toMatchObject({ a: false, m: false, u: false, "⇧U": false, c: true });
     panel.isSavingPicture = true;
-    expect(works().c).toBe(false);
+    expect(works()).toMatchObject({ c: false, "⇧C": true });
+    panel.savingPage = {};
+    expect(works()["⇧C"]).toBe(false);
   });
 
   test("says what a key does now", () => {
@@ -161,6 +163,25 @@ describe("the list of keys", () => {
     const words = Object.fromEntries(rows().map((row) => [row.keys.join(""), row.words]));
     expect(words).toMatchObject({ i: "Hide the impact", d: "Show the details", "⇧U": "See the drawing", 0: "Fit the width or all of it", esc: "Back, then close" });
     expect(works()).toMatchObject({ u: false, s: true, "⇧U": true });
+  });
+
+  test("tells c from ⇧C, and drops the question about a web page with esc before anything else", () => {
+    press("c");
+    press("c", { modifiers: { shift: true } });
+    expect(did.filter((one) => /c$/i.test(one))).toEqual(["c", "⇧C"]);
+    Object.assign(panel, { pageAsked: { chart: panel.chart }, impactOn: {} });
+    did = [];
+    press("escape");
+    expect([panel.pageAsked, did.includes("hide")]).toEqual([null, false]);
+    press("escape");
+    expect(did).toContain("hide");
+  });
+
+  test("leaves every key to the menu beside the save button while it is open", () => {
+    panel.isSaveMenuOpen = true;
+    did = [];
+    for (const key of ["c", "escape", "enter", "d"]) press(key);
+    expect(did).toEqual([]);
   });
 
   test("has w only on a chart that says what is new, with what it does now", () => {

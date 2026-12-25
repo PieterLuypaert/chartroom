@@ -6,7 +6,7 @@ import { ZOOM_STEP, isTab } from "./shared.js";
 
 export class Keys {
   onKey(e, cx) {
-    if (this.isModelOpen || this.isDrawMenuOpen) return;
+    if (this.isModelOpen || this.isDrawMenuOpen || this.isSaveMenuOpen) return;
     if (this.isSearching) {
       if (this.searchKey(e.key, cx)) {
         cx.stop_propagation();
@@ -24,7 +24,7 @@ export class Keys {
     const m = e.modifiers ?? {};
     if (m.platform || m.control || m.alt) return;
     // On an AZERTY keyboard `/` takes shift, and `?` is not on its key.
-    const k = e.key_char === "/" || e.key_char === "?" ? e.key_char : m.shift && e.key === "u" ? "U" : e.key;
+    const k = e.key_char === "/" || e.key_char === "?" ? e.key_char : m.shift && (e.key === "u" || e.key === "c") ? e.key.toUpperCase() : e.key;
     if (this.listKey(k, cx) || (this.isHome ? this.homeKeyPressed(k, cx) : this.isPicking ? this.pickerKey(k, cx) : this.chartKey(k, cx))) {
       cx.stop_propagation();
       cx.notify();
@@ -85,6 +85,8 @@ export class Keys {
       areChangesOn: Boolean(view) && this.areChangesOn(),
       hasZoom: Boolean(view?.laid?.lines),
       canSavePicture: this.canSavePicture(view),
+      canSavePage: this.canSavePage(view),
+      isAskingPage: this.isAskingPage(),
       canGoInside: Boolean(card?.isOpenable),
       canOpenFile: card?.kind === "file" && Boolean(this.editorPlace()),
       canExplain: Boolean(card) && canAsk && this.explanation?.status !== "asking" && this.explanation?.status !== "done",
@@ -135,6 +137,7 @@ export class Keys {
     else if (view && k === "w" && this.chart.changes.length) this.toggleChanges(cx);
     else if (view && k === "o") this.openFile(this.cardOf(view, this.selected), null, cx);
     else if (k === "escape" && this.isAskingAgain) this.dropAgain(cx);
+    else if (view && k === "escape" && this.isAskingPage()) this.dropPage(cx);
     else if (k === "escape" && this.liveImpact()) this.hideImpact(cx);
     else if (k === "escape") {
       if (!view || !this.up(cx)) {
@@ -157,6 +160,7 @@ export class Keys {
     else if (view?.laid && (k === "-" || k === "=" || k === "+")) this.zoomTo(this.zoomNow() * (k === "-" ? 1 / ZOOM_STEP : ZOOM_STEP), cx);
     else if (view?.laid && k === "0") this.fitLevel(cx);
     else if (view?.laid && k === "c") this.savePicture(cx);
+    else if (view && k === "C") this.askPage(cx);
     else return false;
     return true;
   }

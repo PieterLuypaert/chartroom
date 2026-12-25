@@ -6,6 +6,7 @@ import { detailsSize, headingType } from "./layout.js";
 import { chartView } from "./chart.js";
 import { changesButton } from "./changes-details.js";
 import { saveIcon } from "./save-icon.js";
+import { saveMenu } from "./saving-view.js";
 import { detailsView } from "./details.js";
 import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, store } from "./shared.js";
 import { kindOf, plural } from "./ui-kit.js";
@@ -154,6 +155,15 @@ export class DetailsView {
       .child(button("zoom-in", 22, "+", "Zoom in (+)", (_e, cx) => this.zoomTo(this.zoomNow() * ZOOM_STEP, cx)))
       .child(div().flex_none().w(1).h(14).mx(1).bg(t.border))
       .when(count > 0, (el) => el.child(changesButton(t, { count, isOn: this.areChangesOn(), width: this.chartWidth(), onToggle: (cx) => this.toggleChanges(cx) })))
-      .child(button("save-picture", 22, saveIcon(this.canSavePicture(view) ? t.muted : t.dim), "Save as a picture (c)", (_e, cx) => this.savePicture(cx)));
+      .child(button("save-picture", 22, saveIcon(this.canSavePicture(view) ? t.muted : t.dim), "Save as a picture (c)", (_e, cx) => this.savePicture(cx)))
+      .child(saveMenu({
+        t,
+        isOpen: Boolean(this.isSaveMenuOpen),
+        cursor: this.saveMenuCursor,
+        list: this.saveMenuList,
+        onOpen: (isOpen, cx) => this.openSaveMenu(isOpen, cx),
+        onPick: (id, cx) => this.pickSaveWay(id, cx),
+        onKey: (e, cx) => this.saveMenuKey(e, cx),
+      }));
   }
 }

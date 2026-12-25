@@ -12,6 +12,7 @@ const { Keys } = await import("../mods/chartroom/keys.js");
 const { Levels } = await import("../mods/chartroom/levels.js");
 const { Changes } = await import("../mods/chartroom/changes.js");
 const { Saving } = await import("../mods/chartroom/saving.js");
+const { PageSaving } = await import("../mods/chartroom/page-saving.js");
 const { Viewport } = await import("../mods/chartroom/viewport.js");
 
 const text = readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8");
@@ -21,7 +22,7 @@ const WIDE = { width: 900, height: 700 };
 const NARROW = { width: 899, height: 700 };
 
 class Panel {}
-for (const mixin of [Viewport, Levels, DetailsView, Asking, Changes, HeaderView, Saving, Keys]) {
+for (const mixin of [Viewport, Levels, DetailsView, Asking, Changes, HeaderView, Saving, PageSaving, Keys]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) if (name !== "constructor") Panel.prototype[name] = mixin.prototype[name];
 }
 
@@ -177,7 +178,7 @@ describe("the zoom buttons", () => {
     panel.statusNote = "Pick a card first";
     for (const size of [WIDE, NARROW]) {
       panel.size = size;
-      expect(allIn(chart()).filter((one) => one.kind === "Popup").map((one) => one.made[0])).toEqual(["keys-list"]);
+      expect(allIn(chart()).filter((one) => one.kind === "Popup").map((one) => one.made[0])).toEqual(["save-ways-list", "keys-list"]);
       expect(wordsIn(withId(chart(), "note"))).toEqual(["Pick a card first"]);
     }
   });
