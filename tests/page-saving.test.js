@@ -89,7 +89,7 @@ describe("asking first", () => {
   test("says what goes in, and writes nothing before you say so", () => {
     panel.askPage(plain);
     expect(panel.isAskingPage()).toBe(true);
-    expect(panel.pageAsked.words.detail).toContain("No code");
+    expect(panel.pageAsked.words.detail).toContain("No other code");
     expect([ran, files()]).toEqual([[], []]);
     panel.dropPage(plain);
     expect(panel.isAskingPage()).toBe(false);

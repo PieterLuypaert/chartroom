@@ -6,7 +6,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ### Added
 
-- `⇧C`, or the arrow beside the save button, saves the whole chart as a web page: one HTML file that opens in any browser, on a phone and without a network. In it you go inside a part and up again, zoom, drag, and pick a card to light its lines and read what it does, in your theme's colors. It says what goes in before it is saved: names, paths, endpoints and descriptions, no code, explanations or answers. Saving it again replaces it.
+- `⇧C`, or the arrow beside the save button, saves the whole chart as a web page: one HTML file that opens in any browser, on a phone and without a network. In it you go inside a part and up again, zoom, drag, and pick a card to light its lines and read what it does, in your theme's colors. It says what goes in before it is saved: names, paths, endpoints, descriptions and what uses what, and no other code, explanations or answers. Saving it again replaces it.
 
 ### Fixed
 

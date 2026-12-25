@@ -292,7 +292,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   there, known by a mark in the file; for any other file with that name, a link too, it takes the next number.
 - **Saving a web page.** `⇧C` or the menu shows a strip like the one for drawing again: "Save the whole chart of Tide Tables as
   a web page?", then what goes in ("all 9 files on 8 levels, with their names, paths, endpoints and descriptions, and what uses
-  what. No code, explanations or answers. Everyone you give the page can read all of it."), **Save** and **Not now** (`esc`).
+  what: the names they import, and the packages, programs and addresses they use. No other code, and no explanations or
+  answers. Everyone you give the page can read all of it."), **Save** and **Not now** (`esc`).
   **Save** asks for a folder, and a strip counts the levels ("Saving Tide Tables as a web page · 3 of 8 levels"). It saves
   the chart that was in view then, as `tide-tables-chart.html`, with the message, the mark and the numbering of a picture.
   The page is laid out left to right in the colors of the theme: the path with `‹` on top, the level, and the details beside

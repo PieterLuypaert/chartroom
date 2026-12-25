@@ -21,7 +21,7 @@ export function pageWords(chart) {
   const told = ["names", "paths", ...(chart.routes.length ? ["endpoints"] : [])].join(", ");
   return {
     ask: `Save the whole chart of ${chart.name} as a web page?`,
-    detail: `In it: ${chart.files.size === 1 ? "the one file" : `all ${grouped(chart.files.size)} files`} on ${plural(levels, "level")}, with their ${told} and descriptions, and what uses what. No code, explanations or answers. Everyone you give the page can read all of it.`,
+    detail: `In it: ${chart.files.size === 1 ? "the one file" : `all ${grouped(chart.files.size)} files`} on ${plural(levels, "level")}, with their ${told} and descriptions, and what uses what: the names they import, and the packages, programs and addresses they use. No other code, and no explanations or answers. Everyone you give the page can read all of it.`,
   };
 }
 

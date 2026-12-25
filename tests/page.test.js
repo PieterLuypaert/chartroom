@@ -116,6 +116,7 @@ describe("the page of a whole chart", () => {
     expect(words.ask).toContain("Tide Tables");
     expect(words.detail).toContain(`all 9 files on ${data.levels.length} levels`);
     expect(words.detail).toContain("endpoints");
+    expect(words.detail).toContain("the names they import, and the packages, programs and addresses they use");
     const small = pageWords(readChart(JSON.stringify({ ...raw, routes: [], files: raw.files.slice(0, 1) })));
     expect(small.detail).toContain("the one file");
     expect(small.detail).not.toContain("endpoints");
