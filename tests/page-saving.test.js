@@ -166,6 +166,20 @@ describe("saving the page", () => {
     await save();
     expect(page().match(/<svg class="level/g).length).toBe(7);
     expect(page().match(/<div class="level listed/g).length).toBe(1);
+    expect(told[0].body).toEndWith(", 1 level as a list");
+  });
+
+  test("draws every level when only a run for several of them fails", async () => {
+    const runs = [];
+    panel.laidByElk = async (asked) => {
+      runs.push(asked.length);
+      if (asked.length > 1) throw new Error("took too long");
+      return Levels.prototype.laidByElk.call(panel, asked);
+    };
+    await save();
+    expect(runs).toEqual([6, 1, 1, 1, 1, 1, 1, 2, 1, 1]);
+    expect(page().match(/<svg class="level/g).length).toBe(8);
+    expect(told[0].body).not.toContain("as a list");
   });
 
   test("keeps to the chart it was asked for when another one comes in view", async () => {
@@ -189,6 +203,7 @@ describe("when it does not go through", () => {
     "ELK cannot be run": () => (panel.laidByElk = async () => {
       throw new Error("no bun here");
     }),
+    "ELK lays out no level": () => (panel.laidByElk = async (asked) => Object.fromEntries(asked.map(({ key }) => [key, { error: "too big" }]))),
     "a file of the page is gone": () => (panel.script = async (name) => join(draw, "gone", name)),
     "a part cannot be written": () => (herdr.writeTextFile = async () => {
       throw new Error("the disk is full");
@@ -205,6 +220,19 @@ describe("when it does not go through", () => {
   }
 });
 
+test("saves no page of lists alone when every level is too big to go to ELK with another", async () => {
+  const long = "x".repeat(50_000);
+  const file = { ...raw.files[0], p: `${long}.ts`, n: long };
+  const node = { ...raw.nodes.find((one) => one.kind !== "external"), id: long, parent: null };
+  panel.chart = readChart(JSON.stringify({ ...raw, nodes: [node], files: [file], routes: [], links: [] }));
+  const runs = [];
+  panel.laidByElk = async (asked) => (runs.push(asked.length), Object.fromEntries(asked.map(({ key }) => [key, { error: "too big" }])));
+  await save();
+  expect(runs).toEqual([1, 1]);
+  expect(told).toMatchObject([{ level: "error", body: "The web page could not be saved: too big" }]);
+  expect(files()).toEqual([]);
+});
+
 describe("in pieces", () => {
   const asked = (length) => ({ length });
 
@@ -213,6 +241,13 @@ describe("in pieces", () => {
     expect(sizes(Array.from({ length: 7 }, () => asked(10)))).toEqual([3, 3, 1]);
     expect(sizes([asked(600), asked(600), asked(5000), asked(10)])).toEqual([1, 1, 1, 1]);
     expect(sizes([])).toEqual([]);
+  });
+
+  test("ELK gets no argument Linux refuses, also with names in Japanese", () => {
+    const level = { key: "0", name: "潮".repeat(8000) };
+    for (const batch of batchesOf(Array.from({ length: 6 }, () => ({ asked: level, length: JSON.stringify(level).length })))) {
+      expect(Buffer.byteLength(JSON.stringify(batch.map((one) => one.asked)))).toBeLessThan(128 * 1024);
+    }
   });
 
   test("a page is cut in parts Herdr takes, never through a letter", () => {

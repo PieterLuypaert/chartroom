@@ -299,7 +299,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   it, or under it on a phone held upright. One press on a card picks it, a second within 400ms goes inside; the wheel, a pinch,
   `−`/`+` and `0` zoom as in the panel; the arrow keys, `↵`, `⌫` and `esc` do what they do there. Each level has an address
   (`#/api.routes`), so Back in the browser goes back and a link opens a level. Going up picks the card you came from. A
-  level ELK cannot lay out lists its cards. Without scripts the top level and its summary still show.
+  level ELK cannot lay out lists its cards, and the message says how many do. Without scripts the top level and its summary still show.
 - **Search.** `/` or a click on the header's search box opens the search. The box becomes its field, where it
   was (`t.accent` frame, 12px, placeholder "Search the chart"), and under it a dropdown drops over the chart,
   which stays: 4px below the box, as wide as the panel allows up to 420px (at least 220px), 8px radius,
@@ -485,7 +485,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   `chart.meta` gives only its date: it holds the project's folder and commits.
 - `draw/page/view.js` is a module that starts itself only in a browser, so the tests import its sums (the zoom, what stays in view, the
   level of an address). It makes elements and never writes HTML.
-- `page-saving.js`: the question, `batchesOf` (levels for ELK, six at a time and under 100 KiB, or one), the levels one by one, and
+- `page-saving.js`: the question, `batchesOf` (levels for ELK, six at a time and under 42 KiB, or one; when a run for several fails, each gets a run of its own), the levels one by one, and
   `partsOf`. `saving-view.js`: its two strips and the menu. A chart of 855 files on 37 levels makes 2 MB in a few seconds.
 - `chart.js`: `chartView` (cards; lines as `PathBuilder` paths through `window.paint_path`; port rings;
   bands), `detailsView` (the details). `asking-view.js`: the explanation, the answers, the wait and the question

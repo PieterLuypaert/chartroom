@@ -19,9 +19,9 @@ export const markFor = (words) => `chartroom-${explainKey(words.join("\n"))}`;
 
 const shortFolder = (folder) => (folder === home() ? "~" : folder.startsWith(`${home()}/`) ? `~${folder.slice(home().length)}` : folder);
 
-export function tellSaved(title, path, folder) {
+export function tellSaved(title, path, folder, more = "") {
   setShared(SAVED, path);
-  notify({ title, body: `${baseName(path).replace(/\.(png|svg)$/, "")} in ${shortFolder(folder)}`, level: "success", action: { name: `${MOD}.${SHOW_PICTURE}` } });
+  notify({ title, body: `${baseName(path).replace(/\.(png|svg)$/, "")} in ${shortFolder(folder)}${more}`, level: "success", action: { name: `${MOD}.${SHOW_PICTURE}` } });
 }
 
 export function longestSide(svg) {

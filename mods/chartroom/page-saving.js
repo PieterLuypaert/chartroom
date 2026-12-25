@@ -7,11 +7,12 @@ import { liveLevelInSlices } from "./picture.js";
 import { iconsFor, markFor, pictureName, tellSaved } from "./saving.js";
 import { SAVE_WAYS } from "./saving-view.js";
 import { pauseOn } from "./shared.js";
+import { plural } from "./ui-kit.js";
 
 const DIRECTION = "RIGHT";
 const MOST_AT_ONCE = 6;
-// Linux takes no program argument over 128 KiB.
-const BATCH_LENGTH = 100 * 1024;
+// Linux takes no program argument over 128 KiB, and a letter takes up to three bytes.
+const BATCH_LENGTH = 42 * 1024;
 // Herdr reads files up to 1 MiB, and a letter takes up to three bytes.
 export const PART_LENGTH = 300 * 1024;
 
@@ -100,7 +101,8 @@ export class PageSaving {
     const mark = markFor([chart.name, "web page"]);
     const html = await pageInSlices({ t, chart, ...drawn, view, style, savedAt: Date.now(), mark, nonce: nonceOf() }, pause);
     const path = await this.putPage(html, `${folder}/${pictureName([chart.name, "chart"])}`, mark);
-    tellSaved("Saved as a web page", path, folder);
+    const listed = drawn.levels.filter((one) => !one.isDrawn).length;
+    tellSaved("Saved as a web page", path, folder, listed ? `, ${plural(listed, "level")} as a list` : "");
   }
 
   async drawLevels({ t, chart, saving, pause }, cx) {
@@ -114,23 +116,36 @@ export class PageSaving {
     const icons = await iconsFor(wanted.flatMap(({ level }) => [...level.inside, ...level.outside]));
     const { cards, numberOf } = cardNumbers();
     const levels = [];
-    const errors = [];
+    let failure = null;
     for (const batch of batchesOf(wanted)) {
-      const layouts = await this.laidByElk(batch.map((one) => one.asked)).catch((error) => {
-        errors.push(error);
-        return {};
-      });
+      const layouts = await this.layoutsOf(batch);
       for (const { level, asked } of batch) {
-        const elk = layouts[asked.key];
-        const isDrawn = Boolean(elk && !elk.error);
+        const elk = layouts[asked.key] ?? { error: "ELK sent no layout for it" };
+        const isDrawn = !elk.error;
+        if (!isDrawn) {
+          failure ??= elk.error;
+          console.log(`chartroom: ${level.trail.at(-1).label} is a list on the web page: ${elk.error}`);
+        }
         levels.push({ level, isDrawn, drawn: isDrawn ? await liveLevelInSlices({ t, level, elk, direction: DIRECTION, icons, numberOf }, pause) : listedLevelOf(level, numberOf) });
         saving.done += 1;
         cx.notify();
         await pause();
       }
+      if (batch.length > 1 && !levels.some((one) => one.isDrawn)) throw new Error(failure);
     }
-    if (errors.length && !levels.some((one) => one.isDrawn)) throw errors[0];
+    if (!levels.some((one) => one.isDrawn)) throw new Error(failure);
     return { levels, cards, icons };
+  }
+
+  async layoutsOf(batch) {
+    try {
+      return await this.laidByElk(batch.map((one) => one.asked));
+    } catch (error) {
+      if (batch.length === 1) return { [batch[0].asked.key]: { error: error.message ?? String(error) } };
+      const layouts = {};
+      for (const one of batch) Object.assign(layouts, await this.layoutsOf([one]));
+      return layouts;
+    }
   }
 
   async putPage(html, base, mark) {
