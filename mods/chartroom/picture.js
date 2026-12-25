@@ -19,8 +19,8 @@ const ARROW = "chevron-right";
 
 const round = (value) => Math.round(value * 10) / 10;
 
-// XML 1.0 allows no control characters, not even escaped.
-const clean = (words) => String(words ?? "").replace(/[\u0000-\u001f\u007f-\u009f\ufffe\uffff]+/g, " ");
+// XML 1.0 allows no control characters or half an emoji, not even escaped, and Safari crashes on a line separator in an SVG.
+const clean = (words) => String(words ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufffe\uffff]+/g, " ").replace(/[\ud800-\udfff]/gu, "\ufffd");
 
 const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
