@@ -20,6 +20,8 @@ import { hasButton, Lookout } from "./lookout.js";
 import { Picking } from "./picking.js";
 import { Editing } from "./editing.js";
 import { Saving, SHOW_PICTURE, showPicture } from "./saving.js";
+import { PageSaving } from "./page-saving.js";
+import { pageStrip, savingStrip } from "./saving-view.js";
 import { Keys } from "./keys.js";
 import { keysStrip } from "./keys-view.js";
 import { HeaderView } from "./header-view.js";
@@ -95,7 +97,7 @@ export default class Chartroom extends View {
     this.impactDirection = stored(IMPACT_WAY_SETTING, "usedBy") === "uses" ? "uses" : "usedBy";
     this.impactDirectOnly = stored(IMPACT_DIRECT_SETTING, false) === true;
     this.headingHeight = null;
-    Object.assign(this, { isOpeningFile: false, isSavingPicture: false });
+    Object.assign(this, { isOpeningFile: false, isSavingPicture: false, pageAsked: null, savingPage: null, isSaveMenuOpen: false, saveMenuCursor: 0, saveMenuList: cx.focus_handle() });
     Object.assign(this, { levelCount: 0, litCount: 0, moveCount: 0, isEntering: false, isLitEntering: false, isMoving: false, dive: null });
     this.handle = cx.focus_handle();
     Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null });
@@ -170,6 +172,8 @@ export default class Chartroom extends View {
     this.place = place;
     this.error = "";
     this.isAskingAgain = false;
+    this.pageAsked = null;
+    this.isSaveMenuOpen = false;
     this.big = null;
     this.isOldChartShown = false;
     this.watchCount = (this.watchCount ?? 0) + 1;
@@ -224,13 +228,15 @@ export default class Chartroom extends View {
         onCancel: (cx) => this.dropAgain(cx),
       })))
       .when(Boolean(view) && !this.isAskingAgain && !this.isDrawing && this.isBehind(), (el) => el.child(changedStrip({ t, changed: this.changed, isOwn: this.kind === "chartroom", onUpdate: (cx) => this.draw(cx) })))
+      .when(Boolean(view) && this.isAskingPage(), (el) => el.child(pageStrip({ t, words: this.pageAsked.words, onSave: (cx) => this.savePage(cx), onCancel: (cx) => this.dropPage(cx) })))
+      .when(Boolean(view && this.savingPage), (el) => el.child(savingStrip({ t, saving: this.savingPage })))
       .when(Boolean(error), (el) => el.child(div().flex_none().px(16).py(6).text_size(12).line_height("17px").text_color(t.blocked).child(error)))
       .child(this.isHome ? this.homeBody(t) : this.body(t, view, cx))
       .when(!view, (el) => el.child(keysStrip(this.overChart(t, null))));
   }
 }
 
-for (const mixin of [Charting, Asking, Viewport, Levels, Dive, Impact, Changes, Finding, Picking, Home, Lookout, Editing, Saving, Keys, HeaderView, DetailsView]) {
+for (const mixin of [Charting, Asking, Viewport, Levels, Dive, Impact, Changes, Finding, Picking, Home, Lookout, Editing, Saving, PageSaving, Keys, HeaderView, DetailsView]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) {
     if (name !== "constructor") Object.defineProperty(Chartroom.prototype, name, Object.getOwnPropertyDescriptor(mixin.prototype, name));
   }

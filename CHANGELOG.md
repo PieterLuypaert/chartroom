@@ -4,6 +4,14 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- `⇧C`, or the arrow beside the save button, saves the whole chart as a web page: one HTML file that opens in any browser, on a phone and without a network. In it you go inside a part and up again, zoom, drag, and pick a card to light its lines and read what it does, in your theme's colors. It says what goes in before it is saved: names, paths, endpoints, descriptions and what uses what, and no other code, explanations or answers. Saving it again replaces it.
+
+### Fixed
+
+- A saved picture with a line separator (U+2028) in a name or a description no longer crashes Safari.
+
 ## [1.5.0] - 2026-12-24
 
 Hear when your Claude is done, and see what an update changed.

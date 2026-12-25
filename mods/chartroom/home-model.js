@@ -6,7 +6,7 @@ const KEPT_FIELDS = ["folder", "on", "name", "summary", "files", "drawnAt"];
 const MINUTE = 60000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const ROWS_ABOVE = 2;
 
 // macOS hands out the same folder with its accents composed or decomposed.

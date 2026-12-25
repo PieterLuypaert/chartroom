@@ -17,10 +17,19 @@ export const pictureName = (words) => Array.from(words.map(slug).filter(Boolean)
 
 export const markFor = (words) => `chartroom-${explainKey(words.join("\n"))}`;
 
+const shortFolder = (folder) => (folder === home() ? "~" : folder.startsWith(`${home()}/`) ? `~${folder.slice(home().length)}` : folder);
+
+export function tellSaved(title, path, folder, more = "") {
+  setShared(SAVED, path);
+  notify({ title, body: `${baseName(path).replace(/\.(png|svg)$/, "")} in ${shortFolder(folder)}${more}`, level: "success", action: { name: `${MOD}.${SHOW_PICTURE}` } });
+}
+
 export function longestSide(svg) {
   const [width, height] = /^<svg [^>]*?width="(\d+)" height="(\d+)"/.exec(svg).slice(1).map(Number);
   return Math.round(Math.max(width, height) * Math.min(SHARPNESS, Math.sqrt(MOST_PIXELS / (width * height))));
 }
+
+export const iconsFor = async (cards) => new Map(await Promise.all(iconsOf(cards).map(async (name) => [name, await readTextFile(`${appHome()}/${ICONS}/${name}.svg`)])));
 
 export class Saving {
   canSavePicture(view) {
@@ -75,8 +84,7 @@ export class Saving {
   }
 
   async writePicture(shot, folder, cx) {
-    const names = iconsOf([...shot.level.inside, ...shot.level.outside]);
-    const icons = new Map(await Promise.all(names.map(async (name) => [name, await readTextFile(`${appHome()}/${ICONS}/${name}.svg`)])));
+    const icons = await iconsFor([...shot.level.inside, ...shot.level.outside]);
     const svg = await pictureInSlices({ ...shot, icons }, pauseOn(cx));
     const free = await exec("sh", ["-c", FREE_PICTURE, "free", `${folder}/${shot.file}`, shot.mark]);
     if (free.code !== 0) throw new Error(free.stderr.trim() || `${shot.file} is taken in ${folder}`);
@@ -84,9 +92,7 @@ export class Saving {
     await writeTextFile(`${path}.svg`, svg, await readTextFile(`${path}.svg`));
     const made = await exec("sh", ["-c", MAKE_PNG, "png", path, String(longestSide(svg)), shot.mark]);
     if (made.code !== 0 && made.code !== NO_CONVERTER) console.log(`chartroom: no PNG of ${path}.svg: ${made.stderr.trim()}`);
-    setShared(SAVED, `${path}.${made.code === 0 ? "png" : "svg"}`);
-    const where = folder === home() ? "~" : folder.startsWith(`${home()}/`) ? `~${folder.slice(home().length)}` : folder;
-    notify({ title: made.code === 0 ? "Saved as SVG and PNG" : "Saved as SVG", body: `${baseName(path)} in ${where}`, level: "success", action: { name: `${MOD}.${SHOW_PICTURE}` } });
+    tellSaved(made.code === 0 ? "Saved as SVG and PNG" : "Saved as SVG", `${path}.${made.code === 0 ? "png" : "svg"}`, folder);
   }
 }
 

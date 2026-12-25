@@ -347,13 +347,34 @@ describe("home and the chart under it", () => {
   test("going home closes what was open over the chart, and takes the keyboard from the question", async () => {
     const panel = await ready();
     await openCard(panel, "/code/tide");
-    Object.assign(panel, { isPicking: true, isSearching: true, isModelOpen: true, isDrawMenuOpen: true, isTyping: true });
+    Object.assign(panel, { isPicking: true, isSearching: true, isModelOpen: true, isDrawMenuOpen: true, isSaveMenuOpen: true, isTyping: true });
     focused = 0;
     panel.goHome(cx);
-    expect(panel).toMatchObject({ isPicking: false, isSearching: false, isModelOpen: false, isDrawMenuOpen: false });
+    expect(panel).toMatchObject({ isPicking: false, isSearching: false, isModelOpen: false, isDrawMenuOpen: false, isSaveMenuOpen: false });
     expect(focused).toBe(1);
     press(panel, "right");
     expect(picked(panel)).toBe("Ferry planner");
+  });
+
+  test("a menu left open and a question about the chart go when another project comes in view", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    panel.askPage(cx);
+    panel.openSaveMenu(true, cx);
+    expect([panel.isAskingPage(), panel.isSaveMenuOpen]).toEqual([true, true]);
+    panel.moveTo("elsewhere", { cwd: "/code/ferry", on: null });
+    expect([panel.isAskingPage(), panel.isSaveMenuOpen]).toEqual([false, false]);
+  });
+
+  test("asks one thing at a time: about a web page or about drawing again", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    const asking = () => [panel.isAskingPage(), panel.isAskingAgain];
+    panel.askPage(cx);
+    panel.askAgain(cx);
+    expect(asking()).toEqual([false, true]);
+    panel.askPage(cx);
+    expect(asking()).toEqual([true, false]);
   });
 });
 

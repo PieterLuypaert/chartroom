@@ -13,14 +13,14 @@ const PAD = EDGE + 16;
 const LEAST_WIDTH = 520;
 const WIDEST_WORDS = 760;
 const LINE = 1.618;
-const FONTS = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+export const FONTS = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const CODE_FONTS = "'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace";
 const ARROW = "chevron-right";
 
 const round = (value) => Math.round(value * 10) / 10;
 
-// XML 1.0 allows no control characters, not even escaped.
-const clean = (words) => String(words ?? "").replace(/[\u0000-\u001f\u007f-\u009f\ufffe\uffff]+/g, " ");
+// XML 1.0 allows no control characters or half an emoji, not even escaped, and Safari crashes on a line separator in an SVG.
+export const clean = (words) => String(words ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufffe\uffff]+/g, " ").replace(/[\ud800-\udfff]/gu, "\ufffd");
 
 const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
@@ -61,7 +61,7 @@ function text(words, { x, y, size, color, weight = null, more = "" }) {
 
 const box = (x, y, w, h, radius, paint) => `<rect x="${round(x)}" y="${round(y)}" width="${round(w)}" height="${round(h)}"${radius ? ` rx="${round(radius)}"` : ""} ${paint}/>`;
 
-const iconName = (path) => path.slice(path.lastIndexOf("/") + 1).replace(/\.svg$/, "");
+export const iconName = (path) => path.slice(path.lastIndexOf("/") + 1).replace(/\.svg$/, "");
 
 export const iconsOf = (cards) => [...new Set([ARROW, ...cards.map((card) => iconName(iconOf(card)))])];
 
@@ -156,6 +156,20 @@ function roomy(card, icons, t, isPicked, direction) {
     + (route ? routeOf(route, card.routes.length - 1, t, { x, y: middles.at(-1), end }) : "");
 }
 
+const drawnCard = (card, icons, t, isPicked, direction) => (isPill(card) ? pill(card, icons, t, isPicked) : roomy(card, icons, t, isPicked, direction));
+
+const bandParts = (laid, t) => ({
+  rules: laid.bands.map((band) => box(band.x, band.y + RULE_AT, band.w, 1, 0, colored("fill", t.border))).join(""),
+  grounds: laid.bands.map((band) => box(band.labelX, band.y + 1, widthOf(labelWords(band), LABEL_SIZE) + 2 * LABEL_PAD, 16, 4, colored("fill", t.chrome))),
+  labels: laid.bands.map((band) => text(`${band.label} ${band.count}`, { x: band.labelX + LABEL_PAD, y: band.y + RULE_AT, size: LABEL_SIZE, color: t.dim, weight: 500 })),
+});
+
+function* pausing(clock) {
+  if (!clock.isDue()) return;
+  yield;
+  clock.restart();
+}
+
 function headingOf({ name, part, summary, cards, about, tone }, t, room) {
   const kind = `${part ? kindOf(part).word : "the whole app"} · ${plural(cards, "card")}`;
   let y = 18;
@@ -185,29 +199,23 @@ function* pictureSteps({ t, level, elk, direction, name, part = null, summary = 
   const width = Math.ceil(Math.max(laid.width + 2 * EDGE, LEAST_WIDTH));
   const heading = headingOf({ name, part, summary, cards: laid.cards.length, about, tone }, t, Math.min(width - 2 * PAD, WIDEST_WORDS));
   const height = Math.ceil(heading.height + laid.height + EDGE);
-  const pause = function* () {
-    if (!clock.isDue()) return;
-    yield;
-    clock.restart();
-  };
   const quiet = { paths: [], rings: [] };
   const bright = { paths: [], rings: [] };
   for (const line of laid.lines) {
     const drawn = lit.has(line) ? bright : quiet;
     drawn.paths.push(pathOf(line));
     drawn.rings.push(ringsOf(line, t, lit.has(line) ? t.accent : t.dim));
-    yield* pause();
+    yield* pausing(clock);
   }
   const parts = [];
   for (const one of laid.cards) {
     const card = { ...one, isLighted: lighted.has(one.id), change: changes?.get(one.id) ?? null, ...impactFor(one, impact) };
     const isPicked = card.id === selected;
-    const drawn = isPill(card) ? pill(card, icons, t, isPicked) : roomy(card, icons, t, isPicked, direction);
+    const drawn = drawnCard(card, icons, t, isPicked, direction);
     parts.push(card.isDimmed ? `<g opacity="${DIMMED}">${drawn}</g>` : `<g>${drawn}</g>`);
-    yield* pause();
+    yield* pausing(clock);
   }
-  const grounds = laid.bands.map((band) => box(band.labelX, band.y + 1, widthOf(labelWords(band), LABEL_SIZE) + 2 * LABEL_PAD, 16, 4, colored("fill", t.chrome)));
-  const labels = laid.bands.map((band) => text(`${band.label} ${band.count}`, { x: band.labelX + LABEL_PAD, y: band.y + RULE_AT, size: LABEL_SIZE, color: t.dim, weight: 500 }));
+  const { rules, grounds, labels } = bandParts(laid, t);
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${FONTS}" role="img" data-chartroom="${escaped(mark)}">`,
     `<title>${escaped([name, about].filter(Boolean).join(": "))}</title>`,
@@ -215,7 +223,7 @@ function* pictureSteps({ t, level, elk, direction, name, part = null, summary = 
     box(0, 0, width, height, 12, colored("fill", t.chrome)),
     heading.rows,
     `<g transform="translate(${EDGE} ${round(heading.height)})">`,
-    laid.bands.map((band) => box(band.x, band.y + RULE_AT, band.w, 1, 0, colored("fill", t.border))).join(""),
+    rules,
     ...grounds,
     strokes(quiet.paths, dim, LINE_WIDTH),
     strokes(bright.paths, t.accent, LIT_LINE_WIDTH),
@@ -232,3 +240,43 @@ function* pictureSteps({ t, level, elk, direction, name, part = null, summary = 
 export const pictureOf = (shot) => straight(pictureSteps(shot));
 
 export const pictureInSlices = (shot, pause, sliceMs) => inSlices(pictureSteps(shot, sliceMs), pause);
+
+export const lineLooks = (t) => ({ lit: t.accent, litWidth: LIT_LINE_WIDTH, focused: thin(t.dim, quietAlpha(false, true)), busyFocused: thin(t.dim, quietAlpha(true, true)) });
+
+function* liveSteps({ t, level, elk, direction, icons, numberOf }, sliceMs) {
+  const clock = sliceClock(sliceMs);
+  const laid = fromElk(level, { ...elk, direction }, { insideLabel: level.focus === null ? "Parts" : "Inside" });
+  const [width, height] = [laid.width, laid.height].map((side) => Math.ceil(side + 2 * EDGE));
+  const isBusy = laid.lines.length > BUSY_LINES;
+  const numbers = new Map(level.lines.map((line, index) => [line.key, index]));
+  const { rules, grounds, labels } = bandParts(laid, t);
+  const paths = [];
+  const rings = [];
+  for (const line of laid.lines) {
+    const number = numbers.get(line.key);
+    paths.push(`<path data-line="${number}" d="${pathOf(line)}"/>`);
+    rings.push(`<g data-line="${number}">${ringsOf(line, t, t.dim)}</g>`);
+    yield* pausing(clock);
+  }
+  const cards = [];
+  for (const card of laid.cards) {
+    cards.push(`<g class="card" data-card="${numberOf(card)}" role="button" tabindex="-1" aria-label="${escaped(`${card.label}, ${kindOf(card).word}`)}">${drawnCard(card, icons, t, false, direction)}</g>`);
+    yield* pausing(clock);
+  }
+  return [
+    `<svg class="level${isBusy ? " busy" : ""}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="group">`,
+    `<g transform="translate(${EDGE} ${EDGE})">`,
+    rules,
+    ...grounds,
+    `<g class="lines" fill="none" ${colored("stroke", thin(t.dim, quietAlpha(isBusy, false)))} stroke-width="${LINE_WIDTH}">${paths.join("")}</g>`,
+    ...cards,
+    `<g class="rings">${rings.join("")}</g>`,
+    ...labels,
+    "</g>",
+    "</svg>",
+  ].join("\n");
+}
+
+export const liveLevelOf = (shot) => straight(liveSteps(shot));
+
+export const liveLevelInSlices = (shot, pause, sliceMs) => inSlices(liveSteps(shot, sliceMs), pause);

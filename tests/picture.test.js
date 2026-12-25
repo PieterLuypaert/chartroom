@@ -166,12 +166,14 @@ describe("a level as a picture", () => {
 
   test("stays a valid file whatever a name or a summary holds", () => {
     const one = shot();
-    const odd = 'a <b>&amp; "c" \u0000\u0007\u001b ]]> 潮汐 🌊 --';
+    const odd = 'a <b>&amp; "c" \u0000\u0007\u001b\u2028\u2029 \ud83c ]]> 潮汐 🌊 --';
     const level = { ...one.level, inside: one.level.inside.map((card) => ({ ...card, label: odd, summary: odd })) };
     for (const direction of ["RIGHT", "DOWN"]) {
       const svg = pictureOf({ ...one, level, elk: layouts[`null:${direction}`], direction, name: odd, summary: odd, about: odd, mark: odd });
       expect(() => tagsIn(svg)).not.toThrow();
-      expect(svg).not.toMatch(/[\u0000-\u0009\u000b-\u001f]/);
+      expect(svg).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u2028\u2029]/);
+      expect(svg.isWellFormed()).toBe(true);
+      expect(svg).toContain("🌊");
     }
   });
 

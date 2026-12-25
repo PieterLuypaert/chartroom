@@ -43,6 +43,17 @@ n=1; while [ $n -le 99 ]; do p=$1; [ $n -gt 1 ] && p="$1-$n";
     if may "$p.png" || sips -g model "$p.png" 2>/dev/null | grep -qF "$2"; then printf %s "$p"; exit 0; fi; fi;
   n=$((n + 1)); done; exit 1`;
 
+export const MAKE_PARTS_FOLDER = 'mktemp -d "${TMPDIR:-/tmp}/chartroom.XXXXXX"';
+
+export const DROP_PARTS = 'rm -f "$1"/[0-9]*.html && rmdir "$1"';
+
+export const PUT_PAGE = `own() { [ -f "$1" ] && [ ! -L "$1" ] && head -c 2000 "$1" 2>/dev/null | grep -qF "$2"; };
+new="$(dirname "$2")/.chartroom-$$.html"; trap 'rm -f "$new"' EXIT;
+cat "$1"/[0-9]*.html > "$new" || exit 1;
+n=1; while [ $n -le 99 ]; do p=$2; [ $n -gt 1 ] && p="$2-$n"; p="$p.html";
+  if { [ ! -e "$p" ] && [ ! -L "$p" ]; } || own "$p" "$3"; then mv -f "$new" "$p" && printf %s "$p" && exit 0; exit 1; fi;
+  n=$((n + 1)); done; echo "$(basename "$2").html is taken there" >&2; exit 1`;
+
 // macOS' own SVG reader draws semibold only for one named font.
 export const MAKE_PNG = `command -v sips >/dev/null 2>&1 || exit 3;
 d=$(mktemp -d) || exit 1; trap 'rm -rf "$d"' EXIT;
