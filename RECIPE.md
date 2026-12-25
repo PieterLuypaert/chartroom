@@ -124,6 +124,8 @@ least 42px wide, so `−` stays under the pointer while the number changes. A pr
 would reach the chart and put the picked card down, and gives the panel the keyboard.
 After a 1px line, a button that saves the level as a picture: an arrow into a tray, 12px, drawn as a path
 (`save-icon.js`), in `t.muted`, or `t.dim` while it does nothing (no ELK layout, on the way into a card, or one being saved).
+Against it an 11px chevron opens a menu above it, as the one beside Update: **Save as a picture** ("This level, as an SVG and a
+PNG", `c`) and **Save as a web page…** ("The whole chart, to click through", `⇧C`).
 
 **Details.** With no card picked: the level's name, a pill ("6 parts · 4 files"), its summary, and "Pick a
 card to see what it uses and what uses it. Double-click one with › to go inside." With a card picked: its
@@ -288,6 +290,16 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   `tide-tables-whole-app`, `tide-tables-inside-server`, `tide-tables-whole-app-impact-server`. A message says where it
   is, and a click on it shows the file in Finder (the folder, on Linux). The same picture saved again replaces the one
   there, known by a mark in the file; for any other file with that name, a link too, it takes the next number.
+- **Saving a web page.** `⇧C` or the menu shows a strip like the one for drawing again: "Save the whole chart of Tide Tables as
+  a web page?", then what goes in ("all 9 files on 8 levels, with their names, paths, endpoints and descriptions, and what uses
+  what. No code, explanations or answers. Everyone you give the page can read all of it."), **Save** and **Not now** (`esc`).
+  **Save** asks for a folder, and a strip counts the levels ("Saving Tide Tables as a web page · 3 of 8 levels"). It saves
+  the chart that was in view then, as `tide-tables-chart.html`, with the message, the mark and the numbering of a picture.
+  The page is laid out left to right in the colors of the theme: the path with `‹` on top, the level, and the details beside
+  it, or under it on a phone held upright. One press on a card picks it, a second within 400ms goes inside; the wheel, a pinch,
+  `−`/`+` and `0` zoom as in the panel; the arrow keys, `↵`, `⌫` and `esc` do what they do there. Each level has an address
+  (`#/api.routes`), so Back in the browser goes back and a link opens a level. Going up picks the card you came from. A
+  level ELK cannot lay out lists its cards. Without scripts the top level and its summary still show.
 - **Search.** `/` or a click on the header's search box opens the search. The box becomes its field, where it
   was (`t.accent` frame, 12px, placeholder "Search the chart"), and under it a dropdown drops over the chart,
   which stays: 4px below the box, as wide as the panel allows up to 420px (at least 220px), 8px radius,
@@ -464,13 +476,23 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   `cards.js`, `litOn` and `impactFor` in `chart.js`, `rounded` in `lines.js`. A change there changes both. It takes the
   icons in as symbols. A text is cut by letter widths (`letters.js`), as nobody knows the font it will be read in.
   `saving.js`: the folder, the name, the mark (`data-chartroom` in the SVG, the camera model in the PNG) and the message.
-  600 cards with 1800 lines make 776 KB.
+  600 cards with 1800 lines make 776 KB. `liveLevelOf` (and `liveLevelInSlices`) writes a level for the web page: without heading
+  or icons, and with a number on each card (`data-card`) and line (`data-line`).
+- `page.js`, pure: `partsWithLevel` (every part that opens, also one in a ring), `pageWords` (what goes in), `cardNumbers` (one number
+  per card for the whole page), `listedLevelOf` and `pageOf` (and `pageInSlices`): the first level in place, the others in
+  `<template>`s, what the details say as JSON, and the script and styles of `draw/page/`. A content policy with a nonce made per
+  page lets in only those two and no request. All text goes through `escaped`, or `clean` and `\u003c` in the JSON, and
+  `chart.meta` gives only its date: it holds the project's folder and commits.
+- `draw/page/view.js` is a module that starts itself only in a browser, so the tests import its sums (the zoom, what stays in view, the
+  level of an address). It makes elements and never writes HTML.
+- `page-saving.js`: the question, `batchesOf` (levels for ELK, six at a time and under 100 KiB, or one), the levels one by one, and
+  `partsOf`. `saving-view.js`: its two strips and the menu. A chart of 855 files on 37 levels makes 2 MB in a few seconds.
 - `chart.js`: `chartView` (cards; lines as `PathBuilder` paths through `window.paint_path`; port rings;
   bands), `detailsView` (the details). `asking-view.js`: the explanation, the answers, the wait and the question
   box (`TextView.markdown`, `Textarea`). `answer-text.js`, pure: `withHeadings` writes a bold title of an answer ("**How
   it works:**") as a heading when it is shown, as Herdr's own font, Geist, comes in one weight and bold does not show. In a `Textarea` `↵` adds a line before it submits, so `ASK_KEYS` binds
   it to asking, in the box's own key context. `search-box.js`: `searchBox` (the header's box, its field with
-  `SEARCH_KEYS`, and the dropdown). `dropdown.js`: `dropdownFrame` (the frame both dropdowns share). `keys-model.js`: `keyColumns` (every key with what it does and whether it does
+  `SEARCH_KEYS`, and the dropdown). `dropdown.js`: `dropdownFrame` (the frame the dropdowns share) and `waysList` (the menus beside Update and the save button). `keys-model.js`: `keyColumns` (every key with what it does and whether it does
   anything now, from `keyState` in `keys.js`); `keys-view.js`: the `?`, its list and the notes. `drawing-screen.js`: the screens of a project without a chart, a first drawing, one that ended early and
   the card before a big one, with their sums in `drawing-model.js`, pure (steps, share, time left, how many cards fit).
   `drawing.js`: the update strip, changed strip,
@@ -484,7 +506,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `find.js`: shell snippets run as `exec("sh", ["-c", SNIPPET, name, ...args], { on })`. `FIND_MAP` (chart,
   progress, log tail, whether a drawing runs), `FIND_CHARTS` (which folders have a chart), `COUNT_FILES`, `START_DRAW` /
   `STOP_DRAW` (`nohup bun draw.js <folder> [--update | --fresh]`, and kill), `START_ASK` / `STOP_ASK` / `FIND_ASKS` /
-  `FIND_EXPLAIN`, `FIND_ENDED` (of each project and record: whether a drawing runs, the record, the log's end, the chart's name), `FIND_EDITOR` (what the login shell sets, once the file is there), `FREE_PICTURE` (the first name that is free or its own), `MAKE_PNG` (3 without `sips`), `SHOW_FILE`, and `CHANGED` (commits past the charted heads, uncommitted files newer than the chart).
+  `FIND_EXPLAIN`, `FIND_ENDED` (of each project and record: whether a drawing runs, the record, the log's end, the chart's name), `FIND_EDITOR` (what the login shell sets, once the file is there), `FREE_PICTURE` (the first name that is free or its own), `PUT_PAGE` (joins the parts of a web page and moves it to such a name; `MAKE_PARTS_FOLDER` and `DROP_PARTS` around it), `MAKE_PNG` (3 without `sips`), `SHOW_FILE`, and `CHANGED` (commits past the charted heads, uncommitted files newer than the chart).
 - `editor.js`, pure: `editorFrom` (the editor asked for), `editorArgv` (the command, through `sh` so that an
   editor's own options and quotes count) and `placeFor` (where it opens). `editing.js` runs them.
 - From `"herdr"`: `appHome, exec, focused, home, layout, nextCommand, notify, panes, pickFolder, playSound, props, readTextFile,
@@ -612,6 +634,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `sips`, which makes the PNG, reads an SVG its own way: a color of eight digits (`#rrggbbaa`) comes out black, so
   a picture writes `fill-opacity`; a list of fonts loses its bold, so `MAKE_PNG` names one; and it knows `font-weight="600"`,
   not `bold`.
+- Herdr reads and writes a file whole, reads at most 1 MiB, and replaces one only when handed what it holds. A web page can be
+  larger, so it goes in parts to a folder of its own under the temporary one, and `PUT_PAGE` puts it in place in one move.
+- WebKit crashes on U+2028 or U+2029 in the text of an SVG, so `clean` in `picture.js` takes them out of pictures and pages.
 - `on_size_change` sizes are in app-zoomed units: divide by `settings().zoom`.
 - Herdr runs mods on QuickJS and interrupts a render that takes longer than about 50 ms ("This view could not
   be re-rendered"), and any script that runs on for some hundreds of milliseconds (a module's top level or
@@ -675,6 +700,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   `0` again its width; from the whole level the wheel zooms in on the card under the pointer.
 - `c` asks for a folder and leaves an SVG and a PNG there with the cards, lines and colors of the panel; a second time
   replaces them, and a click on the message shows them in Finder.
+- `⇧C`, **Save** and a folder leave one HTML file there. Opened from disk in Safari, Chrome and Firefox, with the network off, every
+  level can be reached by mouse, by keyboard and on a phone, and nothing shows in the console. A second time replaces it.
 - `i` on a card picked lights what depends on it: on the tide tables, picking `db.ts` inside Server and
   pressing `i` frames Server as the source and lights Website (2 steps) and Jobs (2 steps) with the lines
   from them to Server; Mail and the database dim. Inside Website › Pages both pages show 3, the kit 2.
