@@ -13,14 +13,14 @@ const PAD = EDGE + 16;
 const LEAST_WIDTH = 520;
 const WIDEST_WORDS = 760;
 const LINE = 1.618;
-const FONTS = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+export const FONTS = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const CODE_FONTS = "'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace";
 const ARROW = "chevron-right";
 
 const round = (value) => Math.round(value * 10) / 10;
 
 // XML 1.0 allows no control characters or half an emoji, not even escaped, and Safari crashes on a line separator in an SVG.
-const clean = (words) => String(words ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufffe\uffff]+/g, " ").replace(/[\ud800-\udfff]/gu, "\ufffd");
+export const clean = (words) => String(words ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufffe\uffff]+/g, " ").replace(/[\ud800-\udfff]/gu, "\ufffd");
 
 const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
@@ -61,7 +61,7 @@ function text(words, { x, y, size, color, weight = null, more = "" }) {
 
 const box = (x, y, w, h, radius, paint) => `<rect x="${round(x)}" y="${round(y)}" width="${round(w)}" height="${round(h)}"${radius ? ` rx="${round(radius)}"` : ""} ${paint}/>`;
 
-const iconName = (path) => path.slice(path.lastIndexOf("/") + 1).replace(/\.svg$/, "");
+export const iconName = (path) => path.slice(path.lastIndexOf("/") + 1).replace(/\.svg$/, "");
 
 export const iconsOf = (cards) => [...new Set([ARROW, ...cards.map((card) => iconName(iconOf(card)))])];
 
@@ -240,3 +240,43 @@ function* pictureSteps({ t, level, elk, direction, name, part = null, summary = 
 export const pictureOf = (shot) => straight(pictureSteps(shot));
 
 export const pictureInSlices = (shot, pause, sliceMs) => inSlices(pictureSteps(shot, sliceMs), pause);
+
+export const lineLooks = (t) => ({ lit: t.accent, litWidth: LIT_LINE_WIDTH, focused: thin(t.dim, quietAlpha(false, true)), busyFocused: thin(t.dim, quietAlpha(true, true)) });
+
+function* liveSteps({ t, level, elk, direction, icons, numberOf }, sliceMs) {
+  const clock = sliceClock(sliceMs);
+  const laid = fromElk(level, { ...elk, direction }, { insideLabel: level.focus === null ? "Parts" : "Inside" });
+  const [width, height] = [laid.width, laid.height].map((side) => Math.ceil(side + 2 * EDGE));
+  const isBusy = laid.lines.length > BUSY_LINES;
+  const numbers = new Map(level.lines.map((line, index) => [line.key, index]));
+  const { rules, grounds, labels } = bandParts(laid, t);
+  const paths = [];
+  const rings = [];
+  for (const line of laid.lines) {
+    const number = numbers.get(line.key);
+    paths.push(`<path data-line="${number}" d="${pathOf(line)}"/>`);
+    rings.push(`<g data-line="${number}">${ringsOf(line, t, t.dim)}</g>`);
+    yield* pausing(clock);
+  }
+  const cards = [];
+  for (const card of laid.cards) {
+    cards.push(`<g class="card" data-card="${numberOf(card)}" role="button" tabindex="-1" aria-label="${escaped(`${card.label}, ${kindOf(card).word}`)}">${drawnCard(card, icons, t, false, direction)}</g>`);
+    yield* pausing(clock);
+  }
+  return [
+    `<svg class="level${isBusy ? " busy" : ""}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="group">`,
+    `<g transform="translate(${EDGE} ${EDGE})">`,
+    rules,
+    ...grounds,
+    `<g class="lines" fill="none" ${colored("stroke", thin(t.dim, quietAlpha(isBusy, false)))} stroke-width="${LINE_WIDTH}">${paths.join("")}</g>`,
+    ...cards,
+    `<g class="rings">${rings.join("")}</g>`,
+    ...labels,
+    "</g>",
+    "</svg>",
+  ].join("\n");
+}
+
+export const liveLevelOf = (shot) => straight(liveSteps(shot));
+
+export const liveLevelInSlices = (shot, pause, sliceMs) => inSlices(liveSteps(shot, sliceMs), pause);
