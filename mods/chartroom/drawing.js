@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, Popup, v_flex } from "gpui-base";
-import { dropdownFrame } from "./dropdown.js";
+import { waysList } from "./dropdown.js";
 import { STEPS } from "./drawing-model.js";
 
 const ICONS = "mods/workspace-chrome";
@@ -48,27 +48,13 @@ export function drawMenu({ t, isOpen, cursor, list, onOpen, onPick, onKey }) {
     .role("combo_box").cursor_pointer().tooltip("More ways to draw the chart")
     .on_click((_e, cx) => onOpen(true, cx))
     .child(svg(`${ICONS}/chevron-down.svg`).size(12));
-  const row = (way, index) => h_flex().id(`draw-way-${way.id}`).h(40).flex_none().px(8).gap(10).items_center().rounded(6).cursor_pointer()
-    .role("list_box_option").when(index === cursor, (el) => el.bg(t.selected).aria_active_descendant()).hover((s) => s.bg(t.hover))
-    .on_click((_e, cx) => onPick(way.id, cx))
-    .child(div().w(14).flex_none().flex().justify_center().text_color(t.muted)
-      .child(way.id === "update" ? div().text_size(14).child("↻") : svg(`${ICONS}/layers.svg`).size(13)))
-    .child(v_flex().flex_1().min_w(0).gap(2)
-      .child(div().truncate().text_size(12).text_color(t.foreground).child(way.label))
-      .child(div().truncate().text_size(11).text_color(t.dim).child(way.about)))
-    .child(div().flex_none().px(5).rounded(4).border_1().border_color(t.border).text_size(10.5).text_color(t.muted).child(way.key));
-  const menu = dropdownFrame(t, "draw-ways-menu", 260).track_focus(list)
-    .on_key_down((e, cx) => onKey(e, cx))
-    .on_mouse_down_out((_e, cx) => {
-      cx.stop_propagation();
-      onOpen(false, cx);
-    })
-    .children(DRAW_WAYS.map(row));
+  const leadOf = (way) => (way.id === "update" ? div().text_size(14).child("↻") : svg(`${ICONS}/layers.svg`).size(13));
+  const menu = waysList({ t, id: "draw-way", ways: DRAW_WAYS, leadOf, cursor, list, onOpen, onPick, onKey });
   return Popup.new("draw-ways-list", trigger).h_full().anchor("top_right").when(isOpen, (el) => el.content(menu));
 }
 
-export function againStrip({ t, words, onDraw, onCancel }) {
-  const action = (id, label, isSolid, tip, act) => div().id(id).flex_none().h(24).px(10).flex().items_center().rounded(6).text_size(12).cursor_pointer()
+export function askStrip({ t, id, words, yes, noTip, onYes, onNo }) {
+  const action = (key, label, isSolid, tip, act) => div().id(key).flex_none().h(24).px(10).flex().items_center().rounded(6).text_size(12).cursor_pointer()
     .when(isSolid, (el) => el.bg(t.solid).text_color(t.solid_foreground))
     .when(!isSolid, (el) => el.border_1().border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)))
     .tooltip(tip).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => act(cx)).child(label);
@@ -78,9 +64,13 @@ export function againStrip({ t, words, onDraw, onCancel }) {
       .child(div().font_medium().text_color(t.foreground).child(words.ask))
       .child(div().text_size(11.5).line_height("16px").text_color(t.muted).child(words.detail))
       .child(h_flex().mt(6).gap(6).items_center()
-        .child(action("draw-again-yes", "Draw again", true, "Your Claude draws the chart anew", onDraw))
-        .child(action("draw-again-no", "Not now", false, "Keep the chart as it is (esc)", onCancel))));
+        .child(action(`${id}-yes`, yes.label, true, yes.tip, onYes))
+        .child(action(`${id}-no`, "Not now", false, noTip, onNo))));
 }
+
+export const againStrip = ({ t, words, onDraw, onCancel }) => askStrip({
+  t, id: "draw-again", words, yes: { label: "Draw again", tip: "Your Claude draws the chart anew" }, noTip: "Keep the chart as it is (esc)", onYes: onDraw, onNo: onCancel,
+});
 
 export function changedStrip({ t, changed, isOwn, onUpdate }) {
   const parts = [changed.commits ? `${changed.commits} commit${changed.commits === 1 ? "" : "s"}` : "", changed.files ? `${changed.files} file${changed.files === 1 ? "" : "s"} not committed` : ""].filter(Boolean);
