@@ -3,6 +3,7 @@ import { levelInSlices } from "./level-model.js";
 import { readChartInSlices } from "./model.js";
 import { BIG_FILES, CHANGED, chartInParts, COUNT_FILES, FIND_MAP, mapFrom, START_DRAW, STOP_DRAW } from "./find.js";
 import { DRAW_WAYS } from "./drawing.js";
+import { cursorAfter, NO_ROW } from "./dropdown.js";
 import { isUnfinished } from "./drawing-model.js";
 import { waitFor } from "./lookout.js";
 import { MOD, baseName, isOpen, pauseOn } from "./shared.js";
@@ -241,7 +242,7 @@ export class Charting {
   openDrawMenu(isOpen, cx) {
     this.isDrawMenuOpen = isOpen;
     if (isOpen) {
-      this.drawMenuCursor = 0;
+      this.drawMenuCursor = NO_ROW;
       this.drawMenuList.focus();
     } else this.handle.focus();
     cx.notify();
@@ -255,9 +256,10 @@ export class Charting {
 
   drawMenuKey(e, cx) {
     const k = e.key;
-    if (k === "down" || k === "up") this.drawMenuCursor = (this.drawMenuCursor + (k === "down" ? 1 : DRAW_WAYS.length - 1)) % DRAW_WAYS.length;
-    else if (k === "enter") this.pickDrawWay(DRAW_WAYS[this.drawMenuCursor].id, cx);
-    else if (k === "escape") this.openDrawMenu(false, cx);
+    if (k === "down" || k === "up") this.drawMenuCursor = cursorAfter(k, this.drawMenuCursor, DRAW_WAYS.length);
+    else if (k === "enter") {
+      if (this.drawMenuCursor !== NO_ROW) this.pickDrawWay(DRAW_WAYS[this.drawMenuCursor].id, cx);
+    } else if (k === "escape") this.openDrawMenu(false, cx);
     else return;
     cx.stop_propagation();
     cx.notify();

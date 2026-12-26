@@ -3,6 +3,7 @@ import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const { Charting } = await import("../mods/chartroom/charting.js");
+const { DRAW_WAYS, drawMenu } = await import("../mods/chartroom/drawing.js");
 const { HeaderView } = await import("../mods/chartroom/header-view.js");
 const { DetailsView } = await import("../mods/chartroom/details-view.js");
 const { Keys } = await import("../mods/chartroom/keys.js");
@@ -325,4 +326,22 @@ describe("the drawing screen", () => {
     Object.assign(panel, { place: { cwd: "/tide", on: "ship" }, progress: unfinished });
     expect(words()).not.toContain("Go on from here");
   });
+});
+
+test("the menu beside Update opens with no row lit, and enter draws nothing until an arrow lights one", () => {
+  const picked = [];
+  Object.assign(panel, { drawMenuList: { focus() {} }, draw: () => picked.push("update"), askAgain: () => picked.push("scratch") });
+  const menu = () => drawMenu({ t: theme, isOpen: panel.isDrawMenuOpen, cursor: panel.drawMenuCursor, list: panel.drawMenuList });
+  const lit = () => DRAW_WAYS.map((way) => way.id).filter((id) => called(withId(menu(), `draw-way-${id}`), "bg").length > 0);
+  const press = (key) => panel.drawMenuKey({ key }, { notify() {}, stop_propagation() {} });
+  panel.openDrawMenu(true, cx);
+  expect(lit()).toEqual([]);
+  press("enter");
+  expect([panel.isDrawMenuOpen, picked]).toEqual([true, []]);
+  press("up");
+  expect(lit()).toEqual([DRAW_WAYS.at(-1).id]);
+  press("down");
+  expect(lit()).toEqual([DRAW_WAYS[0].id]);
+  press("enter");
+  expect([panel.isDrawMenuOpen, picked]).toEqual([false, ["update"]]);
 });
