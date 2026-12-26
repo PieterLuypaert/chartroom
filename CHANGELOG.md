@@ -10,6 +10,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 
 ### Fixed
 
+- The menu beside Update opens with no row lit, so nothing looks chosen before you point at it or press an arrow key.
 - A saved picture with a line separator (U+2028) in a name or a description no longer crashes Safari.
 
 ## [1.5.0] - 2026-12-24

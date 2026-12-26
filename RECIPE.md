@@ -42,7 +42,7 @@ Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` 
   (12px, a 1px `t.border` line between them, "More ways to draw the chart") opens a 260px menu in the
   dropdowns' frame, as the model list works: **Update** ("Only what changed since the chart", `u`) and
   **Draw again from scratch…** ("The parts and every file, anew", `⇧U`), two-line rows of 40px with the
-  key on the right. In the side panel only, two 26px icon buttons follow: **full size** (square) and
+  key on the right, none lit until the pointer or an arrow key reaches it. In the side panel only, two 26px icon buttons follow: **full size** (square) and
   **close** (x).
   In a wide view (from 900px) the header holds the path too, and there is no row under it. Below the top level a
   back chevron stands before the project button and the crumbs follow it, as in the trail. The button is then split
