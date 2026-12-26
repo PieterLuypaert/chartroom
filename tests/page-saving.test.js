@@ -279,6 +279,19 @@ describe("the menu beside the save button", () => {
     expect(panel.isAskingPage()).toBe(true);
   });
 
+  test("opens with no row lit, and enter saves nothing until an arrow lights one", () => {
+    const lit = () => ["picture", "page"].filter((id) => called(withId(menuOf(), `save-way-${id}`), "bg").length > 0);
+    const press = (key) => panel.saveMenuKey({ key }, plain);
+    panel.openSaveMenu(true, plain);
+    expect(lit()).toEqual([]);
+    press("enter");
+    expect([panel.isSaveMenuOpen, panel.isAskingPage(), seen]).toEqual([true, false, ["menu"]]);
+    press("down");
+    expect(lit()).toEqual(["picture"]);
+    panel.openSaveMenu(true, plain);
+    expect(lit()).toEqual([]);
+  });
+
   test("goes by the keyboard, and closes with esc or a press beside it", () => {
     const press = (key) => panel.saveMenuKey({ key }, plain);
     panel.openSaveMenu(true, plain);

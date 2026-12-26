@@ -1,4 +1,5 @@
 import { exec, notify, pickFolder, readTextFile, theme, writeTextFile } from "herdr";
+import { cursorAfter, NO_ROW } from "./dropdown.js";
 import { DROP_PARTS, MAKE_PARTS_FOLDER, PUT_PAGE } from "./find.js";
 import { elkLevel } from "./layout.js";
 import { levelInSlices } from "./level-model.js";
@@ -161,7 +162,7 @@ export class PageSaving {
   openSaveMenu(isOpen, cx) {
     this.isSaveMenuOpen = isOpen;
     if (isOpen) {
-      this.saveMenuCursor = 0;
+      this.saveMenuCursor = NO_ROW;
       this.saveMenuList.focus();
     } else this.handle.focus();
     cx.notify();
@@ -175,9 +176,10 @@ export class PageSaving {
 
   saveMenuKey(e, cx) {
     const k = e.key;
-    if (k === "down" || k === "up") this.saveMenuCursor = (this.saveMenuCursor + 1) % SAVE_WAYS.length;
-    else if (k === "enter") this.pickSaveWay(SAVE_WAYS[this.saveMenuCursor].id, cx);
-    else if (k === "escape") this.openSaveMenu(false, cx);
+    if (k === "down" || k === "up") this.saveMenuCursor = cursorAfter(k, this.saveMenuCursor, SAVE_WAYS.length);
+    else if (k === "enter") {
+      if (this.saveMenuCursor !== NO_ROW) this.pickSaveWay(SAVE_WAYS[this.saveMenuCursor].id, cx);
+    } else if (k === "escape") this.openSaveMenu(false, cx);
     else return;
     cx.stop_propagation();
     cx.notify();

@@ -6,6 +6,7 @@ import { ASK_KEYS } from "./asking-view.js";
 import { isModelName } from "./models.js";
 import { fromScratchWords } from "./find.js";
 import { againStrip, changedStrip, endedWords, updateStrip } from "./drawing.js";
+import { NO_ROW } from "./dropdown.js";
 import { MOD, PINNED, PICKED, FOLDED_SETTING, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, IMPACT_WAY_SETTING, IMPACT_DIRECT_SETTING, ASK_MODEL, isOpen, location } from "./shared.js";
 import { Charting } from "./charting.js";
 import { Asking } from "./asking.js";
@@ -79,7 +80,7 @@ export default class Chartroom extends View {
     });
     const model = stored(ASK_MODEL, null);
     Object.assign(this, { askModel: isModelName(model) ? model : null, isModelOpen: false, modelCursor: 0, modelList: cx.focus_handle() });
-    Object.assign(this, { isDrawMenuOpen: false, drawMenuCursor: 0, drawMenuList: cx.focus_handle(), isAskingAgain: false, big: null, partsShownOf: null, isOldChartShown: false });
+    Object.assign(this, { isDrawMenuOpen: false, drawMenuCursor: NO_ROW, drawMenuList: cx.focus_handle(), isAskingAgain: false, big: null, partsShownOf: null, isOldChartShown: false });
     Object.assign(this, { isSearching: false, found: [], foundCursor: 0, searchIndex: null, indexedChart: null, indexing: null, levelAsked: 0 });
     this.searchField = InputState.new({ placeholder: "Search the chart" });
     this.foundScroll = VirtualListScrollHandle.new();
@@ -97,7 +98,7 @@ export default class Chartroom extends View {
     this.impactDirection = stored(IMPACT_WAY_SETTING, "usedBy") === "uses" ? "uses" : "usedBy";
     this.impactDirectOnly = stored(IMPACT_DIRECT_SETTING, false) === true;
     this.headingHeight = null;
-    Object.assign(this, { isOpeningFile: false, isSavingPicture: false, pageAsked: null, savingPage: null, isSaveMenuOpen: false, saveMenuCursor: 0, saveMenuList: cx.focus_handle() });
+    Object.assign(this, { isOpeningFile: false, isSavingPicture: false, pageAsked: null, savingPage: null, isSaveMenuOpen: false, saveMenuCursor: NO_ROW, saveMenuList: cx.focus_handle() });
     Object.assign(this, { levelCount: 0, litCount: 0, moveCount: 0, isEntering: false, isLitEntering: false, isMoving: false, dive: null });
     this.handle = cx.focus_handle();
     Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null });
