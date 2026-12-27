@@ -282,8 +282,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   in a browser. Going inside, up or by the path is a step, and so is a search result, a row in the details that leads to
   another level, or a click on a message (not from the top level a chart opens on, when you had not been on it yet).
   Picking another card is none: back leads to the card picked last on a level, or the one gone into, and passes over a
-  step to the card you are on. The level fades in with the zoom and the place it had, kept in view when the chart is
-  another size by then; laid out anew (after an update, or when it now runs the other way) it opens at its width. `b` on the way into a card goes back to what was on screen, as `⌫` does. An update drops the steps
+  step to the card you are on. The level fades in with the zoom and the place it had, kept in view when the chart is another size by then; laid out anew (after an update, or when it now runs the other way) it opens at its width. `b` on the way into a card goes back to what was on screen, as `⌫` does. An update drops the steps
   whose part or card is gone, and a level opens with nothing picked when the card no longer stands around it. Each project
   keeps its own last 50, until the panel or tab closes. A press that moves 4px drags the chart (the release is no
   click); it moves freely as long as 120px stays in view. The wheel or two fingers zoom around the pointer (60% to 160%, and further out, to 25%, on a
@@ -470,8 +469,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   each made once; `changes.js`: on, off and the click on a row; `changes-details.js`: the list and the button.
 - `steps-model.js`, pure: the steps `back` and `ahead`, each a level, the card picked there, the zoom, the pan, and the layout
   and size they are for. `showLevel` in `levels.js` is the one way to another level, so it takes them all down; `travel` goes
-  over them. `stepsOn` keeps those a new chart still has. `reachGoal` in `lookout.js` leaves out the top level a chart
-  opens on before a message leads to its card.
+  over them. `stepsOn` keeps those a new chart still has. `isSeen` says that the chart was on screen
+  other than on the way to the card of a message, whose jump is a step only then.
 - `card-names.js`, pure: `nameOn` (a card's name in one or two lines, by the letter widths in `letters.js`, worked out
   once per card). `sizeOf` in `layout.js` takes the card's height from it, so ELK leaves the room, and `fromElk` hands
   the lines to the panel and the picture.

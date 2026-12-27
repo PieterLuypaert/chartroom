@@ -14,7 +14,7 @@ const MAX_AHEAD = 12;
 
 export class Levels {
   forget() {
-    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, error: "" });
+    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false, error: "" });
   }
 
   view(cx) {

@@ -102,7 +102,7 @@ export default class Chartroom extends View {
     Object.assign(this, { isOpeningFile: false, isSavingPicture: false, pageAsked: null, savingPage: null, isSaveMenuOpen: false, saveMenuCursor: NO_ROW, saveMenuList: cx.focus_handle() });
     Object.assign(this, { levelCount: 0, litCount: 0, moveCount: 0, isEntering: false, isLitEntering: false, isMoving: false, dive: null });
     this.handle = cx.focus_handle();
-    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS });
+    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false });
     this.moveTo(JSON.stringify(this.where()), this.where());
     if (asked.tab) Object.assign(this, { focus: asked.focus ?? null, selected: asked.selected ?? null });
     this.joinLookout(asked, cx);
@@ -187,7 +187,7 @@ export default class Chartroom extends View {
   remember() {
     this.views.delete(this.context);
     this.views.set(this.context, {
-      folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps,
+      folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps, isSeen: this.isSeen,
       chartVersion: this.chartVersion, layouts: this.layouts, plain: this.plain, zoom: this.zoom, pan: this.pan, changed: this.changed,
     });
     while (this.views.size > MAX_VIEWS) this.views.delete(this.views.keys().next().value);
@@ -212,6 +212,7 @@ export default class Chartroom extends View {
     this.watchGoal(cx);
     if (this.chart && !this.isHome) this.followDive();
     const view = this.chart && !this.isHome && !this.isChartHidden() ? this.view(cx) : null;
+    if (view && !this.goal) this.isSeen = true;
     const failed = this.progress?.step === "failed" && !this.isDrawing && this.chart ? endedWords(this.progress, this.log) : "";
     const error = this.isHome ? "" : this.error || failed;
     return v_flex().id("chartroom").track_focus(this.handle).size_full().min_h(0).bg(t.chrome).text_size(13).text_color(t.foreground)

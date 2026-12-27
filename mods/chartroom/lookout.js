@@ -159,20 +159,18 @@ export class Lookout {
     const id = keyOf({ folder: target.folder, on: null });
     const now = this.homeNow();
     const known = [...now.charts, ...now.others].find((one) => one.id === id);
-    this.goal = { ...target, isFromChart: !this.isHome && isSameFolder(this.folder, target.folder) };
+    this.goal = target;
     this.openProject(known ?? { id, folder: target.folder, on: null, label: target.label }, cx);
   }
 
   reachGoal(cx) {
-    const { goal, chart } = this;
+    const { goal, chart, isSeen } = this;
     this.goal = null;
     if (!goal || goal.kind === "chart" || !chart || !isSameFolder(this.folder, goal.folder)) return;
     const isThere = (ref) => (ref?.startsWith("f:") ? chart.files.has(ref.slice(2)) : chart.nodes.has(ref?.slice(2)));
     const [focus, selected] = [chart.nodes.has(goal.focus) ? goal.focus : null, isThere(goal.card) ? goal.card : null];
     const leave = () => {
-      const here = this.placeNow();
-      const wasHere = goal.isFromChart || here.focus !== null || here.selected !== null || this.steps.back.length > 0 || this.steps.ahead.length > 0;
-      if (wasHere) this.leaveFor({ focus, selected });
+      if (isSeen) this.leaveFor({ focus, selected });
     };
     this.showLevel(focus, selected, cx, (cx) => {
       this.light(cx);
