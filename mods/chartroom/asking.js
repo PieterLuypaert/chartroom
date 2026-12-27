@@ -218,12 +218,15 @@ export class Asking {
   explain(card, count, cx, isAsked) {
     const { folder, chart, chartOn, focus } = this;
     const name = this.labelOf(card, focus);
-    const wasRead = this.askedHere().reading.has(card);
-    const isStillRead = () => wasRead && this.asked.folder === folder && this.asked.reading.has(card);
+    const { reading } = this.askedHere();
+    const wasRead = reading.has(card);
     const isMade = () => !isAsked && this.madeSince(folder, card) !== null;
     const isHere = () => this.folder === folder && this.chartOn === chartOn;
     const isShown = () => isHere() && this.selected === card && (isAsked || count === this.explainCount);
-    if (isAsked) this.explanationsMade().set(makingKey(folder, card), Date.now());
+    if (isAsked) {
+      reading.delete(card);
+      this.explanationsMade().set(makingKey(folder, card), Date.now());
+    }
     cx.spawn(async (cx) => {
       try {
         const record = await explanationIn(folder, card).catch((error) => {
@@ -231,11 +234,12 @@ export class Asking {
           return null;
         });
         const isUsable = isKept((isHere() && this.chart) || chart, card, record);
-        if (isUsable) this.explanationsMade().delete(makingKey(folder, card));
-        if (isUsable || isMade() || isStillRead()) {
-          if (!isShown()) return;
-          this.explanation = isUsable ? record : { card, status: "asking" };
-          if (this.explanation.status === "asking") this.followExplaining(card, cx, this.madeSince(folder, card));
+        const isUnreadable = wasRead && !record;
+        if (isUsable || (isAsked && isUnreadable)) this.explanationsMade().delete(makingKey(folder, card));
+        if (isUsable || isMade() || isUnreadable) {
+          const found = isUsable ? record : { card, status: "asking" };
+          if (isShown()) this.explanation = found;
+          if (found.status === "asking" && this.folder === folder) this.followExplaining(card, cx, this.madeSince(folder, card));
           return;
         }
         if (!isAsked) {

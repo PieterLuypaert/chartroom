@@ -988,6 +988,13 @@ describe("questions and explanations stay on the chart they are about", () => {
       await Bun.sleep(0);
       expect([panel.explanation?.status, asked]).toEqual(["asking", []]);
     }
+    answers[FIND_EXPLAIN] = { "/code/tide": explanation };
+    await settle();
+    expect([explained(panel), panel.askedHere().reading.size]).toEqual(["Yes.", 0]);
+    await Bun.sleep(0);
+    panel.explainSoon(cx);
+    await Bun.sleep(0);
+    expect([explained(panel), panel.askedHere().reading.size]).toEqual(["Yes.", 0]);
   });
 
   test("an explanation asked for is made when you pick another card and come back while it is looked up", async () => {
@@ -1265,6 +1272,85 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect([panel.place.on, panel.chartOn, panel.chart.name, panel.explanation]).toEqual(["gone", null, "Tide tables", null]);
     await go(panel, HERE);
     expect([panel.selected, explained(panel)]).toEqual(["n:api", "Yes."]);
+  });
+
+  const earlier = { ...beingMade, startedAt: before(0.2) };
+  const ended = { ...earlier, status: "failed", error: "out of words" };
+
+  test("an explanation asked for again is made once, also when you leave and come back before it is written", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": earlier };
+    const panel = await at(HERE);
+    await pick(panel);
+    expect(panel.askedHere().reading.has("n:api")).toBe(true);
+    answers[FIND_EXPLAIN] = { "/code/tide": ended };
+    const waiting = [];
+    held.set(FIND_EXPLAIN, waiting);
+    panel.explainSoon(cx, true);
+    held.delete(FIND_EXPLAIN);
+    await settle();
+    waiting[0]();
+    await settle();
+    await go(panel, FERRY);
+    await go(panel, HERE);
+    expect([panel.explanation, asked.length]).toEqual([{ card: "n:api", status: "asking" }, 1]);
+    await pick(panel, true);
+    expect(asked).toHaveLength(1);
+  });
+
+  test("an explanation asked for right after the one before ended is followed until it is there", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": earlier };
+    const panel = await at(HERE);
+    await pick(panel);
+    expect(panel.askedHere().reading.has("n:api")).toBe(true);
+    answers[FIND_EXPLAIN] = { "/code/tide": ended };
+    panel.explainSoon(cx, true);
+    await Bun.sleep(0);
+    await Bun.sleep(0);
+    expect([asked.length, panel.explanation?.status]).toEqual([1, "asking"]);
+    await settle();
+    expect(panel.explanation.status).toBe("asking");
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, startedAt: before(0) } };
+    await settle();
+    expect(explained(panel)).toBe("Yes.");
+  });
+
+  test("an explanation being written that you ask for again is still told of when you are at another card", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    await pick(panel);
+    panel.explainSoon(cx, true);
+    panel.selected = "n:site";
+    await settle();
+    expect(asked).toEqual([]);
+    answers[FIND_EXPLAIN] = { "/code/tide": explanation };
+    await settle();
+    expect(panel.askedHere().news.has("n:api")).toBe(true);
+    await pick(panel);
+    expect(explained(panel)).toBe("Yes.");
+  });
+
+  test("an explanation being started stays one when you look at its card again and then leave and come back", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    await pick(panel, true);
+    await pick(panel);
+    await go(panel, FERRY);
+    await go(panel, HERE);
+    expect([panel.explanation, asked.length]).toEqual([{ card: "n:api", status: "asking" }, 1]);
+  });
+
+  test("an explanation being written that you ask for again is not followed in the project you moved to", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    await pick(panel);
+    const waiting = [];
+    held.set(FIND_EXPLAIN, waiting);
+    panel.explainSoon(cx, true);
+    held.delete(FIND_EXPLAIN);
+    await go(panel, FERRY);
+    waiting[0]();
+    await Bun.sleep(0);
+    expect([panel.chart.name, panel.askedHere().reading.size, asked]).toEqual(["Ferry planner", 0, []]);
   });
 
   test("a look that fails while an explanation is being written does not end the following of it", async () => {
