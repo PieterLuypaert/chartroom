@@ -535,6 +535,7 @@ describe("questions and explanations stay on the chart they are about", () => {
   let held;
   let answers;
   let asked;
+  let told;
   let startCode;
 
   beforeEach(() => {
@@ -542,6 +543,8 @@ describe("questions and explanations stay on the chart they are about", () => {
     asked = [];
     const { exec } = herdr;
     startCode = 0;
+    told = [];
+    herdr.notify = ({ body }) => told.push(body);
     answers = { [FIND_ASKS]: { "/code/tide": { ...said, id: "1", card: null, focus: null, question: "Which tides?" } }, [FIND_EXPLAIN]: { "/code/tide": explanation } };
     herdr.exec = async (...all) => {
       const [, script, , folder] = all[1];
@@ -731,6 +734,7 @@ describe("questions and explanations stay on the chart they are about", () => {
         await comeIn();
         expect(asked).toEqual([["/code/tide", "n:api"]]);
         expect(panel.explanation).toEqual(own);
+        expect(told).toEqual(code ? ["The explanation of Server could not be made: no claude here"] : []);
       });
     }
   }
@@ -772,7 +776,7 @@ describe("questions and explanations stay on the chart they are about", () => {
     await go(panel, FERRY);
     await go(panel, HERE);
     await goOn();
-    expect(panel.explanation).toEqual({ card: "n:api", status: "failed", error: "no claude here" });
+    expect([panel.explanation, told]).toEqual([{ card: "n:api", status: "failed", error: "no claude here" }, []]);
   });
 
   test("an explanation asked for is made when you pick another card at once, which keeps its own", async () => {
@@ -815,7 +819,7 @@ describe("questions and explanations stay on the chart they are about", () => {
       await pick(panel, true);
       expect(panel.explanation).toMatchObject({ card: "n:api", status: "failed", error: "no claude here" });
     }
-    expect(asked).toHaveLength(2);
+    expect([asked.length, told]).toEqual([2, []]);
   });
 
   test("questions looked for on the way here from the other machine are there once the chart is", async () => {
@@ -826,6 +830,20 @@ describe("questions and explanations stay on the chart they are about", () => {
     await read();
     await comeIn();
     expect([panel.place.on, shown(panel)]).toEqual([null, 1]);
+  });
+
+  test("a question that could not be asked says so, on its chart or in a message once you moved on", async () => {
+    startCode = 1;
+    for (const place of [HERE, LAPTOP, FERRY]) {
+      answers[FIND_ASKS] = {};
+      const panel = await at(HERE);
+      Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+      const goOn = hold(START_ASK);
+      panel.ask(cx);
+      if (place !== HERE) await go(panel, place);
+      await goOn();
+      expect([panel.asks.map((one) => one.error), told.splice(0)]).toEqual(place === HERE ? [["no claude here"], []] : [[], ["Your question about Tide tables could not be asked: no claude here"]]);
+    }
   });
 
   test("asking for an explanation twice in a row makes it once", async () => {

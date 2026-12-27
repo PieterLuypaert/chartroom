@@ -1,4 +1,4 @@
-import { exec } from "herdr";
+import { exec, notify } from "herdr";
 import { cardIdOn, isExplanationCurrent } from "./level-model.js";
 import { MODELS } from "./models.js";
 import { asksFor, asksFrom, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK } from "./find.js";
@@ -19,6 +19,8 @@ const isKept = (chart, card, record) => record?.card === card && (record.status 
 const asksIn = async (folder) => asksFrom((await exec("sh", ["-c", FIND_ASKS, "asks", folder])).stdout).map((one) => settled(one));
 
 const explanationIn = async (folder, card) => settled(asksFrom((await exec("sh", ["-c", FIND_EXPLAIN, "explain", folder, explainKey(card)])).stdout)[0] ?? null);
+
+const failed = (body) => notify({ title: "Chartroom", body, level: "error" });
 
 export class Asking {
   loadAsks(cx) {
@@ -77,7 +79,9 @@ export class Asking {
         waitFor({ kind: "ask", folder, label, id, question, card, focus, since });
         cx.timer.after(ASK_POLL_MS, (cx) => this.loadAsks(cx));
       } catch (error) {
-        this.asks = this.asks.map((one) => (one.id === id ? { ...one, status: "failed", error: error.message ?? String(error) } : one));
+        const words = error.message ?? String(error);
+        if (!this.asks.some((one) => one.id === id)) failed(`Your question about ${label} could not be asked: ${words}`);
+        this.asks = this.asks.map((one) => (one.id === id ? { ...one, status: "failed", error: words } : one));
       }
       cx.notify();
     });
@@ -226,7 +230,7 @@ export class Asking {
       } catch (error) {
         const words = error.message ?? String(error);
         if (isInView()) this.explanation = { card, status: "failed", error: words };
-        else console.log(`chartroom: ${name} in ${folder} could not be explained: ${words}`);
+        else if (isAsked) failed(`The explanation of ${name} could not be made: ${words}`);
       } finally {
         if (isAsked) starting.delete(key);
         cx.notify();
