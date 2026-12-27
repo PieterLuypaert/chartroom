@@ -12,7 +12,7 @@ export class Dive {
     const { zoom, pan } = this;
     const card = middleOf(box);
     const middle = { x: card.x - pan.x, y: card.y + this.headingAtOne() * this.zoomNow() - pan.y };
-    this.runDive({ id, isInto: true, ...this.zoomsFor(box), middleNow: () => middle, rest: { zoom, pan }, open }, cx);
+    this.runDive({ id, isInto: true, ...this.zoomsFor(box), middleNow: () => middle, rest: this.dive?.rest ?? { zoom, pan }, open }, cx);
   }
 
   diveOutOf(id, cx) {

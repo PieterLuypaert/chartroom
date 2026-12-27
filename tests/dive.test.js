@@ -182,6 +182,18 @@ describe("going inside", () => {
     expect(seen()).toEqual({ focus: null, zoom: 1.2, pan: { x: 30, y: 10 } });
   });
 
+  test("going back on the way into a card, begun while the level still backed away, shows the level whole", () => {
+    panel.focus = "api";
+    panel.view(null);
+    panel.up(cx);
+    pass(100);
+    panel.open(cardOn("n:api"), cx);
+    pass(100);
+    panel.up(cx);
+    pass(1000);
+    expect(seen()).toEqual({ focus: null, ...AT_REST });
+  });
+
   test("a second card opened on the way is left alone", () => {
     panel.open(cardOn("n:api"), cx);
     pass(100);

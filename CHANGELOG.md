@@ -12,6 +12,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 ### Fixed
 
 - The menu beside Update opens with no row lit, so nothing looks chosen before you point at it or press an arrow key.
+- `⌫` on the way into a card, pressed while the level was still backing away from it, shows the level whole again. It stayed zoomed in.
 - A saved picture with a line separator (U+2028) in a name or a description no longer crashes Safari.
 
 ## [1.5.0] - 2026-12-24
