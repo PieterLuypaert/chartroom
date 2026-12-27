@@ -484,8 +484,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   `height`, `left` and `top`, and has no scale. Each draw works out where the card should be at that very
   moment, so a slow draw means fewer steps, not a longer way. To keep a step light and steady:
   - it is one draw: the heading growing and cards passing under the pointer ask for none of their own;
-  - the lines are built once, when the way starts, with points in percent of the level (`inShares` in
-    `lines.js`), and Herdr stretches them; only the cards in sight are drawn;
+  - the lines stay as they were built, and Herdr stretches them (see `line-building.js`); only the cards in
+    sight are drawn (`laidInSight`), as on every level of more than 60 cards;
   - the chart stands at a set height instead of under the heading, whose measured height is one draw behind.
 
   A step takes about 7 ms on a level of 24 cards and 12 ms on one of 60. `dive-model.js`, pure: `nearZoom` (how
@@ -506,8 +506,11 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   level of an address). It makes elements and never writes HTML.
 - `page-saving.js`: the question, `batchesOf` (levels for ELK, six at a time and under 42 KiB, or one; when a run for several fails, each gets a run of its own), the levels one by one, and
   `partsOf`. `saving-view.js`: its two strips and the menu. A chart of 855 files on 37 levels makes 2 MB in a few seconds.
-- `chart.js`: `chartView` (cards; lines as `PathBuilder` paths through `window.paint_path`; port rings;
-  bands), `detailsView` (the details). `asking-view.js`: the explanation, the answers, the wait and the question
+- `line-building.js` builds the lines after the draw that asks for them, in slices, in three layers: all, the lit ones, and
+  those of the card under the pointer. Their points and rings are in percent of the level (`inShares` and `ringBoxes` in
+  `lines.js`), so Herdr stretches them while the level zooms, glides or dives; at rest they are built again for that zoom.
+  `line-views.js`: the nested views they are drawn in, 400 lines each.
+- `chart.js`: `chartView` (cards; the lines' views; bands), `detailsView` (the details). `asking-view.js`: the explanation, the answers, the wait and the question
   box (`TextView.markdown`, `Textarea`). `answer-text.js`, pure: `withHeadings` writes a bold title of an answer ("**How
   it works:**") as a heading when it is shown, as Herdr's own font, Geist, comes in one weight and bold does not show. In a `Textarea` `↵` adds a line before it submits, so `ASK_KEYS` binds
   it to asking, in the box's own key context. `search-box.js`: `searchBox` (the header's box, its field with
@@ -669,10 +672,16 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   area 1 ms (33 ms when every level went through every link). On 60,000 files (36 MB, 192,000 links) the
   slices stay at 20 ms. A move to another level (`showLevel`: in, up, the trail, a search result) shows it at
   once when it is worked out, else works it out in slices first, the level shown staying until then. The
-  lines' paths and their rings (circles of four curves: Herdr draws some half circles of `arc_to` flat) are built once per layout and kept, so a hover or a pick
-  only adds the lines it lights. The plain layout, for a level ELK cannot take, is worked out in a task with
-  its lines, as ELK's is, never in a render: a level of 800 cards and 2400 lines takes about 25 ms to lay
-  out and 15 ms to build.
+  plain layout, for a level ELK cannot take, is worked out in a task, as ELK's is, never in a render: a level of
+  800 cards and 2400 lines takes about 25 ms to lay out.
+- Handing Herdr a path (`window.paint_path`) takes about 4 µs for each of its points on every draw, also when the path was
+  built before: the rings of 200 lines took 18 ms. So lines are drawn in nested views (`cx.new`), which Herdr draws
+  again only when their own props or the theme change, each with a time limit of its own. `cx.new` throws in a render, so
+  the task that builds the lines makes them.
+- A card takes about 0.17 ms to draw, 0.12 ms with only its icon and name, and 0.05 ms as an empty box. So of the cards in sight,
+  over 150 show only their icon and name, and over 250 only the box, with the summary still in the tooltip
+  (`MOST_WORDY` and `MOST_NAMED` in `chart.js`). In `herdr-app check` a level of 150 cards takes about 25 ms, and one of 600 with
+  all of them in sight about 30 ms. In the window a draw of 600 cards and 1200 lines takes 1 to 8 ms while you zoom or drag.
 - `exec` returns at most 8 MiB. A chart up to 7 MiB comes with `FIND_MAP`; a bigger one, in parts of 7 MiB
   (`READ_PART`, through `dd`), and only when its stamp (size and when it was written) changed since the last
   read. A part whose stamp is not the first part's means the chart was written again while it was read: it
