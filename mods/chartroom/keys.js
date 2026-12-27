@@ -2,7 +2,7 @@ import { isUnfinished } from "./drawing-model.js";
 import { keyColumns } from "./keys-model.js";
 import { chartNote, keysButton, stepButtons } from "./keys-view.js";
 import { pickerRows } from "./projects.js";
-import { ZOOM_STEP, isTab } from "./shared.js";
+import { ZOOM_STEP, isFar, isTab } from "./shared.js";
 
 export class Keys {
   onKey(e, cx) {
@@ -68,7 +68,7 @@ export class Keys {
 
   keyState(view) {
     const card = view ? this.cardOf(view, this.selected) : null;
-    const canAsk = Boolean(this.folder) && !this.place?.on;
+    const canAsk = Boolean(this.folder) && !isFar(this);
     const canDrawAgain = this.canDrawAgain();
     return {
       isHome: Boolean(this.isHome),
@@ -161,8 +161,8 @@ export class Keys {
     else if (k === "u") this.draw(cx);
     else if (view && k === "U" && this.canDrawAgain()) this.askAgain(cx);
     else if (k === "s") this.stop(cx);
-    else if (view && k === "a" && this.folder && !this.place?.on) this.question.focus();
-    else if (view && k === "m" && this.folder && !this.place?.on) this.openModels(true, cx);
+    else if (view && k === "a" && this.folder && !isFar(this)) this.question.focus();
+    else if (view && k === "m" && this.folder && !isFar(this)) this.openModels(true, cx);
     else if (view && k === "d") this.foldDetails(!this.detailsFolded, cx);
     else if (view && k === "e") {
       if (this.explanation?.status !== "asking" && this.explanation?.status !== "done") this.explainSoon(cx, true);

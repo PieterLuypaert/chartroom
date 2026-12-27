@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
-const { FIND_HOME, FIND_MAP, START_DRAW, COUNT_FILES } = await import("../mods/chartroom/find.js");
+const { FIND_ASKS, FIND_EXPLAIN, FIND_HOME, FIND_MAP, START_ASK, START_DRAW, STOP_ASK, COUNT_FILES } = await import("../mods/chartroom/find.js");
 const { agoWords, atOf, homeOf, homeSources, movedAt, rowOf, shortened, withOpened } = await import("../mods/chartroom/home-model.js");
 const { levelOf } = await import("../mods/chartroom/level-model.js");
 const { default: Chartroom } = await import("../mods/chartroom/main.js");
@@ -523,6 +523,1101 @@ describe("home and the chart under it", () => {
     panel.askPage(cx);
     expect(asking()).toEqual([true, false]);
   });
+});
+
+describe("questions and explanations stay on the chart they are about", () => {
+  const HERE = ["/code/tide", null];
+  const LAPTOP = ["/code/tide", "laptop"];
+  const FERRY = ["/code/ferry", null];
+  const said = { status: "done", answer: "Yes.", cards: [], startedAt: before(1), chart: before(2) };
+  const explanation = { ...said, id: "2", card: "n:api" };
+  const beingMade = { ...explanation, status: "asking", answer: "", startedAt: before(0) };
+  let held;
+  let answers;
+  let asked;
+  let told;
+  let broken;
+  let startCode;
+
+  beforeEach(() => {
+    held = new Map();
+    asked = [];
+    const { exec } = herdr;
+    startCode = 0;
+    told = [];
+    broken = new Set();
+    herdr.notify = ({ body }) => told.push(body);
+    answers = { [FIND_ASKS]: { "/code/tide": { ...said, id: "1", card: null, focus: null, question: "Which tides?" } }, [FIND_EXPLAIN]: { "/code/tide": explanation } };
+    herdr.exec = async (...all) => {
+      const [, script, , folder] = all[1];
+      const found = answers[script]?.[folder] ? JSON.stringify(answers[script][folder]) : "";
+      if (held.has(script)) await new Promise((resolve) => held.get(script).push(resolve));
+      if (broken.has(script)) throw new Error("no answer");
+      if (script === START_ASK) {
+        asked.push([folder, JSON.parse(all[1].at(-1)).card]);
+        return { code: startCode, stdout: "", stderr: "no claude here" };
+      }
+      if (!answers[script]) return exec(...all);
+      return { code: 0, stderr: "", stdout: found };
+    };
+  });
+
+  const pin = (panel, [folder, on]) => panel.pin({ folder, on, label: "x" }, cx);
+  const go = async (panel, place) => {
+    pin(panel, place);
+    for (let draw = 0; draw < 3; draw += 1) {
+      await settle();
+      panel.render(cx);
+    }
+  };
+  const at = async (place) => {
+    const panel = await ready();
+    await openCard(panel, "/code/ferry");
+    await go(panel, place);
+    return panel;
+  };
+  const hold = (script) => {
+    const waiting = [];
+    held.set(script, waiting);
+    return async () => {
+      held.delete(script);
+      waiting.forEach((goOn) => goOn());
+      await settle();
+    };
+  };
+  const late = async (script, start) => {
+    const waiting = [];
+    held.set(script, waiting);
+    await start();
+    await settle();
+    held.delete(script);
+    expect(waiting).toHaveLength(1);
+    return async () => {
+      waiting[0]();
+      await settle();
+    };
+  };
+  const shown = (panel) => words(panel).filter((one) => one === "Which tides?").length;
+  const pick = async (panel, isAsked = false) => {
+    panel.selected = "n:api";
+    panel.explainSoon(cx, isAsked);
+    await settle();
+  };
+  const explained = (panel) => (panel.explanation?.card === panel.selected ? panel.explanation?.answer ?? null : null);
+
+  test("the questions asked here are not on the chart of the other machine, and are back here", async () => {
+    const panel = await at(HERE);
+    const seen = [shown(panel)];
+    for (const place of [LAPTOP, HERE, FERRY, HERE]) {
+      await go(panel, place);
+      seen.push(shown(panel));
+    }
+    expect(seen).toEqual([1, 0, 1, 0, 1]);
+  });
+
+  test("the questions asked here show when the other machine's chart was opened first", async () => {
+    const panel = await at(LAPTOP);
+    expect(shown(panel)).toBe(0);
+    await go(panel, HERE);
+    expect(shown(panel)).toBe(1);
+  });
+
+  test("the questions are not read again while the project stays the same", async () => {
+    for (const place of [HERE, LAPTOP]) {
+      const panel = await at(place);
+      const load = spyOn(panel, "loadAsks");
+      panel.refresh(cx);
+      await settle();
+      expect(load).not.toHaveBeenCalled();
+    }
+  });
+
+  for (const [name, place] of Object.entries({ "the other machine": LAPTOP, "another folder": FERRY })) {
+    test(`questions that come in late stay off the chart of ${name}`, async () => {
+      const panel = await at(HERE);
+      const comeIn = await late(FIND_ASKS, () => panel.loadAsks(cx));
+      await go(panel, place);
+      await comeIn();
+      expect(shown(panel)).toBe(0);
+    });
+
+    test(`an explanation that comes in late stays off the same card on the chart of ${name}`, async () => {
+      for (const isAsked of [false, true]) {
+        const panel = await at(HERE);
+        const comeIn = await late(FIND_EXPLAIN, () => pick(panel, isAsked));
+        await go(panel, place);
+        await pick(panel);
+        await comeIn();
+        expect([panel.selected, explained(panel)]).toEqual(["n:api", null]);
+      }
+      expect(asked).toEqual([]);
+    });
+
+    test(`going back to the chart of ${name} and here again shows each its own explanation of the card picked`, async () => {
+      const panel = await at(place);
+      await pick(panel);
+      await go(panel, HERE);
+      await pick(panel);
+      const seen = [explained(panel)];
+      for (const next of [place, HERE]) {
+        await go(panel, next);
+        expect(panel.selected).toBe("n:api");
+        seen.push(explained(panel));
+      }
+      expect(seen).toEqual(["Yes.", null, "Yes."]);
+    });
+  }
+
+  test("questions that came in while you looked at the other machine show when you are back before its chart is read", async () => {
+    const panel = await at(LAPTOP);
+    const comeIn = await late(FIND_ASKS, () => go(panel, HERE));
+    const read = await late(FIND_MAP, () => pin(panel, LAPTOP));
+    await comeIn();
+    pin(panel, HERE);
+    await read();
+    expect([panel.place.on, shown(panel)]).toEqual([null, 1]);
+  });
+
+  test("questions that come in late do not have those of the project in view read again", async () => {
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_ASKS, () => panel.loadAsks(cx));
+    await go(panel, FERRY);
+    await comeIn();
+    const load = spyOn(panel, "loadAsks");
+    panel.refresh(cx);
+    await settle();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  test("the other machine's chart shows no explanation while the one here is read for the first time", async () => {
+    const panel = await at(LAPTOP);
+    await pick(panel);
+    const read = await late(FIND_MAP, () => pin(panel, HERE));
+    expect([panel.place.on, panel.selected, explained(panel)]).toEqual([null, "n:api", null]);
+    await read();
+    await pick(panel);
+    expect(explained(panel)).toBe("Yes.");
+  });
+
+  test("an explanation being made does not mark the same card of the project you moved to as being read", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel));
+    await go(panel, ["/code/lighthouse", null]);
+    await comeIn();
+    expect([panel.chart.name, [...panel.cardsRead()]]).toEqual(["Lighthouse", []]);
+  });
+
+  test("a card found without an explanation leaves that of the same card where you moved to", async () => {
+    answers[FIND_EXPLAIN] = { "/code/ferry": { ...explanation, answer: "It sails.", chart: before(30) } };
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel));
+    await go(panel, FERRY);
+    await pick(panel);
+    await comeIn();
+    expect(explained(panel)).toBe("It sails.");
+  });
+
+  for (const [name, visits, place] of [
+    ["to the other machine", [], LAPTOP],
+    ["back to the other machine", [LAPTOP], LAPTOP],
+    ["back to another folder", [FERRY], FERRY],
+  ]) {
+    for (const code of [0, 1]) {
+      test(`an explanation asked for is ${code ? "tried" : "made"} once when you move ${name} at once, and shows nothing there`, async () => {
+        startCode = code;
+        answers[FIND_EXPLAIN] = { "/code/ferry": beingMade };
+        const panel = await at(HERE);
+        for (const visit of visits) {
+          await go(panel, visit);
+          await pick(panel);
+        }
+        await go(panel, HERE);
+        await pick(panel);
+        const comeIn = await late(FIND_EXPLAIN, () => pick(panel, true));
+        await go(panel, place);
+        const own = panel.explanation;
+        await comeIn();
+        expect(asked).toEqual([["/code/tide", "n:api"]]);
+        expect(panel.explanation).toEqual(own);
+        expect(told).toEqual(code ? ["The explanation of Server could not be made: no claude here"] : []);
+      });
+    }
+  }
+
+  for (const [name, script, isAskedAgain] of [["looked up", FIND_EXPLAIN, false], ["looked up", FIND_EXPLAIN, true], ["started", START_ASK, false], ["started", START_ASK, true]]) {
+    test(`an explanation asked for is made once when you leave and come back while it is ${name}${isAskedAgain ? ", and ask again" : ""}`, async () => {
+      answers[FIND_EXPLAIN] = {};
+      const panel = await at(HERE);
+      await pick(panel);
+      const goOn = hold(script);
+      await pick(panel, true);
+      await go(panel, FERRY);
+      await go(panel, HERE);
+      if (isAskedAgain) panel.explainSoon(cx, true);
+      await goOn();
+      expect(asked).toEqual([["/code/tide", "n:api"]]);
+      expect([panel.selected, panel.explanation?.status]).toEqual(["n:api", "asking"]);
+    });
+  }
+
+  test("asking for an explanation twice and moving on at once makes it once", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    await pick(panel);
+    const goOn = hold(FIND_EXPLAIN);
+    panel.explainSoon(cx, true);
+    panel.explainSoon(cx, true);
+    await go(panel, FERRY);
+    await goOn();
+    expect(asked).toEqual([["/code/tide", "n:api"]]);
+  });
+
+  test("an explanation that could not be started says so on its card, also when you left and came back", async () => {
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    await go(panel, FERRY);
+    await go(panel, HERE);
+    await goOn();
+    expect([panel.explanation, told]).toEqual([{ card: "n:api", status: "failed", error: "no claude here" }, []]);
+    expect([...panel.cardsRead()]).toEqual([]);
+  });
+
+  test("an explanation being started does not show on the same card of the project you moved to", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(FERRY);
+    await pick(panel);
+    await go(panel, HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    await go(panel, FERRY);
+    expect(panel.explanation).toEqual({ card: "n:api", status: "none" });
+    await goOn();
+    expect(panel.explanation).toEqual({ card: "n:api", status: "none" });
+  });
+
+  test("an explanation asked for is made when you pick another card at once, which keeps its own", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel, true));
+    panel.selected = "n:site";
+    panel.explainSoon(cx);
+    await settle();
+    await comeIn();
+    expect(asked).toEqual([["/code/tide", "n:api"]]);
+    expect(panel.explanation).toEqual({ card: "n:site", status: "none" });
+  });
+
+  test("the explanation looked up last is the one shown", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel));
+    answers[FIND_EXPLAIN] = { "/code/tide": explanation };
+    await pick(panel);
+    await comeIn();
+    expect(explained(panel)).toBe("Yes.");
+  });
+
+  test("questions looked for on the way to the other machine are there when you turn back", async () => {
+    const panel = await at(HERE);
+    const read = await late(FIND_MAP, () => pin(panel, LAPTOP));
+    panel.loadAsks(cx);
+    await settle();
+    pin(panel, HERE);
+    await read();
+    expect([panel.place.on, shown(panel)]).toEqual([null, 1]);
+  });
+
+  test("a chart you go back to has its own questions at once, also while its project does not answer", async () => {
+    const panel = await at(LAPTOP);
+    await go(panel, HERE);
+    for (const [place, count] of [[LAPTOP, 0], [HERE, 1], [FERRY, 0], [HERE, 1]]) {
+      const goOn = hold(FIND_MAP);
+      await go(panel, place);
+      expect([place, shown(panel)]).toEqual([place, count]);
+      await goOn();
+      expect([place, shown(panel)]).toEqual([place, count]);
+    }
+  });
+
+  for (const code of [0, 1]) {
+    test(`an explanation being started when an update comes in ${code ? "says that it could not be" : "shows once it is made"}`, async () => {
+      answers[FIND_EXPLAIN] = {};
+      startCode = code;
+      const panel = await at(HERE);
+      const goOn = hold(START_ASK);
+      await pick(panel, true);
+      disk["/code/tide"].chart = chartOf("Tide tables", 1);
+      panel.refresh(cx);
+      await settle();
+      expect([panel.chart.meta.generatedAt, panel.explanation?.status]).toEqual([before(1), "asking"]);
+      await goOn();
+      expect(panel.explanation?.status).toBe(code ? "failed" : "asking");
+      if (code) return;
+      answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, startedAt: before(0), chart: before(1) } };
+      await settle();
+      expect(explained(panel)).toBe("Yes.");
+    });
+  }
+
+  test("an explanation started but not yet written shows as being made when you come back, and is made once", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    await go(panel, FERRY);
+    await goOn();
+    await go(panel, HERE);
+    expect([panel.selected, panel.explanation?.status]).toEqual(["n:api", "asking"]);
+    await pick(panel, true);
+    expect(asked).toEqual([["/code/tide", "n:api"]]);
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, startedAt: before(0) } };
+    await settle();
+    expect(explained(panel)).toBe("Yes.");
+  });
+
+  test("an explanation made while you were away can be asked for again once it is gone", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    await pick(panel, true);
+    await go(panel, FERRY);
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, startedAt: before(0) } };
+    await go(panel, HERE);
+    expect(explained(panel)).toBe("Yes.");
+    answers[FIND_EXPLAIN] = {};
+    await pick(panel, true);
+    expect(asked).toHaveLength(2);
+  });
+
+  test("two terminals in one project keep the reply, the failed question and the failed explanation", async () => {
+    const SRC = ["/code/tide/src", null];
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    await pick(panel, true);
+    const question = { id: "9", question: "Why?", card: "n:api", focus: null, status: "failed", error: "no claude here" };
+    panel.asks = [question, ...panel.asks];
+    panel.reply(question, cx);
+    const kept = () => [panel.folder, panel.asks.map((one) => one.id), panel.replyHere()?.id, panel.explanation?.status];
+    expect(kept()).toEqual(["/code/tide", ["9", "1"], "9", "failed"]);
+    for (const place of [SRC, HERE, SRC, HERE]) {
+      await go(panel, place);
+      expect(kept()).toEqual(["/code/tide", ["9", "1"], "9", "failed"]);
+    }
+  });
+
+  test("two terminals in one project each show the explanation of their own card", async () => {
+    const panel = await at(HERE);
+    await go(panel, ["/code/tide/src", null]);
+    await pick(panel);
+    expect(explained(panel)).toBe("Yes.");
+    await go(panel, HERE);
+    panel.selected = "n:site";
+    panel.explainSoon(cx);
+    await settle();
+    await go(panel, ["/code/tide/src", null]);
+    expect([panel.selected, explained(panel)]).toEqual(["n:api", "Yes."]);
+  });
+
+  for (const [name, place] of Object.entries({ "another machine": LAPTOP, "another folder": ["/code/lighthouse", null] })) {
+    test(`a question and an explanation that fail while the chart of ${name} is read say so in a message`, async () => {
+      answers[FIND_EXPLAIN] = {};
+      startCode = 1;
+      const panel = await at(HERE);
+      Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+      const goOn = hold(START_ASK);
+      await pick(panel, true);
+      panel.ask(cx);
+      await settle();
+      const read = await late(FIND_MAP, () => pin(panel, place));
+      await goOn();
+      expect(told.sort()).toEqual(["The explanation of Server could not be made: no claude here", "Your question about Tide tables could not be asked: no claude here"]);
+      await read();
+      expect(told).toHaveLength(2);
+    });
+  }
+
+  for (const [name, place] of Object.entries({
+    "the chart of another folder is taken in": ["/code/lighthouse", null],
+    "the chart of another machine is taken in": LAPTOP,
+    "a folder without a project comes in view": ["/elsewhere", null],
+  })) {
+    test(`a question that fails while ${name} says so in a message`, async () => {
+      startCode = 1;
+      const panel = await at(HERE);
+      Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+      const waiting = [];
+      held.set(START_ASK, waiting);
+      panel.ask(cx);
+      await settle();
+      pin(panel, place);
+      await Bun.sleep(0);
+      expect(panel.chart).toBe(null);
+      waiting[0]();
+      await Bun.sleep(0);
+      expect(told).toEqual(["Your question about Tide tables could not be asked: no claude here"]);
+      await settle();
+      expect([told.length, panel.asks.some((one) => one.question === "Why?")]).toEqual([1, false]);
+      for (const back of [HERE, FERRY, HERE]) await go(panel, back);
+      expect(panel.asks.map((one) => [one.question, one.status, one.error])).toEqual([["Why?", "failed", "no claude here"], ["Which tides?", "done", undefined]]);
+    });
+  }
+
+  test("a question still being asked when you leave and come back is there, and says there that it failed", async () => {
+    startCode = 1;
+    const panel = await at(HERE);
+    Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+    const goOn = hold(START_ASK);
+    panel.ask(cx);
+    await go(panel, FERRY);
+    await go(panel, HERE);
+    const listed = () => panel.asks.map((one) => [one.question, one.status]);
+    expect(listed()).toEqual([["Why?", "asking"], ["Which tides?", "done"]]);
+    answers[FIND_ASKS]["/code/tide"].id = String(Date.now() + 1);
+    panel.loadAsks(cx);
+    await Bun.sleep(0);
+    expect(listed()).toEqual([["Which tides?", "done"], ["Why?", "asking"]]);
+    answers[FIND_ASKS]["/code/tide"].id = "1";
+    await goOn();
+    panel.loadAsks(cx);
+    await settle();
+    expect([listed(), told]).toEqual([[["Why?", "failed"], ["Which tides?", "done"]], []]);
+  });
+
+  test("a question that is on disk before it is known to have started is listed once", async () => {
+    const panel = await at(HERE);
+    Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+    const goOn = hold(START_ASK);
+    panel.ask(cx);
+    answers[FIND_ASKS]["/code/tide"] = { ...beingMade, id: panel.asks[0].id, card: null, focus: null, question: "Why?", pid: 71 };
+    panel.loadAsks(cx);
+    await Bun.sleep(0);
+    expect(panel.asks.map((one) => [one.question, one.pid])).toEqual([["Why?", 71]]);
+    await goOn();
+    expect(panel.asks.map((one) => [one.question, one.pid])).toEqual([["Why?", 71]]);
+  });
+
+  test("a question that was asked is listed as it is on disk from then on", async () => {
+    const panel = await at(HERE);
+    Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+    const goOn = hold(START_ASK);
+    panel.ask(cx);
+    await go(panel, FERRY);
+    await goOn();
+    await go(panel, HERE);
+    expect(panel.asks.map((one) => one.question)).toEqual(["Which tides?"]);
+    const { id } = panel.asks[0];
+    answers[FIND_ASKS]["/code/tide"] = { ...said, id: String(Date.now()), card: null, focus: null, question: "Why?", status: "asking", startedAt: before(0) };
+    panel.loadAsks(cx);
+    await settle();
+    expect([id, panel.asks.map((one) => [one.question, one.status])]).toEqual(["1", [["Why?", "asking"]]]);
+  });
+
+  test("an explanation being written stays one, and is not made again, while its record cannot be read", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    panel.selected = "n:api";
+    panel.explainSoon(cx);
+    await Bun.sleep(0);
+    answers[FIND_EXPLAIN] = {};
+    for (const isAsked of [false, true]) {
+      panel.explainSoon(cx, isAsked);
+      await Bun.sleep(0);
+      expect([panel.explanation?.status, asked]).toEqual(["asking", []]);
+    }
+    answers[FIND_EXPLAIN] = { "/code/tide": explanation };
+    await settle();
+    expect([explained(panel), panel.askedHere().reading.size]).toEqual(["Yes.", 0]);
+    await Bun.sleep(0);
+    panel.explainSoon(cx);
+    await Bun.sleep(0);
+    expect([explained(panel), panel.askedHere().reading.size]).toEqual(["Yes.", 0]);
+  });
+
+  test("an explanation asked for is made when you pick another card and come back while it is looked up", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel, true));
+    panel.selected = "n:site";
+    panel.explainSoon(cx);
+    await settle();
+    await pick(panel);
+    expect(panel.explanation).toEqual({ card: "n:api", status: "asking" });
+    await comeIn();
+    expect(asked).toEqual([["/code/tide", "n:api"]]);
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, startedAt: before(0) } };
+    await settle();
+    expect(explained(panel)).toBe("Yes.");
+  });
+
+  test("the other machine's chart gets no explanation from here when you come back before the one here was read", async () => {
+    const panel = await at(LAPTOP);
+    await pick(panel);
+    const read = await late(FIND_MAP, async () => {
+      pin(panel, HERE);
+      await settle();
+      pin(panel, FERRY);
+      await settle();
+      pin(panel, HERE);
+    });
+    expect([panel.place.on, panel.chartOn, panel.selected, panel.explanation]).toEqual([null, "laptop", "n:api", null]);
+    await pick(panel, true);
+    Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+    panel.ask(cx);
+    await settle();
+    expect([asked, panel.explanation, panel.asks]).toEqual([[], null, []]);
+    await read();
+    expect(panel.chartOn).toBe(null);
+  });
+
+  for (const [name, leaveCard] of Object.entries({
+    "going up a level": (panel) => panel.up(cx),
+    "going up by the trail": (panel) => panel.goTo(null, cx),
+  })) {
+    test(`${name} shows what was explained about the card you were in`, async () => {
+      const panel = await at(HERE);
+      await pick(panel);
+      panel.showLevel("api", null, cx);
+      await settle();
+      leaveCard(panel);
+      expect([panel.selected, explained(panel)]).toEqual(["n:api", "Yes."]);
+      panel.showLevel("api", null, cx);
+      await go(panel, FERRY);
+      await go(panel, HERE);
+      expect([panel.focus, panel.selected]).toEqual(["api", null]);
+      leaveCard(panel);
+      await settle();
+      expect([panel.selected, explained(panel)]).toEqual(["n:api", "Yes."]);
+    });
+  }
+
+  const inside = async (panel) => {
+    panel.showLevel("api", null, cx);
+    await settle();
+    expect([panel.focus, panel.selected]).toEqual(["api", null]);
+  };
+
+  test("an explanation that comes in while you are inside its card is there when you go up", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    await pick(panel);
+    expect(panel.explanation.status).toBe("asking");
+    await inside(panel);
+    answers[FIND_EXPLAIN] = { "/code/tide": explanation };
+    await settle();
+    expect(panel.askedHere().news.has("n:api")).toBe(true);
+    panel.up(cx);
+    await settle();
+    expect([explained(panel), panel.askedHere().news.has("n:api")]).toEqual(["Yes.", false]);
+  });
+
+  test("going up shows no explanation of a chart that was drawn again while you were inside", async () => {
+    const panel = await at(HERE);
+    await pick(panel);
+    await inside(panel);
+    disk["/code/tide"].chart = chartOf("Tide tables", 1);
+    panel.refresh(cx);
+    await settle();
+    expect([panel.focus, panel.selected, panel.chart.meta.generatedAt]).toEqual(["api", null, before(1)]);
+    panel.up(cx);
+    await settle();
+    expect(panel.explanation).toEqual({ card: "n:api", status: "none" });
+  });
+
+  test("a failed explanation is still told on its card when you go inside and up again", async () => {
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    await pick(panel, true);
+    await inside(panel);
+    panel.up(cx);
+    await settle();
+    expect(panel.explanation).toEqual({ card: "n:api", status: "failed", error: "no claude here" });
+  });
+
+  for (const [name, isBack] of Object.entries({ after: false, before: true })) {
+    test(`an explanation you stopped can be asked for again when you come back ${name} the stop is through`, async () => {
+      answers[FIND_EXPLAIN] = {};
+      answers[STOP_ASK] = {};
+      const panel = await at(HERE);
+      await pick(panel, true);
+      answers[FIND_EXPLAIN] = { "/code/tide": { ...beingMade, pid: 71, startedAt: before(-1) } };
+      await settle();
+      expect(panel.explanation.pid).toBe(71);
+      const goOn = await late(STOP_ASK, async () => {
+        panel.stopExplaining(cx);
+        await go(panel, FERRY);
+        answers[FIND_EXPLAIN] = { "/code/tide": { ...beingMade, status: "stopped" } };
+        if (isBack) await go(panel, HERE);
+      });
+      const { after } = cx.timer;
+      cx.timer.after = () => {};
+      await goOn();
+      if (!isBack) await go(panel, HERE);
+      cx.timer.after = after;
+      expect(panel.explanation).toEqual({ card: "n:api", status: "none" });
+      asked.length = 0;
+      await pick(panel, true);
+      expect(asked).toEqual([["/code/tide", "n:api"]]);
+    });
+  }
+
+  test("a stop that comes through in another project leaves the explanation being made there alone", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...beingMade, pid: 71 }, "/code/ferry": { ...beingMade, pid: 72 } };
+    answers[STOP_ASK] = {};
+    const panel = await at(HERE);
+    await pick(panel);
+    const waiting = [];
+    held.set(STOP_ASK, waiting);
+    panel.stopExplaining(cx);
+    await go(panel, FERRY);
+    await pick(panel);
+    waiting[0]();
+    await Bun.sleep(0);
+    expect(panel.explanation).toMatchObject({ card: "n:api", status: "asking", pid: 72 });
+    answers[FIND_EXPLAIN]["/code/ferry"] = { ...explanation, answer: "Ferries.", chart: panel.chart.meta.generatedAt };
+    await settle();
+    expect(explained(panel)).toBe("Ferries.");
+  });
+
+  for (const [name, isAway] of Object.entries({ "": false, " and the same card of another project is being read": true })) {
+    test(`an explanation asked for is made when the one being written ends without one while it is looked up${name}`, async () => {
+      answers[FIND_EXPLAIN] = { "/code/tide": beingMade, "/code/ferry": beingMade };
+      const panel = await at(HERE);
+      await pick(panel);
+      answers[FIND_EXPLAIN]["/code/tide"] = { ...beingMade, status: "failed", error: "out of words" };
+      const waiting = [];
+      held.set(FIND_EXPLAIN, waiting);
+      panel.explainSoon(cx, true);
+      held.delete(FIND_EXPLAIN);
+      await settle();
+      if (isAway) {
+        await go(panel, FERRY);
+        await pick(panel);
+        expect(panel.askedHere().reading.has("n:api")).toBe(true);
+      }
+      expect([waiting.length, asked]).toEqual([1, []]);
+      waiting[0]();
+      await Bun.sleep(0);
+      expect(asked).toEqual([["/code/tide", "n:api"]]);
+      answers[FIND_EXPLAIN]["/code/tide"] = { ...explanation, startedAt: before(0) };
+      if (isAway) await go(panel, HERE);
+      await settle();
+      expect(explained(panel)).toBe("Yes.");
+    });
+  }
+
+  test("a project opened for the first time has nothing of the explanation on the chart before", async () => {
+    answers[FIND_EXPLAIN] = { "/code/ferry": explanation };
+    startCode = 1;
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    await pick(panel, true);
+    expect(panel.explanation.status).toBe("failed");
+    await go(panel, FERRY);
+    expect([panel.chart.name, panel.explanation]).toEqual(["Ferry planner", null]);
+    await inside(panel);
+    panel.up(cx);
+    await settle();
+    expect(panel.explanation.error).toBe(undefined);
+  });
+
+  test("a card of the project you moved to is not marked as being read for the one before", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    await pick(panel);
+    expect([...panel.cardsRead()]).toEqual(["n:api"]);
+    await go(panel, ["/code/lighthouse", null]);
+    expect([panel.chart.name, [...panel.cardsRead()]]).toEqual(["Lighthouse", []]);
+    await go(panel, HERE);
+    await go(panel, ["/elsewhere", null]);
+    expect([panel.chart, panel.explanation]).toEqual([null, null]);
+  });
+
+  for (const [name, place] of Object.entries({ "another project": ["/code/lighthouse", null], "another machine": LAPTOP, "a folder without a project": ["/elsewhere", null] })) {
+    test(`the questions are read again when you turn back while ${name} is taken in`, async () => {
+      const panel = await ready();
+      await openCard(panel, "/code/ferry");
+      answers[FIND_ASKS]["/code/tide"] = { ...said, id: "2", card: null, focus: null, question: "And now?" };
+      const seen = () => panel.asks.some((one) => one.id === "2");
+      const waiting = [];
+      held.set(FIND_ASKS, waiting);
+      await go(panel, HERE);
+      held.delete(FIND_ASKS);
+      expect([panel.chart.name, seen()]).toEqual(["Tide tables", false]);
+      pin(panel, place);
+      await Bun.sleep(0);
+      expect(panel.chart).toBe(null);
+      waiting.forEach((goOn) => goOn());
+      await Bun.sleep(0);
+      expect(panel.chart).toBe(null);
+      await go(panel, HERE);
+      expect(seen()).toBe(true);
+    });
+  }
+
+  for (const [name, place] of Object.entries({ "another machine": LAPTOP, "another project": FERRY, "a project opened for the first time": ["/code/lighthouse", null], "a folder without a project": ["/elsewhere", null] })) {
+    test(`a question that could not be asked and a reply you began are there again after ${name}`, async () => {
+      startCode = 1;
+      const panel = await at(HERE);
+      Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+      panel.ask(cx);
+      await settle();
+      panel.reply(panel.asks.find((one) => one.id === "1"), cx);
+      const kept = () => [panel.asks.map((one) => [one.question, one.status]), panel.replyHere()?.id];
+      const before = [[["Why?", "failed"], ["Which tides?", "done"]], "1"];
+      expect(kept()).toEqual(before);
+      for (const next of [place, HERE, place, HERE]) {
+        await go(panel, next);
+        if (next === HERE) expect(kept()).toEqual(before);
+        else expect(panel.asks.some((one) => one.question === "Why?")).toBe(false);
+      }
+      answers[FIND_ASKS]["/code/tide"] = { ...said, id: String(Date.now() + 1), card: null, focus: null, question: "And now?" };
+      panel.loadAsks(cx);
+      await settle();
+      expect(panel.asks.map((one) => [one.question, one.status])).toEqual([["And now?", "done"], ["Why?", "failed"]]);
+    });
+  }
+
+  test("a question whose answer failed is listed once, however often the questions are read", async () => {
+    Object.assign(answers[FIND_ASKS]["/code/tide"], { status: "failed", error: "it gave no answer" });
+    const panel = await at(HERE);
+    for (const place of [LAPTOP, HERE]) await go(panel, place);
+    expect(panel.asks.map((one) => one.id)).toEqual(["1"]);
+  });
+
+  test("an explanation asked for is made for the new chart when one is drawn while it is looked up", async () => {
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel, true));
+    disk["/code/tide"].chart = chartOf("Tide tables", 1);
+    panel.refresh(cx);
+    await settle();
+    expect([panel.chart.meta.generatedAt, panel.selected, asked]).toEqual([before(1), "n:api", []]);
+    await comeIn();
+    expect([asked, explained(panel)]).toEqual([[["/code/tide", "n:api"]], null]);
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, answer: "New.", chart: before(1), startedAt: before(0) } };
+    await settle();
+    expect(explained(panel)).toBe("New.");
+  });
+
+  test("a card picked again while the other machine cannot be reached is explained when you turn back", async () => {
+    const panel = await at(HERE);
+    await pick(panel);
+    await go(panel, ["/code/tide", "gone"]);
+    panel.selected = null;
+    await pick(panel);
+    expect([panel.place.on, panel.chartOn, panel.chart.name, panel.explanation]).toEqual(["gone", null, "Tide tables", null]);
+    await go(panel, HERE);
+    expect([panel.selected, explained(panel)]).toEqual(["n:api", "Yes."]);
+  });
+
+  const earlier = { ...beingMade, startedAt: before(0.2) };
+  const ended = { ...earlier, status: "failed", error: "out of words" };
+
+  test("an explanation asked for again is made once, also when you leave and come back before it is written", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": earlier };
+    const panel = await at(HERE);
+    await pick(panel);
+    expect(panel.askedHere().reading.has("n:api")).toBe(true);
+    answers[FIND_EXPLAIN] = { "/code/tide": ended };
+    const waiting = [];
+    held.set(FIND_EXPLAIN, waiting);
+    panel.explainSoon(cx, true);
+    held.delete(FIND_EXPLAIN);
+    await settle();
+    waiting[0]();
+    await settle();
+    await go(panel, FERRY);
+    await go(panel, HERE);
+    expect([panel.explanation, asked.length]).toEqual([{ card: "n:api", status: "asking" }, 1]);
+    await pick(panel, true);
+    expect(asked).toHaveLength(1);
+  });
+
+  test("an explanation asked for right after the one before ended is followed until it is there", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": earlier };
+    const panel = await at(HERE);
+    await pick(panel);
+    expect(panel.askedHere().reading.has("n:api")).toBe(true);
+    answers[FIND_EXPLAIN] = { "/code/tide": ended };
+    panel.explainSoon(cx, true);
+    await Bun.sleep(0);
+    await Bun.sleep(0);
+    expect([asked.length, panel.explanation?.status]).toEqual([1, "asking"]);
+    await settle();
+    expect(panel.explanation.status).toBe("asking");
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, startedAt: before(0) } };
+    await settle();
+    expect(explained(panel)).toBe("Yes.");
+  });
+
+  test("an explanation being written that you ask for again is still told of when you are at another card", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    await pick(panel);
+    panel.explainSoon(cx, true);
+    panel.selected = "n:site";
+    await settle();
+    expect(asked).toEqual([]);
+    answers[FIND_EXPLAIN] = { "/code/tide": explanation };
+    await settle();
+    expect(panel.askedHere().news.has("n:api")).toBe(true);
+    await pick(panel);
+    expect(explained(panel)).toBe("Yes.");
+  });
+
+  test("an explanation being started stays one when you look at its card again and then leave and come back", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    await pick(panel, true);
+    await pick(panel);
+    await go(panel, FERRY);
+    await go(panel, HERE);
+    expect([panel.explanation, asked.length]).toEqual([{ card: "n:api", status: "asking" }, 1]);
+  });
+
+  test("an explanation being written that you ask for again is not followed in the project you moved to", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    await pick(panel);
+    const waiting = [];
+    held.set(FIND_EXPLAIN, waiting);
+    panel.explainSoon(cx, true);
+    held.delete(FIND_EXPLAIN);
+    await go(panel, FERRY);
+    waiting[0]();
+    await Bun.sleep(0);
+    expect([panel.chart.name, panel.askedHere().reading.size, asked]).toEqual(["Ferry planner", 0, []]);
+  });
+
+  test("a look at an explanation being made that fails after you moved on changes nothing", async () => {
+    answers[FIND_EXPLAIN] = { "/code/ferry": { ...explanation, answer: "Ferries.", chart: before(30) } };
+    const panel = await at(HERE);
+    await pick(panel, true);
+    const waiting = [];
+    held.set(FIND_EXPLAIN, waiting);
+    later.splice(0).forEach((work) => work(cx));
+    await Bun.sleep(0);
+    held.delete(FIND_EXPLAIN);
+    expect([waiting.length, asked.length]).toEqual([1, 1]);
+    await go(panel, FERRY);
+    await pick(panel);
+    broken.add(FIND_EXPLAIN);
+    waiting[0]();
+    await Bun.sleep(0);
+    broken.clear();
+    expect(explained(panel)).toBe("Ferries.");
+    await go(panel, HERE);
+    expect(panel.explanation).toEqual({ card: "n:api", status: "asking" });
+    await pick(panel, true);
+    expect(asked).toHaveLength(1);
+  });
+
+  test("a look that fails while an explanation is being written does not end the following of it", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    await pick(panel);
+    broken.add(FIND_EXPLAIN);
+    panel.explainSoon(cx);
+    await Bun.sleep(0);
+    expect(panel.explanation.status).toBe("failed");
+    broken.clear();
+    answers[FIND_EXPLAIN] = { "/code/tide": explanation };
+    await settle();
+    expect(explained(panel)).toBe("Yes.");
+  });
+
+  test("an explanation that could not be stopped is still followed until it is there", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    await pick(panel);
+    panel.stopExplaining(cx);
+    await settle();
+    expect(panel.explanation.status).toBe("asking");
+    answers[FIND_EXPLAIN] = { "/code/tide": explanation };
+    await settle();
+    expect(explained(panel)).toBe("Yes.");
+  });
+
+  test("a failed start stays on its card when a look for its explanation comes in after it", async () => {
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    panel.selected = "n:site";
+    panel.explainSoon(cx);
+    await settle();
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel));
+    await goOn();
+    expect(panel.explanation).toEqual({ card: "n:api", status: "failed", error: "no claude here" });
+    await comeIn();
+    expect([panel.explanation, told]).toEqual([{ card: "n:api", status: "failed", error: "no claude here" }, []]);
+  });
+
+  test("asking and explaining are off, and say why, while the other machine's chart is still on screen", async () => {
+    const REASON = "Asking about a chart needs the project on this computer.";
+    const panel = await at(LAPTOP);
+    await pick(panel);
+    const read = await late(FIND_MAP, () => go(panel, HERE));
+    const keysTo = [];
+    panel.question.focus = () => keysTo.push("question");
+    const state = () => {
+      const { canAsk, reason } = panel.askView();
+      const { canAsk: hasAskKey, canExplain } = panel.keyState(panel.view(cx));
+      return { canAsk, reason, hasAskKey, canExplain, hasButton: words(panel).includes("Explain") };
+    };
+    Object.assign(panel.askedHere(), { reading: new Map([["n:api", 1]]), news: new Set(["n:site"]) });
+    expect([panel.place.on, panel.chartOn, panel.cardsRead().size, panel.cardsWithNews().size]).toEqual([null, "laptop", 0, 0]);
+    expect(state()).toEqual({ canAsk: false, reason: REASON, hasAskKey: false, canExplain: false, hasButton: false });
+    press(panel, "a");
+    press(panel, "m");
+    expect([keysTo, panel.isModelOpen]).toEqual([[], false]);
+    await read();
+    panel.askedHere().reading.clear();
+    answers[FIND_EXPLAIN] = {};
+    await pick(panel);
+    for (let draw = 0; draw < 3; draw += 1) {
+      panel.render(cx);
+      await settle();
+    }
+    expect(state()).toEqual({ canAsk: true, reason: "", hasAskKey: true, canExplain: true, hasButton: true });
+  });
+
+  test("a failed start is told also when you come back to a project before its chart was read", async () => {
+    const LIGHTHOUSE = ["/code/lighthouse", null];
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    const read = await late(FIND_MAP, async () => {
+      for (const place of [LIGHTHOUSE, FERRY, LIGHTHOUSE]) {
+        pin(panel, place);
+        await settle();
+      }
+    });
+    await goOn();
+    expect(told).toEqual(["The explanation of Server could not be made: no claude here"]);
+    await read();
+    expect(panel.chart.name).toBe("Lighthouse");
+  });
+
+  test("a failed start shows on its card, and in no message, when you turn back before the other chart was read", async () => {
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    const read = await late(FIND_MAP, async () => {
+      pin(panel, ["/code/lighthouse", null]);
+      await settle();
+      pin(panel, HERE);
+    });
+    await goOn();
+    expect([panel.explanation?.status, told]).toEqual(["failed", []]);
+    await read();
+    expect([panel.chart.name, panel.explanation?.status]).toEqual(["Tide tables", "failed"]);
+  });
+
+  test("a card whose explanation cannot be looked up says so there, and in no message once you moved on", async () => {
+    const panel = await at(HERE);
+    broken.add(FIND_EXPLAIN);
+    await pick(panel);
+    expect(panel.explanation).toEqual({ card: "n:api", status: "failed", error: "no answer" });
+    const goOn = hold(FIND_EXPLAIN);
+    await pick(panel);
+    await go(panel, LAPTOP);
+    await goOn();
+    expect([panel.explanation, told]).toEqual([null, []]);
+  });
+
+  test("an explanation being made goes on when looking for it fails once", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    await go(panel, FERRY);
+    broken.add(FIND_EXPLAIN);
+    pin(panel, HERE);
+    await Bun.sleep(0);
+    broken.clear();
+    await goOn();
+    expect(panel.explanation).toEqual({ card: "n:api", status: "asking" });
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, startedAt: before(0) } };
+    await settle();
+    expect([explained(panel), asked.length]).toEqual(["Yes.", 1]);
+  });
+
+  test("an explanation that never came can be asked for again, also when you were away", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    await pick(panel, true);
+    await go(panel, FERRY);
+    setSystemTime(NOW + 21000);
+    await go(panel, HERE);
+    expect(panel.explanation?.status).toBe("none");
+    await pick(panel, true);
+    expect(asked).toHaveLength(2);
+  });
+
+  test("an explanation that could not be started can be asked for again", async () => {
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    for (const _press of [1, 2]) {
+      await pick(panel, true);
+      expect(panel.explanation).toMatchObject({ card: "n:api", status: "failed", error: "no claude here" });
+    }
+    expect([asked.length, told]).toEqual([2, []]);
+  });
+
+  test("questions looked for on the way here from the other machine show only once the chart does", async () => {
+    const panel = await at(LAPTOP);
+    const read = await late(FIND_MAP, () => pin(panel, HERE));
+    panel.loadAsks(cx);
+    await settle();
+    expect([panel.place.on, shown(panel)]).toEqual([null, 0]);
+    await read();
+    expect(shown(panel)).toBe(1);
+  });
+
+  test("a question that could not be asked says so, on its chart or in a message once you moved on", async () => {
+    startCode = 1;
+    for (const place of [HERE, LAPTOP, FERRY]) {
+      answers[FIND_ASKS] = {};
+      const panel = await at(HERE);
+      Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+      const goOn = hold(START_ASK);
+      panel.ask(cx);
+      if (place !== HERE) await go(panel, place);
+      await goOn();
+      expect([panel.asks.map((one) => one.error), told.splice(0)]).toEqual(place === HERE ? [["no claude here"], []] : [[], ["Your question about Tide tables could not be asked: no claude here"]]);
+    }
+  });
+
+  test("asking for an explanation twice in a row makes it once", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    await pick(panel);
+    panel.explainSoon(cx, true);
+    panel.explainSoon(cx, true);
+    await settle();
+    expect(asked).toEqual([["/code/tide", "n:api"]]);
+  });
+
+  for (const [name, place] of Object.entries({ Lighthouse: ["/code/lighthouse", null], "Ferry planner": FERRY })) {
+    test(`the questions of the project before are gone while those of ${name} are read`, async () => {
+      const panel = await at(HERE);
+      const comeIn = await late(FIND_ASKS, () => go(panel, place));
+      expect([panel.chart.name, shown(panel)]).toEqual([name, 0]);
+      await comeIn();
+      expect(shown(panel)).toBe(0);
+    });
+  }
 });
 
 describe("an update of a big chart", () => {

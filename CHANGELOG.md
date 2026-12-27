@@ -16,6 +16,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A project in the same folder on another machine opens at its top level with nothing picked. It opened on the part and the card you had left on the first machine.
 - Moving to another part of a very large chart while its update is read no longer leaves that part to be worked out in one go, for which Herdr could cut the view off.
 - Moving to another project says "Looking for a chart…" while its chart is read. On a big chart it could say for a moment that there was none.
+- The questions you asked about a project show on its own chart only. They also showed on the chart of the same folder on another machine, and were missing here when you had opened that one first.
+- Going back to a chart with a card picked shows what was explained about that card there. It showed what was explained about the same card on the chart you came from.
+- A question or an explanation that cannot be started says so in a message when you moved on to another chart meanwhile. It was lost without a word.
+- A question that could not be asked, and a reply you began, are still there when you come back to a project. They were lost once you had looked at another one.
 - A saved picture with a line separator (U+2028) in a name or a description no longer crashes Safari.
 
 ## [1.5.0] - 2026-12-24

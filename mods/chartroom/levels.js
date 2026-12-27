@@ -1,5 +1,5 @@
 import { exec } from "herdr";
-import { isLevelReady, levelInSlices, levelOf } from "./level-model.js";
+import { isExplanationCurrent, isLevelReady, levelInSlices, levelOf } from "./level-model.js";
 import { elkLevel, fromElk, layOut } from "./layout.js";
 import { DIVE_FADE, prebuildLines } from "./lines.js";
 import { FOLDED_SETTING, pauseOn, store } from "./shared.js";
@@ -16,7 +16,7 @@ const fitZoom = (elk, width) => Math.min(1, Math.max(MIN_FIT, width / elk.width)
 
 export class Levels {
   forget() {
-    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false, error: "" });
+    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isLeaving: false, explanation: null, error: "" });
   }
 
   view(cx) {
@@ -223,7 +223,7 @@ export class Levels {
     if (this.focus === null) return false;
     const from = this.focus;
     const parent = this.chart.nodes.get(from)?.parent ?? null;
-    this.showLevel(parent === from ? null : parent, `n:${from}`, cx, (cx) => this.diveOutOf(`n:${from}`, cx));
+    this.showLevel(parent === from ? null : parent, `n:${from}`, cx, (cx) => this.outOf(`n:${from}`, cx));
     return true;
   }
 
@@ -231,7 +231,14 @@ export class Levels {
     let child = this.focus;
     for (let depth = 0; child !== null && depth < 64 && (this.chart.nodes.get(child)?.parent ?? null) !== part; depth += 1) child = this.chart.nodes.get(child)?.parent ?? null;
     const picked = child === null ? null : `n:${child}`;
-    this.showLevel(part, picked, cx, (cx) => this.diveOutOf(picked, cx));
+    this.showLevel(part, picked, cx, (cx) => this.outOf(picked, cx));
+  }
+
+  outOf(picked, cx) {
+    const kept = this.explanation;
+    const isOld = kept?.status === "asking" || (kept?.status === "done" && !isExplanationCurrent(this.chart, kept));
+    if (kept?.card !== picked || isOld) this.explainSoon(cx);
+    this.diveOutOf(picked, cx);
   }
 
   pickedHere() {

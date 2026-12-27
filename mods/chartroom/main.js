@@ -61,7 +61,7 @@ export default class Chartroom extends View {
     this.hasSize = false;
     Object.assign(this, { layouts: new Map(), laying: new Set(), chartVersion: 0, lastVersion: 0, zoom: null, hovered: null, aheadCount: 0 });
     Object.assign(this, { plain: new Map(), plainLaying: new Set() });
-    Object.assign(this, { asks: [], asksFolder: null, waitingFor: null, shownAnswer: null, replying: null, isTyping: false });
+    Object.assign(this, { asks: [], asksFolder: null, asksOn: null, waitingFor: null, shownAnswer: null, replying: null, isTyping: false });
     Object.assign(this, { explanation: null, explainCount: 0, asked: null, arriving: null, questionRows: 0 });
     this.detailsFolded = stored(FOLDED_SETTING, false) === true;
     const size = (key) => (typeof stored(key, null) === "number" ? stored(key, null) : null);
@@ -181,13 +181,13 @@ export default class Chartroom extends View {
     this.watchCount = (this.watchCount ?? 0) + 1;
     this.watched = null;
     if (view) Object.assign(this, view, { isChecked: true });
-    else this.isChecked = Boolean(this.chart);
+    else Object.assign(this, { isChecked: Boolean(this.chart), isLeaving: true });
   }
 
   remember() {
     this.views.delete(this.context);
     this.views.set(this.context, {
-      folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps, isSeen: this.isSeen, chartOn: this.chartOn,
+      folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps, isSeen: this.isSeen, chartOn: this.chartOn, isLeaving: this.isLeaving,
       chartVersion: this.chartVersion, layouts: this.layouts, plain: this.plain, zoom: this.zoom, pan: this.pan, changed: this.changed,
     });
     while (this.views.size > MAX_VIEWS) this.views.delete(this.views.keys().next().value);

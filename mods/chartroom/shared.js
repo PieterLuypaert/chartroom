@@ -39,3 +39,5 @@ export function store(key, value) {
   if (value === null) localStorage.removeItem(key);
   else localStorage.setItem(key, JSON.stringify(value));
 }
+
+export const isFar = ({ place, chartOn }) => Boolean(place?.on || chartOn);

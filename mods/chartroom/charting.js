@@ -15,7 +15,14 @@ export class Charting {
   refresh(cx) {
     const place = this.where();
     const context = JSON.stringify(place);
-    if (context !== this.context) this.moveTo(context, place);
+    if (context !== this.context) {
+      const shown = () => JSON.stringify([this.folder, this.chartOn]);
+      const before = shown();
+      this.moveTo(context, place);
+      this.loadOwnAsks(cx);
+      const isExplained = this.explanation?.card === this.selected;
+      if (shown() !== before || !isExplained) this.explainSoon(cx);
+    }
     if (!place.cwd) return;
     if (this.isReading) {
       this.isStale = true;
@@ -47,21 +54,24 @@ export class Charting {
   async read(context, place, cx) {
     const result = await exec("sh", ["-c", FIND_MAP, "find", place.cwd], { on: place.on });
     if (context !== this.context) return;
-    if (result.code === 3) return this.forget();
+    if (result.code === 3) {
+      this.forget();
+      return this.loadOwnAsks(cx);
+    }
     if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for the chart ended with ${result.code}`);
     const found = mapFrom(result.stdout);
     if (this.folder && (found.folder !== this.folder || place.on !== this.chartOn)) {
-      Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isChecked: false, impact: null });
+      Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isChecked: false, impact: null, explanation: null });
       this.impactAsked += 1;
     }
-    Object.assign(this, { folder: found.folder, chartOn: place.on, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
+    Object.assign(this, { folder: found.folder, chartOn: place.on, isLeaving: false, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
+    this.loadOwnAsks(cx);
     if (found.isDrawing || found.kind !== "none") this.big = null;
     if (found.kind === "none") Object.assign(this, { chart: null, text: null, stamp: null });
     else if (found.text === null) await this.readInParts(context, place, found, cx);
     else if (found.text !== this.text) await this.show(found.text, found.stamp, context, cx);
     if (context !== this.context) return;
     this.watch(place, cx);
-    if (this.folder !== this.asksFolder) this.loadAsks(cx);
   }
 
   async close() {

@@ -1,8 +1,8 @@
-import { exec } from "herdr";
+import { exec, notify } from "herdr";
 import { cardIdOn, isExplanationCurrent } from "./level-model.js";
 import { MODELS } from "./models.js";
 import { asksFor, asksFrom, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK } from "./find.js";
-import { ASK_MODEL, store } from "./shared.js";
+import { ASK_MODEL, isFar, store } from "./shared.js";
 import { suggestionsFor } from "./asking-view.js";
 import { conversationsOf } from "./conversations.js";
 import { waitFor } from "./lookout.js";
@@ -20,20 +20,41 @@ const asksIn = async (folder) => asksFrom((await exec("sh", ["-c", FIND_ASKS, "a
 
 const explanationIn = async (folder, card) => settled(asksFrom((await exec("sh", ["-c", FIND_EXPLAIN, "explain", folder, explainKey(card)])).stdout)[0] ?? null);
 
+const makingKey = (folder, card) => `${folder}:${card}`;
+
+const failed = (body) => notify({ title: "Chartroom", body, level: "error" });
+
+function withUnasked(asks, unasked) {
+  const all = [...asks];
+  for (const one of unasked.filter(({ id }) => !asks.some((other) => other.id === id))) {
+    const older = all.findIndex(({ id }) => Number(id) < Number(one.id));
+    all.splice(older < 0 ? all.length : older, 0, one);
+  }
+  return all;
+}
+
 export class Asking {
+  loadOwnAsks(cx) {
+    const { folder, chartOn, asksFolder, asksOn, asks, replying } = this;
+    if (folder === asksFolder && chartOn === asksOn) return;
+    if (asksFolder && !asksOn) this.asksElsewhere().set(asksFolder, { asks, replying });
+    Object.assign(this, this.asksElsewhere().get(folder) ?? { asks: [], replying: null });
+    this.loadAsks(cx);
+  }
+
   loadAsks(cx) {
-    const folder = this.folder;
-    this.asksFolder = folder;
-    if (!folder || this.place?.on) {
+    const { folder, chartOn } = this;
+    Object.assign(this, { asksFolder: folder, asksOn: chartOn });
+    if (!folder || chartOn) {
       this.asks = [];
       return;
     }
     cx.spawn(async (cx) => {
       try {
         const asks = await asksIn(folder);
-        if (this.folder !== folder) return;
+        if (this.folder !== folder || this.chartOn !== chartOn) return;
         const waited = new Set(this.asks.filter((one) => one.status === "asking").map((one) => one.id));
-        this.asks = asks;
+        this.asks = withUnasked(asks, this.asks.filter((one) => one.isUnasked));
         for (const one of asks) if (waited.has(one.id) && one.status === "done") this.arrived(one.id, one.card, cx);
         const answered = this.asks.find((one) => one.id === this.waitingFor && one.status !== "asking");
         if (answered) {
@@ -54,8 +75,8 @@ export class Asking {
 
   ask(cx) {
     const question = this.question.value().trim();
-    const folder = this.folder;
-    if (!question || !this.chart || !folder || this.place?.on) return;
+    const { folder } = this;
+    if (!question || !this.chart || !folder || isFar(this)) return;
     const { selected: card, focus } = this;
     const id = String(Date.now());
     const reply = this.replyHere();
@@ -63,7 +84,7 @@ export class Asking {
     const label = this.chart.name;
     this.question.set_value("");
     this.replying = null;
-    this.asks = [{ id, ...asked, status: "asking" }, ...this.asks];
+    this.asks = [{ id, ...asked, status: "asking", isUnasked: true }, ...this.asks];
     this.waitingFor = id;
     this.detailsScroll.scroll_to_item(NEWEST_ANSWER + conversationsOf(this.asksHere())[0].asks.length - 1);
     cx.spawn(async (cx) => {
@@ -71,14 +92,30 @@ export class Asking {
         const since = Date.now();
         const started = await exec("sh", ["-c", START_ASK, "ask", folder, await this.script("ask.js"), id, JSON.stringify(asked)]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
+        this.changeAsk(folder, id, { isUnasked: false });
         waitFor({ kind: "ask", folder, label, id, question, card, focus, since });
         cx.timer.after(ASK_POLL_MS, (cx) => this.loadAsks(cx));
       } catch (error) {
-        this.asks = this.asks.map((one) => (one.id === id ? { ...one, status: "failed", error: error.message ?? String(error) } : one));
+        const words = error.message ?? String(error);
+        const isInView = !this.isLeaving && this.asks.some((one) => one.id === id);
+        if (!isInView) failed(`Your question about ${label} could not be asked: ${words}`);
+        this.changeAsk(folder, id, { status: "failed", error: words });
       }
       cx.notify();
     });
     cx.notify();
+  }
+
+  asksElsewhere() {
+    this.asksLeft ??= new Map();
+    return this.asksLeft;
+  }
+
+  changeAsk(folder, id, change) {
+    const changed = (asks) => asks.map((one) => (one.id === id ? { ...one, ...change } : one));
+    this.asks = changed(this.asks);
+    const left = this.asksElsewhere().get(folder);
+    if (left) left.asks = changed(left.asks);
   }
 
   stopAsk(one, cx) {
@@ -94,8 +131,9 @@ export class Asking {
     if (one?.status !== "asking") return;
     cx.spawn(async (cx) => {
       const isStopped = await this.stopReading(one.pid ?? (await explanationIn(folder, one.card))?.pid);
-      if (!isStopped || this.folder !== folder) return;
-      this.askedHere().reading.delete(one.card);
+      if (!isStopped) return;
+      this.readingEnded(folder, one.card);
+      if (this.folder !== folder) return;
       if (this.explanation?.card === one.card) this.explanation = { card: one.card, status: "none" };
       cx.notify();
     });
@@ -166,42 +204,71 @@ export class Asking {
   }
 
   cardsRead() {
-    if (this.place?.on) return new Set();
+    if (isFar(this)) return new Set();
     const asked = this.asks.filter((one) => one.status === "asking" && one.card).map((one) => one.card);
     const explained = this.explanation?.status === "asking" ? [this.explanation.card] : [];
     return this.onLevel([...asked, ...explained, ...this.askedHere().reading.keys()]);
   }
 
   cardsWithNews() {
-    return this.place?.on ? new Set() : this.onLevel([...this.askedHere().news]);
+    return isFar(this) ? new Set() : this.onLevel([...this.askedHere().news]);
+  }
+
+  explanationsMade() {
+    this.making ??= new Map();
+    return this.making;
+  }
+
+  madeSince(folder, card) {
+    return this.explanationsMade().get(makingKey(folder, card)) ?? null;
+  }
+
+  readingEnded(folder, card) {
+    if (this.asked?.folder === folder) this.asked.reading.delete(card);
+    this.explanationsMade().delete(makingKey(folder, card));
   }
 
   explainSoon(cx, isAsked = false) {
-    this.explanation = null;
     const card = this.selected;
-    if (!card || !this.chart || !this.folder || this.place?.on) return;
+    if (isAsked && this.madeSince(this.folder, card) !== null) return;
+    this.explanation = null;
+    if (!card || !this.chart || !this.folder || isFar(this)) return;
     this.askedHere().news.delete(card);
     this.explain(card, ++this.explainCount, cx, isAsked);
   }
 
   explain(card, count, cx, isAsked) {
-    const { folder, chart, focus } = this;
+    const { folder, chart, chartOn, focus } = this;
     const name = this.labelOf(card, focus);
+    const { reading } = this.askedHere();
+    const wasRead = reading.has(card);
+    const isMade = () => !isAsked && this.madeSince(folder, card) !== null;
+    const isHere = () => this.folder === folder && this.chartOn === chartOn;
+    const isShown = () => isHere() && this.selected === card && (isAsked || count === this.explainCount);
+    if (isAsked) {
+      reading.delete(card);
+      this.explanationsMade().set(makingKey(folder, card), Date.now());
+    }
     cx.spawn(async (cx) => {
       try {
-        const record = await explanationIn(folder, card);
-        if (count !== this.explainCount) return;
-        const isUsable = isKept(chart, card, record);
-        if (isUsable || this.askedHere().reading.has(card)) {
-          this.explanation = isUsable ? record : { card, status: "asking" };
-          if (this.explanation.status === "asking") this.followExplaining(card, cx);
+        const record = await explanationIn(folder, card).catch((error) => {
+          if (!isMade()) throw error;
+          return null;
+        });
+        const isUsable = isKept((isHere() && this.chart) || chart, card, record);
+        const isUnreadable = wasRead && !record;
+        if (isUsable || (isAsked && isUnreadable)) this.explanationsMade().delete(makingKey(folder, card));
+        if (isUsable || isMade() || isUnreadable) {
+          const found = isUsable ? record : { card, status: "asking" };
+          if (isShown()) this.explanation = found;
+          if (found.status === "asking" && this.folder === folder) this.followExplaining(card, cx, this.madeSince(folder, card));
           return;
         }
         if (!isAsked) {
-          this.explanation = { card, status: "none" };
+          if (isShown()) this.explanation = { card, status: "none" };
           return;
         }
-        this.explanation = { card, status: "asking" };
+        if (isShown()) this.explanation = { card, status: "asking" };
         cx.notify();
         const since = Date.now();
         const started = await exec("sh", ["-c", START_ASK, "explain", folder, await this.script("ask.js"), explainKey(card), JSON.stringify({ explain: true, card, focus })]);
@@ -209,7 +276,13 @@ export class Asking {
         waitFor({ kind: "explain", folder, label: chart.name, card, focus, name, since });
         if (this.folder === folder) this.followExplaining(card, cx, since);
       } catch (error) {
-        if (count === this.explainCount) this.explanation = { card, status: "failed", error: error.message ?? String(error) };
+        const words = error.message ?? String(error);
+        if (isAsked) this.readingEnded(folder, card);
+        if (isShown()) {
+          this.explanation = { card, status: "failed", error: words };
+          this.explainCount += 1;
+        }
+        if (isAsked && (this.isLeaving || !isShown())) failed(`The explanation of ${name} could not be made: ${words}`);
       } finally {
         cx.notify();
       }
@@ -238,11 +311,12 @@ export class Asking {
           this.readExplaining(card, asked, cx);
           return;
         }
-        asked.reading.delete(card);
+        this.readingEnded(asked.folder, card);
         if (isHere()) this.explanation = isKept(this.chart, card, record) ? record : { card, status: "none" };
         if (record?.status === "done") this.arrived(card, card, cx);
       } catch (error) {
-        asked.reading.delete(card);
+        if (!isFollowed()) return;
+        this.readingEnded(asked.folder, card);
         if (isHere()) this.explanation = { card, status: "failed", error: error.message ?? String(error) };
       }
       cx.notify();
@@ -280,7 +354,7 @@ export class Asking {
   }
 
   askView() {
-    const canAsk = Boolean(this.folder) && !this.place?.on;
+    const canAsk = Boolean(this.folder) && !isFar(this);
     const conversations = conversationsOf(this.asksHere()).slice(0, 8);
     const kind = this.subjectKind(this.selected, this.focus);
     const words = this.question.value().trim();
@@ -297,7 +371,7 @@ export class Asking {
       onFocus: () => this.question.focus(),
       isTyping: this.isTyping,
       canAsk,
-      reason: this.place?.on ? "Asking about a chart needs the project on this computer." : "",
+      reason: isFar(this) ? "Asking about a chart needs the project on this computer." : "",
       subject: this.labelOf(this.selected, this.focus),
       conversations,
       shownId: this.shownAnswer,
