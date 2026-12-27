@@ -407,6 +407,30 @@ describe("home and the chart under it", () => {
     expect(place()).toEqual([null, "Tide tables", "site.pages", "f:site/src/pages/port.tsx"]);
   });
 
+  for (const [name, from, to] of [
+    ["on another machine", ["/code/tide", null], ["/code/tide", "laptop"]],
+    ["back on this computer", ["/code/tide", "laptop"], ["/code/tide", null]],
+    ["in another folder", ["/code/tide", null], ["/code/lighthouse", null]],
+  ]) {
+    test(`says it is looking for a chart, not that there is none, while the one ${name} is read`, async () => {
+      const panel = await ready();
+      await openCard(panel, "/code/ferry");
+      const pin = ([folder, on]) => panel.pin({ folder, on, label: "x" }, cx);
+      pin(from);
+      await settle();
+      expect(panel.chart.name).toBe("Tide tables");
+      const seen = new Set();
+      pin(to);
+      for (let turn = 0; turn < 12; turn += 1) {
+        await Bun.sleep(0);
+        words(panel).filter((one) => /^(No chart of|Looking for a chart|Draw the chart)/.test(one)).forEach((one) => seen.add(one));
+        later.shift()?.(cx);
+      }
+      expect([...seen]).toEqual(["Looking for a chart…"]);
+      expect([panel.chart.name, panel.isChecked]).toEqual([to[0] === "/code/lighthouse" ? "Lighthouse" : "Tide tables", true]);
+    });
+  }
+
   test("a tab opened on a card of a project on another machine shows that card", async () => {
     const panel = await ready({ ...TAB, project: { ...TAB.project, on: "laptop" }, focus: "site.pages", selected: "f:site/src/pages/port.tsx" });
     expect([panel.place.on, panel.chart.name, panel.focus, panel.selected]).toEqual(["laptop", "Tide tables", "site.pages", "f:site/src/pages/port.tsx"]);
