@@ -25,6 +25,12 @@ const makingKey = (folder, card) => `${folder}:${card}`;
 const failed = (body) => notify({ title: "Chartroom", body, level: "error" });
 
 export class Asking {
+  loadOwnAsks(cx) {
+    if (this.folder === this.asksFolder && this.chartOn === this.asksOn) return;
+    this.asks = [];
+    this.loadAsks(cx);
+  }
+
   loadAsks(cx) {
     const { folder, chartOn } = this;
     Object.assign(this, { asksFolder: folder, asksOn: chartOn });

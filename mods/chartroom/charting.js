@@ -16,12 +16,11 @@ export class Charting {
     const place = this.where();
     const context = JSON.stringify(place);
     if (context !== this.context) {
-      const wasSeen = this.moveTo(context, place);
-      if (wasSeen) {
-        this.asks = [];
-        this.loadAsks(cx);
-        this.explainSoon(cx);
-      }
+      const shown = () => JSON.stringify([this.folder, this.chartOn, this.selected]);
+      const before = shown();
+      this.moveTo(context, place);
+      this.loadOwnAsks(cx);
+      if (shown() !== before) this.explainSoon(cx);
     }
     if (!place.cwd) return;
     if (this.isReading) {
@@ -68,10 +67,7 @@ export class Charting {
     else if (found.text !== this.text) await this.show(found.text, found.stamp, context, cx);
     if (context !== this.context) return;
     this.watch(place, cx);
-    if (this.folder !== this.asksFolder || place.on !== this.asksOn) {
-      this.asks = [];
-      this.loadAsks(cx);
-    }
+    this.loadOwnAsks(cx);
   }
 
   async close() {

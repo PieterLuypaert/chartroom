@@ -889,6 +889,36 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect(asked).toHaveLength(2);
   });
 
+  test("two terminals in one project keep the reply, the failed question and the failed explanation", async () => {
+    const SRC = ["/code/tide/src", null];
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    await pick(panel, true);
+    const question = { id: "9", question: "Why?", card: "n:api", focus: null, status: "failed", error: "no claude here" };
+    panel.asks = [question, ...panel.asks];
+    panel.reply(question, cx);
+    const kept = () => [panel.folder, panel.asks.map((one) => one.id), panel.replyHere()?.id, panel.explanation?.status];
+    expect(kept()).toEqual(["/code/tide", ["9", "1"], "9", "failed"]);
+    for (const place of [SRC, HERE, SRC, HERE]) {
+      await go(panel, place);
+      expect(kept()).toEqual(["/code/tide", ["9", "1"], "9", "failed"]);
+    }
+  });
+
+  test("two terminals in one project each show the explanation of their own card", async () => {
+    const panel = await at(HERE);
+    await go(panel, ["/code/tide/src", null]);
+    await pick(panel);
+    expect(explained(panel)).toBe("Yes.");
+    await go(panel, HERE);
+    panel.selected = "n:site";
+    panel.explainSoon(cx);
+    await settle();
+    await go(panel, ["/code/tide/src", null]);
+    expect([panel.selected, explained(panel)]).toEqual(["n:api", "Yes."]);
+  });
+
   test("an explanation that never came can be asked for again, also when you were away", async () => {
     answers[FIND_EXPLAIN] = {};
     const panel = await at(HERE);

@@ -182,7 +182,6 @@ export default class Chartroom extends View {
     this.watched = null;
     if (view) Object.assign(this, view, { isChecked: true });
     else this.isChecked = Boolean(this.chart);
-    return Boolean(view);
   }
 
   remember() {
