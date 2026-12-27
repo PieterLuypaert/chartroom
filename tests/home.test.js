@@ -615,6 +615,14 @@ describe("questions stay on the chart they are about", () => {
     await read();
     expect([panel.place.on, shown(panel)]).toEqual([null, 1]);
   });
+
+  test("the questions of the project before are gone while those of the next one are read", async () => {
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_ASKS, () => go(panel, FERRY));
+    expect([panel.chart.name, shown(panel)]).toEqual(["Ferry planner", 0]);
+    await comeIn();
+    expect(shown(panel)).toBe(0);
+  });
 });
 
 describe("an update of a big chart", () => {
