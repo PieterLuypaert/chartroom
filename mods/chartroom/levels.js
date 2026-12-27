@@ -16,7 +16,7 @@ const fitZoom = (elk, width) => Math.min(1, Math.max(MIN_FIT, width / elk.width)
 
 export class Levels {
   forget() {
-    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isLeaving: false, error: "" });
+    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isLeaving: false, explanation: null, error: "" });
   }
 
   view(cx) {

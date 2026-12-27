@@ -1163,6 +1163,33 @@ describe("questions and explanations stay on the chart they are about", () => {
     });
   }
 
+  test("a project opened for the first time has nothing of the explanation on the chart before", async () => {
+    answers[FIND_EXPLAIN] = { "/code/ferry": explanation };
+    startCode = 1;
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    await pick(panel, true);
+    expect(panel.explanation.status).toBe("failed");
+    await go(panel, FERRY);
+    expect([panel.chart.name, panel.explanation]).toEqual(["Ferry planner", null]);
+    await inside(panel);
+    panel.up(cx);
+    await settle();
+    expect(panel.explanation.error).toBe(undefined);
+  });
+
+  test("a card of the project you moved to is not marked as being read for the one before", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    await pick(panel);
+    expect([...panel.cardsRead()]).toEqual(["n:api"]);
+    await go(panel, ["/code/lighthouse", null]);
+    expect([panel.chart.name, [...panel.cardsRead()]]).toEqual(["Lighthouse", []]);
+    await go(panel, HERE);
+    await go(panel, ["/elsewhere", null]);
+    expect([panel.chart, panel.explanation]).toEqual([null, null]);
+  });
+
   test("an explanation asked for is made for the new chart when one is drawn while it is looked up", async () => {
     const panel = await at(HERE);
     const comeIn = await late(FIND_EXPLAIN, () => pick(panel, true));

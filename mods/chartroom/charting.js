@@ -20,7 +20,7 @@ export class Charting {
       const before = shown();
       this.moveTo(context, place);
       this.loadOwnAsks(cx);
-      const isExplained = this.isLeaving || this.explanation?.card === this.selected;
+      const isExplained = this.explanation?.card === this.selected;
       if (shown() !== before || !isExplained) this.explainSoon(cx);
     }
     if (!place.cwd) return;
@@ -58,7 +58,7 @@ export class Charting {
     if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for the chart ended with ${result.code}`);
     const found = mapFrom(result.stdout);
     if (this.folder && (found.folder !== this.folder || place.on !== this.chartOn)) {
-      Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isChecked: false, impact: null });
+      Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isChecked: false, impact: null, explanation: null });
       this.impactAsked += 1;
     }
     Object.assign(this, { folder: found.folder, chartOn: place.on, isLeaving: false, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
