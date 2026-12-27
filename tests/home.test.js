@@ -1047,6 +1047,22 @@ describe("questions and explanations stay on the chart they are about", () => {
     });
   }
 
+  test("a failed start stays on its card when a look for its explanation comes in after it", async () => {
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    panel.selected = "n:site";
+    panel.explainSoon(cx);
+    await settle();
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel));
+    await goOn();
+    expect(panel.explanation).toEqual({ card: "n:api", status: "failed", error: "no claude here" });
+    await comeIn();
+    expect([panel.explanation, told]).toEqual([{ card: "n:api", status: "failed", error: "no claude here" }, []]);
+  });
+
   test("asking and explaining are off, and say why, while the other machine's chart is still on screen", async () => {
     const REASON = "Asking about a chart needs the project on this computer.";
     const panel = await at(LAPTOP);

@@ -248,7 +248,10 @@ export class Asking {
       } catch (error) {
         const words = error.message ?? String(error);
         if (isAsked) this.readingEnded(this.folder === folder ? this.askedHere() : { folder, reading }, card);
-        if (isShown()) this.explanation = { card, status: "failed", error: words };
+        if (isShown()) {
+          this.explanation = { card, status: "failed", error: words };
+          this.explainCount += 1;
+        }
         if (isAsked && (this.isLeaving || !isShown())) failed(`The explanation of ${name} could not be made: ${words}`);
       } finally {
         cx.notify();
