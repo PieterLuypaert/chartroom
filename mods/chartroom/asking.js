@@ -64,7 +64,7 @@ export class Asking {
 
   ask(cx) {
     const question = this.question.value().trim();
-    const folder = this.folder;
+    const { folder, chartOn } = this;
     if (!question || !this.chart || !folder || this.place?.on || this.chartOn) return;
     const { selected: card, focus } = this;
     const id = String(Date.now());
@@ -85,7 +85,8 @@ export class Asking {
         cx.timer.after(ASK_POLL_MS, (cx) => this.loadAsks(cx));
       } catch (error) {
         const words = error.message ?? String(error);
-        if (this.isLeaving || !this.asks.some((one) => one.id === id)) failed(`Your question about ${label} could not be asked: ${words}`);
+        const isInView = !this.isLeaving && this.folder === folder && this.chartOn === chartOn && this.asks.some((one) => one.id === id);
+        if (!isInView) failed(`Your question about ${label} could not be asked: ${words}`);
         this.asks = this.asks.map((one) => (one.id === id ? { ...one, status: "failed", error: words } : one));
       }
       cx.notify();

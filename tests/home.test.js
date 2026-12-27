@@ -940,6 +940,42 @@ describe("questions and explanations stay on the chart they are about", () => {
     });
   }
 
+  for (const [name, place] of Object.entries({
+    "the chart of another folder is taken in": ["/code/lighthouse", null],
+    "the chart of another machine is taken in": LAPTOP,
+    "a folder without a project comes in view": ["/elsewhere", null],
+  })) {
+    test(`a question that fails while ${name} says so in a message`, async () => {
+      startCode = 1;
+      const panel = await at(HERE);
+      Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+      const waiting = [];
+      held.set(START_ASK, waiting);
+      panel.ask(cx);
+      await settle();
+      pin(panel, place);
+      await Bun.sleep(0);
+      expect(panel.chart).toBe(null);
+      waiting[0]();
+      await Bun.sleep(0);
+      expect(told).toEqual(["Your question about Tide tables could not be asked: no claude here"]);
+      await settle();
+      expect(told).toHaveLength(1);
+    });
+  }
+
+  test("a question that fails after you left and came back says so in a message", async () => {
+    startCode = 1;
+    const panel = await at(HERE);
+    Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+    const goOn = hold(START_ASK);
+    panel.ask(cx);
+    await go(panel, FERRY);
+    await go(panel, HERE);
+    await goOn();
+    expect([shown(panel), told]).toEqual([1, ["Your question about Tide tables could not be asked: no claude here"]]);
+  });
+
   test("the other machine's chart gets no explanation from here when you come back before the one here was read", async () => {
     const panel = await at(LAPTOP);
     await pick(panel);
