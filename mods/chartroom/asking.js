@@ -179,9 +179,15 @@ export class Asking {
     return this.place?.on ? new Set() : this.onLevel([...this.askedHere().news]);
   }
 
+  startingNow() {
+    this.starting ??= new Set();
+    return this.starting;
+  }
+
   explainSoon(cx, isAsked = false) {
-    this.explanation = null;
     const card = this.selected;
+    if (isAsked && this.startingNow().has(`${this.folder}:${card}`)) return;
+    this.explanation = null;
     if (!card || !this.chart || !this.folder || this.place?.on) return;
     this.askedHere().news.delete(card);
     this.explain(card, ++this.explainCount, cx, isAsked);
@@ -190,22 +196,24 @@ export class Asking {
   explain(card, count, cx, isAsked) {
     const { folder, chart, focus } = this;
     const name = this.labelOf(card, focus);
+    const key = `${folder}:${card}`;
+    const starting = this.startingNow();
     const { reading } = this.askedHere();
-    const isInView = () => chart === this.chart && count === this.explainCount;
+    const isInView = () => chart === this.chart && (isAsked ? this.selected === card : count === this.explainCount);
+    if (isAsked) starting.add(key);
     cx.spawn(async (cx) => {
       try {
         const record = await explanationIn(folder, card);
-        const isStillAsked = isAsked && chart !== this.chart;
-        if (!isInView() && !isStillAsked) return;
         const isUsable = isKept(chart, card, record);
-        if (isUsable || reading.has(card)) {
+        const isStarting = !isAsked && starting.has(key);
+        if (isUsable || isStarting || reading.has(card)) {
           if (!isInView()) return;
           this.explanation = isUsable ? record : { card, status: "asking" };
-          if (this.explanation.status === "asking") this.followExplaining(card, cx);
+          if (this.explanation.status === "asking" && !isStarting) this.followExplaining(card, cx);
           return;
         }
         if (!isAsked) {
-          this.explanation = { card, status: "none" };
+          if (isInView()) this.explanation = { card, status: "none" };
           return;
         }
         if (isInView()) this.explanation = { card, status: "asking" };
@@ -220,6 +228,7 @@ export class Asking {
         if (isInView()) this.explanation = { card, status: "failed", error: words };
         else console.log(`chartroom: ${name} in ${folder} could not be explained: ${words}`);
       } finally {
+        if (isAsked) starting.delete(key);
         cx.notify();
       }
     });

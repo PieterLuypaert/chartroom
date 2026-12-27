@@ -545,13 +545,14 @@ describe("questions and explanations stay on the chart they are about", () => {
     answers = { [FIND_ASKS]: { "/code/tide": { ...said, id: "1", card: null, focus: null, question: "Which tides?" } }, [FIND_EXPLAIN]: { "/code/tide": explanation } };
     herdr.exec = async (...all) => {
       const [, script, , folder] = all[1];
+      const found = answers[script]?.[folder] ? JSON.stringify(answers[script][folder]) : "";
       if (held.has(script)) await new Promise((resolve) => held.get(script).push(resolve));
       if (script === START_ASK) {
         asked.push([folder, JSON.parse(all[1].at(-1)).card]);
         return { code: startCode, stdout: "", stderr: "no claude here" };
       }
       if (!answers[script]) return exec(...all);
-      return { code: 0, stderr: "", stdout: answers[script][folder] ? JSON.stringify(answers[script][folder]) : "" };
+      return { code: 0, stderr: "", stdout: found };
     };
   });
 
@@ -734,6 +735,68 @@ describe("questions and explanations stay on the chart they are about", () => {
     }
   }
 
+  for (const [name, script, isAskedAgain] of [["looked up", FIND_EXPLAIN, false], ["looked up", FIND_EXPLAIN, true], ["started", START_ASK, false], ["started", START_ASK, true]]) {
+    test(`an explanation asked for is made once when you leave and come back while it is ${name}${isAskedAgain ? ", and ask again" : ""}`, async () => {
+      answers[FIND_EXPLAIN] = {};
+      const panel = await at(HERE);
+      await pick(panel);
+      const goOn = hold(script);
+      await pick(panel, true);
+      await go(panel, FERRY);
+      await go(panel, HERE);
+      if (isAskedAgain) panel.explainSoon(cx, true);
+      await goOn();
+      expect(asked).toEqual([["/code/tide", "n:api"]]);
+      expect([panel.selected, panel.explanation?.status]).toEqual(["n:api", "asking"]);
+    });
+  }
+
+  test("asking for an explanation twice and moving on at once makes it once", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    await pick(panel);
+    const goOn = hold(FIND_EXPLAIN);
+    panel.explainSoon(cx, true);
+    panel.explainSoon(cx, true);
+    await go(panel, FERRY);
+    await goOn();
+    expect(asked).toEqual([["/code/tide", "n:api"]]);
+  });
+
+  test("an explanation that could not be started says so on its card, also when you left and came back", async () => {
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    await go(panel, FERRY);
+    await go(panel, HERE);
+    await goOn();
+    expect(panel.explanation).toEqual({ card: "n:api", status: "failed", error: "no claude here" });
+  });
+
+  test("an explanation asked for is made when you pick another card at once, which keeps its own", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel, true));
+    panel.selected = "n:site";
+    panel.explainSoon(cx);
+    await settle();
+    await comeIn();
+    expect(asked).toEqual([["/code/tide", "n:api"]]);
+    expect(panel.explanation).toEqual({ card: "n:site", status: "none" });
+  });
+
+  test("the explanation looked up last is the one shown", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel));
+    answers[FIND_EXPLAIN] = { "/code/tide": explanation };
+    await pick(panel);
+    await comeIn();
+    expect(explained(panel)).toBe("Yes.");
+  });
+
   test("questions looked for on the way to the other machine are there when you turn back", async () => {
     const panel = await at(HERE);
     const read = await late(FIND_MAP, () => pin(panel, LAPTOP));
@@ -742,6 +805,17 @@ describe("questions and explanations stay on the chart they are about", () => {
     pin(panel, HERE);
     await read();
     expect([panel.place.on, shown(panel)]).toEqual([null, 1]);
+  });
+
+  test("an explanation that could not be started can be asked for again", async () => {
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    for (const _press of [1, 2]) {
+      await pick(panel, true);
+      expect(panel.explanation).toMatchObject({ card: "n:api", status: "failed", error: "no claude here" });
+    }
+    expect(asked).toHaveLength(2);
   });
 
   test("questions looked for on the way here from the other machine are there once the chart is", async () => {
