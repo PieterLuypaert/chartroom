@@ -409,7 +409,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - The last 8 places shown come back at the level and card they were left on. The same folder on another machine
   is another place (`chartOn` is the machine the chart was read from, `asksOn` the one the questions are for). Each
   place gets its own questions and the explanation of its card again, and what still comes in for the one before is
-  dropped, though an explanation asked for there is still made.
+  dropped, though an explanation asked for there is still made. Asking and explaining are off while the
+  place or the chart on screen is on another machine (`isFar`).
 
 ## Built from
 

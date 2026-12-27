@@ -8,7 +8,7 @@ import { changesButton } from "./changes-details.js";
 import { saveIcon } from "./save-icon.js";
 import { saveMenu } from "./saving-view.js";
 import { detailsView } from "./details.js";
-import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, store } from "./shared.js";
+import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, isFar, store } from "./shared.js";
 import { kindOf, plural } from "./ui-kit.js";
 
 const LOW_VIEW = 700;
@@ -28,7 +28,7 @@ export class DetailsView {
     const details = this.selected ? detailsOf(view.level, this.selected) : null;
     const isWide = this.isWide();
     const onPick = (card, isOpening, cx) => this.pick(card, isOpening, cx);
-    const explain = { canExplain: Boolean(this.folder) && !this.place?.on, record: this.explanation?.card === this.selected ? this.explanation : null, isArriving: Boolean(this.selected) && this.arriving?.key === this.selected, onExplain: (cx) => this.explainSoon(cx, true), onStop: (cx) => this.stopExplaining(cx) };
+    const explain = { canExplain: Boolean(this.folder) && !isFar(this), record: this.explanation?.card === this.selected ? this.explanation : null, isArriving: Boolean(this.selected) && this.arriving?.key === this.selected, onExplain: (cx) => this.explainSoon(cx, true), onStop: (cx) => this.stopExplaining(cx) };
     const onEdit = details?.card.kind === "file" && this.editorPlace() ? (line, cx) => this.openFile(details.card, line, cx) : null;
     const aside = detailsView({ t, details, level: view.level, chart: this.chart, onPick, onOpen: (card, cx) => this.open(card, cx), ask: this.askView(), explain, impact: details ? this.impactAsk(details.card, view.level) : null, changes: details ? null : this.changesAsk(view.level), onEdit });
     const body = isWide ? h_flex() : v_flex();

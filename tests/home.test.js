@@ -1026,6 +1026,35 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect(panel.chartOn).toBe(null);
   });
 
+  test("asking and explaining are off, and say why, while the other machine's chart is still on screen", async () => {
+    const REASON = "Asking about a chart needs the project on this computer.";
+    const panel = await at(LAPTOP);
+    await pick(panel);
+    const read = await late(FIND_MAP, () => go(panel, HERE));
+    const keysTo = [];
+    panel.question.focus = () => keysTo.push("question");
+    const state = () => {
+      const { canAsk, reason } = panel.askView();
+      const { canAsk: hasAskKey, canExplain } = panel.keyState(panel.view(cx));
+      return { canAsk, reason, hasAskKey, canExplain, hasButton: words(panel).includes("Explain") };
+    };
+    Object.assign(panel.askedHere(), { reading: new Map([["n:api", 1]]), news: new Set(["n:site"]) });
+    expect([panel.place.on, panel.chartOn, panel.cardsRead().size, panel.cardsWithNews().size]).toEqual([null, "laptop", 0, 0]);
+    expect(state()).toEqual({ canAsk: false, reason: REASON, hasAskKey: false, canExplain: false, hasButton: false });
+    press(panel, "a");
+    press(panel, "m");
+    expect([keysTo, panel.isModelOpen]).toEqual([[], false]);
+    await read();
+    panel.askedHere().reading.clear();
+    answers[FIND_EXPLAIN] = {};
+    await pick(panel);
+    for (let draw = 0; draw < 3; draw += 1) {
+      panel.render(cx);
+      await settle();
+    }
+    expect(state()).toEqual({ canAsk: true, reason: "", hasAskKey: true, canExplain: true, hasButton: true });
+  });
+
   test("a failed start is told also when you come back to a project before its chart was read", async () => {
     const LIGHTHOUSE = ["/code/lighthouse", null];
     answers[FIND_EXPLAIN] = {};

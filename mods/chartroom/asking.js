@@ -2,7 +2,7 @@ import { exec, notify } from "herdr";
 import { cardIdOn, isExplanationCurrent } from "./level-model.js";
 import { MODELS } from "./models.js";
 import { asksFor, asksFrom, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK } from "./find.js";
-import { ASK_MODEL, store } from "./shared.js";
+import { ASK_MODEL, isFar, store } from "./shared.js";
 import { suggestionsFor } from "./asking-view.js";
 import { conversationsOf } from "./conversations.js";
 import { waitFor } from "./lookout.js";
@@ -65,7 +65,7 @@ export class Asking {
   ask(cx) {
     const question = this.question.value().trim();
     const { folder, chartOn } = this;
-    if (!question || !this.chart || !folder || this.place?.on || this.chartOn) return;
+    if (!question || !this.chart || !folder || isFar(this)) return;
     const { selected: card, focus } = this;
     const id = String(Date.now());
     const reply = this.replyHere();
@@ -179,14 +179,14 @@ export class Asking {
   }
 
   cardsRead() {
-    if (this.place?.on) return new Set();
+    if (isFar(this)) return new Set();
     const asked = this.asks.filter((one) => one.status === "asking" && one.card).map((one) => one.card);
     const explained = this.explanation?.status === "asking" ? [this.explanation.card] : [];
     return this.onLevel([...asked, ...explained, ...this.askedHere().reading.keys()]);
   }
 
   cardsWithNews() {
-    return this.place?.on ? new Set() : this.onLevel([...this.askedHere().news]);
+    return isFar(this) ? new Set() : this.onLevel([...this.askedHere().news]);
   }
 
   explanationsMade() {
@@ -207,7 +207,7 @@ export class Asking {
     const card = this.selected;
     if (isAsked && this.madeSince(this.folder, card) !== null) return;
     this.explanation = null;
-    if (!card || !this.chart || !this.folder || this.place?.on || this.chartOn) return;
+    if (!card || !this.chart || !this.folder || isFar(this)) return;
     this.askedHere().news.delete(card);
     this.explain(card, ++this.explainCount, cx, isAsked);
   }
@@ -320,7 +320,7 @@ export class Asking {
   }
 
   askView() {
-    const canAsk = Boolean(this.folder) && !this.place?.on;
+    const canAsk = Boolean(this.folder) && !isFar(this);
     const conversations = conversationsOf(this.asksHere()).slice(0, 8);
     const kind = this.subjectKind(this.selected, this.focus);
     const words = this.question.value().trim();
@@ -337,7 +337,7 @@ export class Asking {
       onFocus: () => this.question.focus(),
       isTyping: this.isTyping,
       canAsk,
-      reason: this.place?.on ? "Asking about a chart needs the project on this computer." : "",
+      reason: isFar(this) ? "Asking about a chart needs the project on this computer." : "",
       subject: this.labelOf(this.selected, this.focus),
       conversations,
       shownId: this.shownAnswer,
