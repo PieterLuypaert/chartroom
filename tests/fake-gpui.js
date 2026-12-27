@@ -46,3 +46,9 @@ mock.module("gpui-kit", () => ({
 const COMPONENTS = ["Input", "InputState", "Popup", "Scrollbar", "ScrollHandle", "Textarea", "TextareaState", "TextView", "VirtualListScrollHandle"];
 const MAKERS = ["h_flex", "v_flex", "v_virtual_list"];
 mock.module("gpui-base", () => Object.fromEntries([...COMPONENTS.map((name) => [name, component(name)]), ...MAKERS.map((name) => [name, maker(name)])]));
+
+export function nested(Class, props) {
+  const view = new Class();
+  view.init(props);
+  return { kind: "view", calls: [], view, get kids() { return [view.render()]; }, set_props: (next) => view.update(next) };
+}

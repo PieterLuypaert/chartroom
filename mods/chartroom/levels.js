@@ -1,7 +1,7 @@
 import { exec } from "herdr";
 import { isExplanationCurrent, isLevelReady, levelInSlices, levelOf } from "./level-model.js";
 import { elkLevel, fromElk, layOut } from "./layout.js";
-import { DIVE_FADE, prebuildLines } from "./lines.js";
+import { DIVE_FADE } from "./lines.js";
 import { FOLDED_SETTING, pauseOn, store } from "./shared.js";
 import { NO_STEPS, stepBeside, stepsAfter, stepsTaken } from "./steps-model.js";
 
@@ -51,9 +51,7 @@ export class Levels {
         await Promise.resolve();
         try {
           if (version !== this.chartVersion) return;
-          const laid = layOut(level, width);
-          prebuildLines(laid);
-          this.plain.set(key, { width, laid });
+          this.plain.set(key, { width, laid: layOut(level, width) });
         } finally {
           this.plainLaying.delete(asked);
           cx.notify();

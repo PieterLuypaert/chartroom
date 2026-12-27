@@ -12,7 +12,9 @@ const { Changes } = await import("../mods/chartroom/changes.js");
 const { ASK_KEYS, askBox, suggestionsFor } = await import("../mods/chartroom/asking-view.js");
 const { chartView } = await import("../mods/chartroom/chart.js");
 const { DetailsView } = await import("../mods/chartroom/details-view.js");
+const { Dive } = await import("../mods/chartroom/dive.js");
 const { Levels } = await import("../mods/chartroom/levels.js");
+const { LineBuilding } = await import("../mods/chartroom/line-building.js");
 const { Viewport } = await import("../mods/chartroom/viewport.js");
 
 const text = readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8");
@@ -23,7 +25,7 @@ const API = "n:api";
 const SITE = "n:site";
 
 class Panel {}
-for (const mixin of [Viewport, Levels, DetailsView, Changes, Asking]) {
+for (const mixin of [Viewport, Levels, Dive, LineBuilding, DetailsView, Changes, Asking]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) if (name !== "constructor") Panel.prototype[name] = mixin.prototype[name];
 }
 
@@ -415,7 +417,7 @@ describe("the card asked about", () => {
   });
 
   test("reaches the chart", () => {
-    Object.assign(panel, { laidOnTheWay: (laid) => laid, impactHere: () => null, asks: [{ id: "1", card: API, status: "asking" }] });
+    Object.assign(panel, { linesShown: new Map(), linesWanted: new Map(), impactHere: () => null, asks: [{ id: "1", card: API, status: "asking" }] });
     panel.askedHere().news.add(SITE);
     const cards = levelOf(panel.chart, null).inside.map((card) => ({ ...card, isInside: true, x: 0, y: 0, w: 200, h: 60 }));
     const root = panel.canvas(theme, { level: levelOf(panel.chart, null), laid: { cards, curves: [] } });

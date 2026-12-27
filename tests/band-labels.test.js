@@ -107,14 +107,10 @@ describe("a band's label", () => {
 
 describe("the chart", () => {
   test("draws a label's ground under the lines and its words over them, so no line is hidden", () => {
-    const hadWindow = globalThis.window;
-    globalThis.window = { paint_path: () => element("path") };
     const t = { chrome: "#chrome", border: "#border", dim: "#dim", accent: "#accent" };
     const laid = { cards: [], lines: [{ key: "a", from: "n:a", to: "n:b", points: [[30, 0], [30, 200]] }], bands: [{ ...band, labelX: 26 }], left: 0, width: 700, height: 300, zoom: 1 };
-    const kids = chartView({ t, laid, selected: null, levelKey: "1" }).kids.flat();
-    if (hadWindow === undefined) delete globalThis.window;
-    else globalThis.window = hadWindow;
-    const line = kids.findIndex((one) => one.kind === "path");
+    const kids = chartView({ t, laid, selected: null, levelKey: "1", linesFor: () => ({ strokes: [element("path")], rings: [] }) }).kids.flat();
+    const line = kids.findIndex((one) => allIn(one).some(({ kind }) => kind === "path"));
     const labels = kids.map((one, index) => ({ index, words: wordsIn(one), ground: called(one, "bg").flat(), left: called(one, "left").flat() })).filter((one) => one.words.includes("Uses  5"));
     expect(allIn({ kids, calls: [] }).length).toBeGreaterThan(3);
     expect(labels.map((one) => [one.index < line, one.ground, one.left])).toEqual([[true, [t.chrome], [26]], [false, [], [26]]]);

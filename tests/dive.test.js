@@ -149,26 +149,12 @@ describe("going inside", () => {
   test("draws only what is in sight on the way, and the whole level at rest", () => {
     panel.viewSize = { width: 600, height: 400 };
     const { laid } = panel.view(null);
-    expect(panel.laidOnTheWay(laid)).toBe(laid);
+    expect(panel.laidInSight(laid)).toBe(laid);
     panel.open(cardOn("n:api"), cx);
     pass(370);
-    const near = panel.laidOnTheWay(panel.view(null).laid);
+    const near = panel.laidInSight(panel.view(null).laid);
     expect(near.cards.map((card) => card.id)).toContain("n:api");
     expect(near.cards.length).toBeLessThan(laid.cards.length);
-  });
-
-  test("keeps the lines it set out with, for the engine to stretch over the level as it grows", () => {
-    const { laid } = panel.view(null);
-    panel.open(cardOn("n:api"), cx);
-    pass(100);
-    const { drawn } = panel.laidOnTheWay(panel.view(null).laid);
-    pass(100);
-    const later = panel.laidOnTheWay(panel.view(null).laid);
-    expect(later.drawn).toBe(drawn);
-    expect(drawn.lines).toBe(laid.lines);
-    expect(drawn.frame).toEqual({ left: laid.left, width: laid.width - laid.left, height: laid.height });
-    expect((later.width - later.left) / drawn.frame.width).toBeCloseTo(panel.zoomNow(), 6);
-    expect(later.height / drawn.frame.height).toBeCloseTo(panel.zoomNow(), 6);
   });
 
   test("going back before it lands returns to what was on screen, and nothing opens after", () => {

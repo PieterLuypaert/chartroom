@@ -24,7 +24,7 @@ export class DetailsView {
       .child(svg(`${ICONS}/${this.isWide() ? "panel-right" : "panel-left"}.svg`).size(14));
   }
 
-  chartBody(t, view) {
+  chartBody(t, view, cx) {
     const details = this.selected ? detailsOf(view.level, this.selected) : null;
     const isWide = this.isWide();
     const onPick = (card, isOpening, cx) => this.pick(card, isOpening, cx);
@@ -49,7 +49,7 @@ export class DetailsView {
         .on_hover((isHovered, cx) => !isHovered && this.released(cx))
         .child(v_flex().absolute().left(-this.pan.x).top(-this.pan.y)
           .when(isWide && Boolean(view.laid), (el) => el.child(this.heading(t, view.level)))
-          .child(this.canvas(t, view)))
+          .child(this.canvas(t, view, cx)))
         .when(Boolean(view.laid?.lines), (el) => el.child(this.zoomControls(t, view)))
         .children(this.overChart(t, view)))
       .when(isWide && !this.detailsFolded, (el) => el.child(div().flex_none().relative().w(this.detailsShown(true)).h_full().border_l(1).border_color(t.border)
@@ -118,7 +118,7 @@ export class DetailsView {
     cx.notify();
   }
 
-  canvas(t, view) {
+  canvas(t, view, cx) {
     if (!this.hasSize) return div();
     if (!view.laid) return h_flex().px(16).py(14).gap(8).items_center().text_size(12).text_color(t.dim)
       .child(svg(`${ICONS}/spinner.svg`).size(12).text_color(t.muted).spin(900)).child("Laying the chart out…");
@@ -126,7 +126,7 @@ export class DetailsView {
     const motion = { levelKey: `${this.levelCount}`, fade: this.levelFade, isEntering: this.isEntering, isLitEntering: this.isLitEntering, isMoving: this.isMoving };
     return v_flex().when(Boolean(this.dive), (el) => el.absolute().left(0).top(this.dive.top))
       .when(Boolean(view.note), (el) => el.child(div().px(16).pt(8).text_size(11.5).text_color(t.dim).child(view.note)))
-      .child(chartView({ t, laid: this.laidOnTheWay(view.laid), selected: this.selected, hovered: this.dive ? null : this.hovered, lighted: this.lighted(), reading: this.cardsRead(), news: this.cardsWithNews(), changes: this.changesOn(view.level), impact: this.impactHere(view.level), isInstant: this.isWheeling || Boolean(this.dive), onPick: (card, isOpening, cx) => this.pickOnChart(card, isOpening, cx), onHover: (id, isHovered, cx) => this.hover(id, isHovered, cx), ...motion }));
+      .child(chartView({ t, laid: this.laidInSight(view.laid), linesFor: this.linesOn(view.laid, cx), selected: this.selected, hovered: this.dive ? null : this.hovered, lighted: this.lighted(), reading: this.cardsRead(), news: this.cardsWithNews(), changes: this.changesOn(view.level), impact: this.impactHere(view.level), isInstant: this.isWheeling || Boolean(this.dive), onPick: (card, isOpening, cx) => this.pickOnChart(card, isOpening, cx), onHover: (id, isHovered, cx) => this.hover(id, isHovered, cx), ...motion }));
   }
 
   heading(t, level) {

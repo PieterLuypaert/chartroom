@@ -20,10 +20,12 @@ const isOver = (box, { x0, x1, y0, y1 }) => box.x0 < x1 && box.x1 > x0 && box.y0
 function stretchesNear(lines, near) {
   const all = [];
   for (const { points } of lines) {
+    let [ax, ay] = points[0];
     for (let i = 1; i < points.length; i += 1) {
-      const [[ax, ay], [bx, by]] = [points[i - 1], points[i]];
-      const one = { x0: Math.min(ax, bx), x1: Math.max(ax, bx), y0: Math.min(ay, by), y1: Math.max(ay, by) };
-      if (isOver(one, near)) all.push(one);
+      const [bx, by] = points[i];
+      const isFar = (ax >= near.x1 && bx >= near.x1) || (ay >= near.y1 && by >= near.y1) || (ax <= near.x0 && bx <= near.x0) || (ay <= near.y0 && by <= near.y0);
+      if (!isFar) all.push({ x0: Math.min(ax, bx), x1: Math.max(ax, bx), y0: Math.min(ay, by), y1: Math.max(ay, by) });
+      [ax, ay] = [bx, by];
     }
   }
   return all;
