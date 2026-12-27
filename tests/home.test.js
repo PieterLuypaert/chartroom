@@ -1212,6 +1212,36 @@ describe("questions and explanations stay on the chart they are about", () => {
     });
   }
 
+  for (const [name, place] of Object.entries({ "another machine": LAPTOP, "another project": FERRY, "a project opened for the first time": ["/code/lighthouse", null], "a folder without a project": ["/elsewhere", null] })) {
+    test(`a question that could not be asked and a reply you began are there again after ${name}`, async () => {
+      startCode = 1;
+      const panel = await at(HERE);
+      Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+      panel.ask(cx);
+      await settle();
+      panel.reply(panel.asks.find((one) => one.id === "1"), cx);
+      const kept = () => [panel.asks.map((one) => [one.question, one.status]), panel.replyHere()?.id];
+      const before = [[["Why?", "failed"], ["Which tides?", "done"]], "1"];
+      expect(kept()).toEqual(before);
+      for (const next of [place, HERE, place, HERE]) {
+        await go(panel, next);
+        if (next === HERE) expect(kept()).toEqual(before);
+        else expect(panel.asks.some((one) => one.question === "Why?")).toBe(false);
+      }
+      answers[FIND_ASKS]["/code/tide"] = { ...said, id: String(Date.now() + 1), card: null, focus: null, question: "And now?" };
+      panel.loadAsks(cx);
+      await settle();
+      expect(panel.asks.map((one) => one.question)).toEqual(["And now?"]);
+    });
+  }
+
+  test("a question whose answer failed is listed once, however often the questions are read", async () => {
+    Object.assign(answers[FIND_ASKS]["/code/tide"], { status: "failed", error: "it gave no answer" });
+    const panel = await at(HERE);
+    for (const place of [LAPTOP, HERE]) await go(panel, place);
+    expect(panel.asks.map((one) => one.id)).toEqual(["1"]);
+  });
+
   test("an explanation asked for is made for the new chart when one is drawn while it is looked up", async () => {
     const panel = await at(HERE);
     const comeIn = await late(FIND_EXPLAIN, () => pick(panel, true));

@@ -26,8 +26,10 @@ const failed = (body) => notify({ title: "Chartroom", body, level: "error" });
 
 export class Asking {
   loadOwnAsks(cx) {
-    if (this.folder === this.asksFolder && this.chartOn === this.asksOn) return;
-    this.asks = [];
+    const { folder, chartOn, asksFolder, asksOn, asks, replying } = this;
+    if (folder === asksFolder && chartOn === asksOn) return;
+    if (asksFolder && !asksOn) this.asksLeft.set(asksFolder, { asks, replying });
+    Object.assign(this, this.asksLeft.get(folder) ?? { asks: [], replying: null });
     this.loadAsks(cx);
   }
 
@@ -43,7 +45,7 @@ export class Asking {
         const asks = await asksIn(folder);
         if (this.folder !== folder || this.chartOn !== chartOn) return;
         const waited = new Set(this.asks.filter((one) => one.status === "asking").map((one) => one.id));
-        this.asks = asks;
+        this.asks = [...this.asks.filter((one) => one.status === "failed" && asks.every(({ id }) => Number(id) < Number(one.id))), ...asks];
         for (const one of asks) if (waited.has(one.id) && one.status === "done") this.arrived(one.id, one.card, cx);
         const answered = this.asks.find((one) => one.id === this.waitingFor && one.status !== "asking");
         if (answered) {
