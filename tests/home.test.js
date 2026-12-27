@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
-const { FIND_ASKS, FIND_EXPLAIN, FIND_HOME, FIND_MAP, START_DRAW, COUNT_FILES } = await import("../mods/chartroom/find.js");
+const { FIND_ASKS, FIND_EXPLAIN, FIND_HOME, FIND_MAP, START_ASK, START_DRAW, COUNT_FILES } = await import("../mods/chartroom/find.js");
 const { agoWords, atOf, homeOf, homeSources, movedAt, rowOf, shortened, withOpened } = await import("../mods/chartroom/home-model.js");
 const { levelOf } = await import("../mods/chartroom/level-model.js");
 const { default: Chartroom } = await import("../mods/chartroom/main.js");
@@ -530,17 +530,28 @@ describe("questions and explanations stay on the chart they are about", () => {
   const LAPTOP = ["/code/tide", "laptop"];
   const FERRY = ["/code/ferry", null];
   const said = { status: "done", answer: "Yes.", cards: [], startedAt: before(1), chart: before(2) };
+  const explanation = { ...said, id: "2", card: "n:api" };
+  const beingMade = { ...explanation, status: "asking", answer: "", startedAt: before(0) };
   let held;
+  let answers;
+  let asked;
+  let startCode;
 
   beforeEach(() => {
     held = new Map();
+    asked = [];
     const { exec } = herdr;
-    const answers = { [FIND_ASKS]: { ...said, id: "1", card: null, focus: null, question: "Which tides?" }, [FIND_EXPLAIN]: { ...said, id: "2", card: "n:api" } };
+    startCode = 0;
+    answers = { [FIND_ASKS]: { "/code/tide": { ...said, id: "1", card: null, focus: null, question: "Which tides?" } }, [FIND_EXPLAIN]: { "/code/tide": explanation } };
     herdr.exec = async (...all) => {
       const [, script, , folder] = all[1];
       if (held.has(script)) await new Promise((resolve) => held.get(script).push(resolve));
+      if (script === START_ASK) {
+        asked.push([folder, JSON.parse(all[1].at(-1)).card]);
+        return { code: startCode, stdout: "", stderr: "no claude here" };
+      }
       if (!answers[script]) return exec(...all);
-      return { code: 0, stderr: "", stdout: folder === "/code/tide" ? JSON.stringify(answers[script]) : "" };
+      return { code: 0, stderr: "", stdout: answers[script][folder] ? JSON.stringify(answers[script][folder]) : "" };
     };
   });
 
@@ -568,9 +579,9 @@ describe("questions and explanations stay on the chart they are about", () => {
     };
   };
   const shown = (panel) => words(panel).filter((one) => one === "Which tides?").length;
-  const pick = async (panel) => {
+  const pick = async (panel, isAsked = false) => {
     panel.selected = "n:api";
-    panel.explainSoon(cx);
+    panel.explainSoon(cx, isAsked);
     await settle();
   };
   const explained = (panel) => (panel.explanation?.card === panel.selected ? panel.explanation?.answer ?? null : null);
@@ -612,12 +623,15 @@ describe("questions and explanations stay on the chart they are about", () => {
     });
 
     test(`an explanation that comes in late stays off the same card on the chart of ${name}`, async () => {
-      const panel = await at(HERE);
-      const comeIn = await late(FIND_EXPLAIN, () => pick(panel));
-      await go(panel, place);
-      await pick(panel);
-      await comeIn();
-      expect([panel.selected, explained(panel)]).toEqual(["n:api", null]);
+      for (const isAsked of [false, true]) {
+        const panel = await at(HERE);
+        const comeIn = await late(FIND_EXPLAIN, () => pick(panel, isAsked));
+        await go(panel, place);
+        await pick(panel);
+        await comeIn();
+        expect([panel.selected, explained(panel)]).toEqual(["n:api", null]);
+      }
+      expect(asked).toEqual([]);
     });
 
     test(`going back to the chart of ${name} and here again shows each its own explanation of the card picked`, async () => {
@@ -664,6 +678,61 @@ describe("questions and explanations stay on the chart they are about", () => {
     await read();
     await pick(panel);
     expect(explained(panel)).toBe("Yes.");
+  });
+
+  test("an explanation being made does not mark the same card of the project you moved to as being read", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel));
+    await go(panel, ["/code/lighthouse", null]);
+    await comeIn();
+    expect([panel.chart.name, [...panel.cardsRead()]]).toEqual(["Lighthouse", []]);
+  });
+
+  test("a card found without an explanation leaves that of the same card where you moved to", async () => {
+    answers[FIND_EXPLAIN] = { "/code/ferry": { ...explanation, answer: "It sails.", chart: before(30) } };
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel));
+    await go(panel, FERRY);
+    await pick(panel);
+    await comeIn();
+    expect(explained(panel)).toBe("It sails.");
+  });
+
+  for (const [name, visits, place] of [
+    ["to the other machine", [], LAPTOP],
+    ["back to the other machine", [LAPTOP], LAPTOP],
+    ["back to another folder", [FERRY], FERRY],
+  ]) {
+    for (const code of [0, 1]) {
+      test(`an explanation asked for is ${code ? "tried" : "made"} once when you move ${name} at once, and shows nothing there`, async () => {
+        startCode = code;
+        answers[FIND_EXPLAIN] = { "/code/ferry": beingMade };
+        const panel = await at(HERE);
+        for (const visit of visits) {
+          await go(panel, visit);
+          await pick(panel);
+        }
+        await go(panel, HERE);
+        await pick(panel);
+        const comeIn = await late(FIND_EXPLAIN, () => pick(panel, true));
+        await go(panel, place);
+        const own = panel.explanation;
+        await comeIn();
+        expect(asked).toEqual([["/code/tide", "n:api"]]);
+        expect(panel.explanation).toEqual(own);
+      });
+    }
+  }
+
+  test("asking for an explanation twice in a row makes it once", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    await pick(panel);
+    panel.explainSoon(cx, true);
+    panel.explainSoon(cx, true);
+    await settle();
+    expect(asked).toEqual([["/code/tide", "n:api"]]);
   });
 
   test("the questions of the project before are gone while those of the next one are read", async () => {

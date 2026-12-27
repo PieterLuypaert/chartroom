@@ -182,22 +182,25 @@ export class Asking {
 
   explainSoon(cx, isAsked = false) {
     this.explanation = null;
-    const count = ++this.explainCount;
     const card = this.selected;
     if (!card || !this.chart || !this.folder || this.place?.on) return;
     this.askedHere().news.delete(card);
-    this.explain(card, count, cx, isAsked);
+    this.explain(card, ++this.explainCount, cx, isAsked);
   }
 
   explain(card, count, cx, isAsked) {
     const { folder, chart, focus } = this;
     const name = this.labelOf(card, focus);
+    const { reading } = this.askedHere();
+    const isInView = () => chart === this.chart && count === this.explainCount;
     cx.spawn(async (cx) => {
       try {
         const record = await explanationIn(folder, card);
-        if (count !== this.explainCount) return;
+        const isStillAsked = isAsked && chart !== this.chart;
+        if (!isInView() && !isStillAsked) return;
         const isUsable = isKept(chart, card, record);
-        if (isUsable || this.askedHere().reading.has(card)) {
+        if (isUsable || reading.has(card)) {
+          if (!isInView()) return;
           this.explanation = isUsable ? record : { card, status: "asking" };
           if (this.explanation.status === "asking") this.followExplaining(card, cx);
           return;
@@ -206,7 +209,7 @@ export class Asking {
           this.explanation = { card, status: "none" };
           return;
         }
-        this.explanation = { card, status: "asking" };
+        if (isInView()) this.explanation = { card, status: "asking" };
         cx.notify();
         const since = Date.now();
         const started = await exec("sh", ["-c", START_ASK, "explain", folder, await this.script("ask.js"), explainKey(card), JSON.stringify({ explain: true, card, focus })]);
@@ -214,7 +217,9 @@ export class Asking {
         waitFor({ kind: "explain", folder, label: chart.name, card, focus, name, since });
         if (this.folder === folder) this.followExplaining(card, cx, since);
       } catch (error) {
-        if (count === this.explainCount) this.explanation = { card, status: "failed", error: error.message ?? String(error) };
+        const words = error.message ?? String(error);
+        if (isInView()) this.explanation = { card, status: "failed", error: words };
+        else console.log(`chartroom: ${name} in ${folder} could not be explained: ${words}`);
       } finally {
         cx.notify();
       }
