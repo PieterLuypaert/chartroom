@@ -656,6 +656,16 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  test("the other machine's chart shows no explanation while the one here is read for the first time", async () => {
+    const panel = await at(LAPTOP);
+    await pick(panel);
+    const read = await late(FIND_MAP, () => pin(panel, HERE));
+    expect([panel.place.on, panel.selected, explained(panel)]).toEqual([null, "n:api", null]);
+    await read();
+    await pick(panel);
+    expect(explained(panel)).toBe("Yes.");
+  });
+
   test("the questions of the project before are gone while those of the next one are read", async () => {
     const panel = await at(HERE);
     const comeIn = await late(FIND_ASKS, () => go(panel, FERRY));
