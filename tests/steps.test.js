@@ -114,7 +114,18 @@ describe("going back", () => {
     back();
     expect(place()).toEqual(["api", second]);
     back();
-    expect(place()).toEqual([null, null]);
+    expect(place()).toEqual([null, "n:api"]);
+  });
+
+  test("shows the card you went into picked, also when a double-click on it put it down first", () => {
+    pick("n:api");
+    pick("n:api");
+    expect(panel.selected).toBeNull();
+    panel.pick(cardOn("n:api"), true, cx);
+    pass(1000);
+    expect(place()).toEqual(["api", null]);
+    back();
+    expect(place()).toEqual([null, "n:api"]);
   });
 
   test("counts a search result on the level you are on, but not the card you are on", () => {

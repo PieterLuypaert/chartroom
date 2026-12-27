@@ -202,9 +202,11 @@ export class Levels {
 
   open(card, cx) {
     if (!card?.isOpenable || this.dive?.isInto) return;
-    this.diveInto(card.id, cx, (cx) => this.showLevel(card.part, null, cx, () => {
+    const fade = () => {
       this.levelFade = DIVE_FADE;
-    }));
+    };
+    const leave = () => this.leaveFor({ focus: card.part, selected: null }, card.id);
+    this.diveInto(card.id, cx, (cx) => this.showLevel(card.part, null, cx, fade, leave));
   }
 
   turnBack(cx) {
@@ -231,14 +233,14 @@ export class Levels {
     this.showLevel(part, picked, cx, (cx) => this.diveOutOf(picked, cx));
   }
 
-  placeNow() {
+  placeNow(selected = this.selected) {
     const { zoom, pan } = this.dive?.rest ?? this;
-    return { focus: this.focus, selected: this.selected, zoom, pan, layout: this.levelKey(this.focus, this.direction()), view: this.visible() };
+    return { focus: this.focus, selected, zoom, pan, layout: this.levelKey(this.focus, this.direction()), view: this.visible() };
   }
 
-  leaveFor(next) {
-    const isUnseen = this.memo?.chart !== this.chart && this.focus === null && this.selected === null;
-    if (!isUnseen) this.steps = stepsAfter(this.steps, this.placeNow(), next);
+  leaveFor(next, selected = this.selected) {
+    const isUnseen = this.memo?.chart !== this.chart && this.focus === null && selected === null;
+    if (!isUnseen) this.steps = stepsAfter(this.steps, this.placeNow(selected), next);
   }
 
   canTravel(by) {
