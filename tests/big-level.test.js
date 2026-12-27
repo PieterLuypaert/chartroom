@@ -135,7 +135,21 @@ describe("the cards of a big level", () => {
     expect(shown(150)).toEqual({ words: ["Part 7", "What part 7 does for the", "others, in more words than fit on one line."], tip, canPick });
     expect(shown(151)).toEqual({ words: ["Part 7"], tip, canPick });
     expect(shown(250)).toEqual({ words: ["Part 7"], tip, canPick });
-    expect(shown(251)).toEqual({ words: [], tip, canPick });
+    expect(shown(251)).toEqual({ words: [], tip: `Part 7: ${tip}`, canPick });
+  });
+
+  test("say less in the same steps when the level is laid out plainly", async () => {
+    const wordsOf = async (count) => {
+      opened(count, []);
+      Object.assign(panel, { viewSize: { width: 2000, height: 4000 }, size: { width: 2000, height: 4000 } });
+      panel.layouts.set(panel.levelKey(null, panel.direction()), { error: "too big" });
+      panel.view(cx);
+      await turn();
+      return wordsIn(withId(draw(), "card-n:p7"));
+    };
+    expect(await wordsOf(150)).toEqual(["Part 7", "feature · 1 file"]);
+    expect(await wordsOf(151)).toEqual(["Part 7"]);
+    expect(await wordsOf(251)).toEqual([]);
   });
 });
 
@@ -166,12 +180,17 @@ describe("the lines of a big level", () => {
     expect(ringsIn(root, "ports").length).toBe(2400);
   });
 
-  test("go over several views when there are many, as Herdr limits what one may draw", async () => {
+  test("go over several views when there are many or they bend often, as Herdr limits what one may draw", async () => {
+    const countIn = (view, name) => allIn(view).filter((one) => one.kind === "path").flatMap((path) => path.made[0].commands).filter(([command]) => command === name).length;
+    const viewsOf = () => allIn(withId(draw(), "lines")).filter((one) => one.kind === "view");
     opened(600, chain(600));
     await settle();
-    const views = allIn(withId(draw(), "lines")).filter((one) => one.kind === "view");
-    expect(views.length).toBe(3);
-    for (const view of views) expect(strokesIn({ ...view, kids: view.kids, calls: [["id", "one"]] }, "one")[0].commands.filter(([name]) => name === "move_to").length).toBe(400);
+    expect(viewsOf().map((view) => countIn(view, "move_to"))).toEqual([200, 200, 200, 200, 200, 200]);
+    opened(150, chain(150));
+    const elk = panel.layouts.values().next().value;
+    for (const key of Object.keys(elk.lines)) elk.lines[key] = Array.from({ length: 30 }, (_, index) => [100 + 40 * index, index % 2 ? 100 : 300]);
+    await settle();
+    expect(viewsOf().map((view) => countIn(view, "move_to"))).toEqual([40, 40, 40, 40, 40, 40, 40, 20]);
   });
 
   test("are stretched while the level is zoomed, glides or dives, and built for the zoom it rests at", async () => {

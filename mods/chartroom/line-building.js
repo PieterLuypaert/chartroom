@@ -3,7 +3,9 @@ import { RingsView, StrokesView } from "./line-views.js";
 import { pauseOn } from "./shared.js";
 
 // Herdr limits how long one view may draw, and handing over a path takes time for each of its points.
-const LINES_A_VIEW = 400;
+const MOST_LINES = 200;
+const MOST_POINTS = 1200;
+const POINTS_OF_A_CURVE = 4;
 
 const WIDTHS = { all: LINE_WIDTH, lit: LIT_LINE_WIDTH, hot: LINE_WIDTH };
 
@@ -11,11 +13,26 @@ const zoomOf = (laid) => laid.zoom ?? 1;
 
 const areSame = (some, others) => some === others || (some.length === others.length && some.every((line, index) => line.key === others[index].key));
 
+function* viewfuls(lines) {
+  let some = [];
+  let count = 0;
+  for (const line of lines) {
+    const more = line.points?.length ?? POINTS_OF_A_CURVE;
+    if (some.length === MOST_LINES || (some.length && count + more > MOST_POINTS)) {
+      yield some;
+      some = [];
+      count = 0;
+    }
+    some.push(line);
+    count += more;
+  }
+  if (some.length) yield some;
+}
+
 function* lineSteps({ laid, lines }, layer, sliceMs) {
   const [zoom, frame] = [zoomOf(laid), frameOf(laid)];
   const built = [];
-  for (let start = 0; start < lines.length; start += LINES_A_VIEW) {
-    const some = lines.slice(start, start + LINES_A_VIEW);
+  for (const some of viewfuls(lines)) {
     const strokes = yield* strokeSteps(some, WIDTHS[layer], frame, thinned(zoom), sliceMs);
     built.push({ strokes, rings: frame && layer !== "hot" ? ringBoxes(some, zoom, frame) : [] });
     yield;

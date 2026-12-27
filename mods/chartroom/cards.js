@@ -36,7 +36,7 @@ function aboutLines(box, zoom) {
 
 function tipOf(box) {
   const words = box.chain?.length > 1 ? chainWords(box.chain) : box.summary;
-  return box.isCut && words ? `${box.label}: ${words}` : words || box.label;
+  return (box.isCut || box.isBlank) && words ? `${box.label}: ${words}` : words || box.label;
 }
 
 function framed(el, t, box, isSelected, onPick, onHover, zoom = 1) {
@@ -150,17 +150,19 @@ export function routeChip(t, route, more, zoom) {
 
 export function plainCard(t, box, isSelected, onPick, onHover) {
   const isInside = box.isInside;
+  const ground = isSelected ? t.selected : impactTint(t, box) ?? (isInside ? t.background : t.chrome);
+  if (box.isBlank) return framed(div(), t, box, isSelected, onPick, onHover).rounded(8).bg(ground).children(askMarks(t, box, 8));
   const isMarked = isMarkedBox(box);
   const name = h_flex().min_w(0).gap(6).items_center()
     .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_medium().text_color(isInside ? t.foreground : t.muted).child(box.label))
-    .when(box.isOpenable, (el) => el.child(chevron(t, 12)));
+    .when(hasArrow(box), (el) => el.child(chevron(t, 12)));
   const first = leadColor(t, box);
   const second = div().min_w(0).truncate().text_size(11).text_color(first ?? t.dim).child(isMarked ? impactWords(box) : first ? box.change : subline(box));
   const lead = isMarked ? impactMark(t, box, 16, 1)
     : div().size(16).flex_none().flex().items_center().justify_center().child(svg(iconOf(box)).size(13).text_color(isInside ? t.muted : t.dim));
   return framed(h_flex(), t, box, isSelected, onPick, onHover).pl(13).pr(10).gap(6).items_center().rounded(8)
-    .bg(isSelected ? t.selected : impactTint(t, box) ?? (isInside ? t.background : t.chrome))
+    .bg(ground)
     .children(askMarks(t, box, 8))
     .child(lead)
-    .child(v_flex().flex_1().min_w(0).gap(2).justify_center().child(name).child(second));
+    .child(v_flex().flex_1().min_w(0).gap(2).justify_center().child(name).when(!box.isBare, (el) => el.child(second)));
 }

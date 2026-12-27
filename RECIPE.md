@@ -509,7 +509,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `line-building.js` builds the lines after the draw that asks for them, in slices, in three layers: all, the lit ones, and
   those of the card under the pointer. Their points and rings are in percent of the level (`inShares` and `ringBoxes` in
   `lines.js`), so Herdr stretches them while the level zooms, glides or dives; at rest they are built again for that zoom.
-  `line-views.js`: the nested views they are drawn in, 400 lines each.
+  `line-views.js`: the nested views they are drawn in, each with at most 200 lines and 1200 points.
 - `chart.js`: `chartView` (cards; the lines' views; bands), `detailsView` (the details). `asking-view.js`: the explanation, the answers, the wait and the question
   box (`TextView.markdown`, `Textarea`). `answer-text.js`, pure: `withHeadings` writes a bold title of an answer ("**How
   it works:**") as a heading when it is shown, as Herdr's own font, Geist, comes in one weight and bold does not show. In a `Textarea` `↵` adds a line before it submits, so `ASK_KEYS` binds
