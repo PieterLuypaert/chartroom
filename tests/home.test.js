@@ -1136,6 +1136,33 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect(explained(panel)).toBe("Ferries.");
   });
 
+  for (const [name, isAway] of Object.entries({ "": false, " and the same card of another project is being read": true })) {
+    test(`an explanation asked for is made when the one being written ends without one while it is looked up${name}`, async () => {
+      answers[FIND_EXPLAIN] = { "/code/tide": beingMade, "/code/ferry": beingMade };
+      const panel = await at(HERE);
+      await pick(panel);
+      answers[FIND_EXPLAIN]["/code/tide"] = { ...beingMade, status: "failed", error: "out of words" };
+      const waiting = [];
+      held.set(FIND_EXPLAIN, waiting);
+      panel.explainSoon(cx, true);
+      held.delete(FIND_EXPLAIN);
+      await settle();
+      if (isAway) {
+        await go(panel, FERRY);
+        await pick(panel);
+        expect(panel.askedHere().reading.has("n:api")).toBe(true);
+      }
+      expect([waiting.length, asked]).toEqual([1, []]);
+      waiting[0]();
+      await Bun.sleep(0);
+      expect(asked).toEqual([["/code/tide", "n:api"]]);
+      answers[FIND_EXPLAIN]["/code/tide"] = { ...explanation, startedAt: before(0) };
+      if (isAway) await go(panel, HERE);
+      await settle();
+      expect(explained(panel)).toBe("Yes.");
+    });
+  }
+
   test("a look that fails while an explanation is being written does not end the following of it", async () => {
     answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
     const panel = await at(HERE);
