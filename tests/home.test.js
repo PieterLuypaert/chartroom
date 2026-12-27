@@ -536,6 +536,36 @@ describe("home and the chart under it", () => {
       expect(panel.isPicking).toBe(true);
     });
 
+    test(`the ${name} stays open when the terminal goes to another folder of the project`, async () => {
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      open(panel);
+      const list = withKeys;
+      for (const folder of ["/code/tide/src", "/code/tide/src/pages", "/code/tide"]) {
+        panel.pin({ folder, on: null, label: "tide" }, cx);
+        await settle();
+        panel.render(cx);
+        expect([panel.chart.name, panel[flag], withKeys === list]).toEqual(["Tide tables", true, true]);
+      }
+    });
+
+    for (const [where, place] of Object.entries({
+      "a project inside this one": { folder: "/code/tide/vendor/ferry", on: null },
+      "a folder whose name starts the same": { folder: "/code/tide-old", on: null },
+      "the same folder on another machine": { folder: "/code/tide", on: "laptop" },
+      "the same folder on a machine out of reach": { folder: "/code/tide", on: "gone" },
+    })) {
+      test(`the ${name} closes when ${where} comes in view`, async () => {
+        disk["/code/tide/vendor/ferry"] = { chart: chartOf("Vendored ferry", 3) };
+        const panel = await ready();
+        await openCard(panel, "/code/tide");
+        open(panel);
+        panel.pin({ ...place, label: "x" }, cx);
+        await settle();
+        expect([panel[flag], panel.handle.is_focused()]).toEqual([false, true]);
+      });
+    }
+
     test(`the ${name} closes without taking the keyboard from where you went on`, async () => {
       const panel = await ready();
       await openCard(panel, "/code/tide");

@@ -171,8 +171,24 @@ export default class Chartroom extends View {
     return menus.find(([isOpen]) => isOpen)?.[1];
   }
 
+  closeMenus() {
+    Object.assign(this, { isDrawMenuOpen: false, isSaveMenuOpen: false, isModelOpen: false });
+  }
+
+  takeKeysFrom(menu, cx) {
+    if (!menu || this.openMenu()) return;
+    cx.spawn(async () => {
+      if (menu.is_focused()) this.handle.focus();
+    });
+  }
+
+  isInProject({ cwd, on }) {
+    return on === this.chartOn && `${cwd}/`.startsWith(`${this.folder}/`);
+  }
+
   moveTo(context, place) {
     this.endDive();
+    if (!this.isInProject(place)) this.closeMenus();
     if (this.context) this.remember();
     const view = this.views.get(context);
     this.context = context;
@@ -180,7 +196,6 @@ export default class Chartroom extends View {
     this.error = "";
     this.isAskingAgain = false;
     this.pageAsked = null;
-    Object.assign(this, { isDrawMenuOpen: false, isSaveMenuOpen: false, isModelOpen: false });
     this.big = null;
     this.isOldChartShown = false;
     this.watchCount = (this.watchCount ?? 0) + 1;

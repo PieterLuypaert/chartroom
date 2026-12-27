@@ -20,11 +20,7 @@ export class Charting {
       const before = shown();
       const menu = this.openMenu();
       this.moveTo(context, place);
-      if (menu) {
-        cx.spawn(async () => {
-          if (menu.is_focused()) this.handle.focus();
-        });
-      }
+      this.takeKeysFrom(menu, cx);
       this.loadOwnAsks(cx);
       const isExplained = this.explanation?.card === this.selected;
       if (shown() !== before || !isExplained) this.explainSoon(cx);
@@ -69,6 +65,9 @@ export class Charting {
     if (this.folder && (found.folder !== this.folder || place.on !== this.chartOn)) {
       Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isChecked: false, impact: null, explanation: null });
       this.impactAsked += 1;
+      const menu = this.openMenu();
+      this.closeMenus();
+      this.takeKeysFrom(menu, cx);
     }
     Object.assign(this, { folder: found.folder, chartOn: place.on, isLeaving: false, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
     this.loadOwnAsks(cx);
