@@ -386,6 +386,31 @@ describe("home and the chart under it", () => {
     expect(panel.canTravel(-1)).toBe(true);
   });
 
+  test("the same folder on another machine opens on its top level with nothing picked, and the first one keeps its place", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    const at = (on) => ({ folder: "/code/tide", on, label: "tide" });
+    const place = () => [panel.place.on, panel.chart.name, panel.focus, panel.selected];
+    panel.pin(at(null), cx);
+    await settle();
+    await jumpToPort(panel);
+    panel.pin(at("laptop"), cx);
+    await settle();
+    expect(place()).toEqual(["laptop", "Tide tables", null, null]);
+    panel.showLevel("api", null, cx);
+    panel.refresh(cx);
+    await settle();
+    expect(place()).toEqual(["laptop", "Tide tables", "api", null]);
+    panel.pin(at(null), cx);
+    await settle();
+    expect(place()).toEqual([null, "Tide tables", "site.pages", "f:site/src/pages/port.tsx"]);
+  });
+
+  test("a tab opened on a card of a project on another machine shows that card", async () => {
+    const panel = await ready({ ...TAB, project: { ...TAB.project, on: "laptop" }, focus: "site.pages", selected: "f:site/src/pages/port.tsx" });
+    expect([panel.place.on, panel.chart.name, panel.focus, panel.selected]).toEqual(["laptop", "Tide tables", "site.pages", "f:site/src/pages/port.tsx"]);
+  });
+
   test("b skips a card that went with an update", async () => {
     const panel = await ready();
     await openCard(panel, "/code/tide");

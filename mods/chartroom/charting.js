@@ -50,10 +50,10 @@ export class Charting {
     if (result.code === 3) return this.forget();
     if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for the chart ended with ${result.code}`);
     const found = mapFrom(result.stdout);
-    if (this.folder && found.folder !== this.folder) {
+    if (this.folder && (found.folder !== this.folder || place.on !== this.chartOn)) {
       Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, impact: null });
       this.impactAsked += 1;
-    } else if (this.chartOn !== place.on) Object.assign(this, { steps: NO_STEPS, isSeen: false });
+    }
     Object.assign(this, { folder: found.folder, chartOn: place.on, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
     if (found.isDrawing || found.kind !== "none") this.big = null;
     if (found.kind === "none") Object.assign(this, { chart: null, text: null, stamp: null });
