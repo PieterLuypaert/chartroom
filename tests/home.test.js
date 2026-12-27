@@ -579,6 +579,45 @@ describe("home and the chart under it", () => {
       }
     });
 
+    for (const [what, change] of Object.entries({
+      "another level": async (panel, goTo) => {
+        for (const folder of ["/code/tide", "/code/tide/src"]) await goTo(folder);
+        panel.showLevel("api", null, cx);
+        await goTo("/code/tide");
+        expect(panel.focus).toBe(null);
+      },
+      "a drawing that has ended since": async (panel, goTo) => {
+        disk["/code/tide"].isDrawing = true;
+        await goTo("/code/tide/src");
+        expect(panel.isDrawing).toBe(true);
+        disk["/code/tide"].isDrawing = false;
+        await goTo("/code/tide");
+        expect(panel.isDrawing).toBe(false);
+      },
+      "the drawing instead of the old chart": async (panel) => {
+        disk["/code/tide"].isDrawing = true;
+        panel.refresh(cx);
+        await settle();
+        panel.isOldChartShown = true;
+      },
+    })) {
+      test(`the ${name} closes when another folder of the project shows ${what}`, async () => {
+        const panel = await ready();
+        await openCard(panel, "/code/tide");
+        const goTo = async (folder) => {
+          await settle();
+          panel.pin({ folder, on: null, label: "tide" }, cx);
+          await settle();
+        };
+        await change(panel, goTo);
+        open(panel);
+        panel.pin({ folder: "/code/tide/src", on: null, label: "tide" }, cx);
+        expect(panel[flag]).toBe(false);
+        await settle();
+        expect(panel.handle.is_focused()).toBe(true);
+      });
+    }
+
     test(`the ${name} closes when the chart under it is gone`, async () => {
       const panel = await ready();
       await openCard(panel, "/code/tide");

@@ -188,16 +188,17 @@ export default class Chartroom extends View {
     });
   }
 
-  isInProject({ cwd, on }) {
-    return on === this.chartOn && `${cwd}/`.startsWith(`${this.folder}/`);
+  isSameInView({ cwd, on }, view) {
+    const isInProject = on === this.chartOn && `${cwd}/`.startsWith(`${this.folder}/`);
+    const isSameView = !view || (view.chart === this.chart && view.focus === this.focus && view.isDrawing === this.isDrawing);
+    return isInProject && isSameView && !this.isOldChartShown;
   }
 
   moveTo(context, place) {
     this.endDive();
     if (this.context) this.remember();
     const view = this.views.get(context);
-    const isSameProject = this.isInProject(place) && (!view || view.folder === this.folder);
-    if (!isSameProject) this.closeMenus();
+    if (!this.isSameInView(place, view)) this.closeMenus();
     this.context = context;
     this.place = place;
     this.error = "";
