@@ -60,7 +60,7 @@ export class Charting {
       Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isChecked: false, impact: null });
       this.impactAsked += 1;
     }
-    Object.assign(this, { folder: found.folder, chartOn: place.on, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
+    Object.assign(this, { folder: found.folder, chartOn: place.on, isLeaving: false, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
     if (found.isDrawing || found.kind !== "none") this.big = null;
     if (found.kind === "none") Object.assign(this, { chart: null, text: null, stamp: null });
     else if (found.text === null) await this.readInParts(context, place, found, cx);

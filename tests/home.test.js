@@ -922,6 +922,24 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect([panel.selected, explained(panel)]).toEqual(["n:api", "Yes."]);
   });
 
+  for (const [name, place] of Object.entries({ "another machine": LAPTOP, "another folder": ["/code/lighthouse", null] })) {
+    test(`a question and an explanation that fail while the chart of ${name} is read say so in a message`, async () => {
+      answers[FIND_EXPLAIN] = {};
+      startCode = 1;
+      const panel = await at(HERE);
+      Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+      const goOn = hold(START_ASK);
+      await pick(panel, true);
+      panel.ask(cx);
+      await settle();
+      const read = await late(FIND_MAP, () => pin(panel, place));
+      await goOn();
+      expect(told.sort()).toEqual(["The explanation of Server could not be made: no claude here", "Your question about Tide tables could not be asked: no claude here"]);
+      await read();
+      expect(told).toHaveLength(2);
+    });
+  }
+
   test("the other machine's chart gets no explanation from here when you come back before the one here was read", async () => {
     const panel = await at(LAPTOP);
     await pick(panel);
@@ -940,6 +958,42 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect([asked, panel.explanation, panel.asks]).toEqual([[], null, []]);
     await read();
     expect(panel.chartOn).toBe(null);
+  });
+
+  test("a failed start is told also when you come back to a project before its chart was read", async () => {
+    const LIGHTHOUSE = ["/code/lighthouse", null];
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    const read = await late(FIND_MAP, async () => {
+      for (const place of [LIGHTHOUSE, FERRY, LIGHTHOUSE]) {
+        pin(panel, place);
+        await settle();
+      }
+    });
+    await goOn();
+    expect(told).toEqual(["The explanation of Server could not be made: no claude here"]);
+    await read();
+    expect(panel.chart.name).toBe("Lighthouse");
+  });
+
+  test("a failed start shows on its card, and in no message, when you turn back before the other chart was read", async () => {
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    const read = await late(FIND_MAP, async () => {
+      pin(panel, ["/code/lighthouse", null]);
+      await settle();
+      pin(panel, HERE);
+    });
+    await goOn();
+    expect([panel.explanation?.status, told]).toEqual(["failed", []]);
+    await read();
+    expect([panel.chart.name, panel.explanation?.status]).toEqual(["Tide tables", "failed"]);
   });
 
   test("a card whose explanation cannot be looked up says so there, and in no message once you moved on", async () => {

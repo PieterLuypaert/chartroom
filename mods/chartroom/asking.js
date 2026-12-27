@@ -85,7 +85,7 @@ export class Asking {
         cx.timer.after(ASK_POLL_MS, (cx) => this.loadAsks(cx));
       } catch (error) {
         const words = error.message ?? String(error);
-        if (!this.asks.some((one) => one.id === id)) failed(`Your question about ${label} could not be asked: ${words}`);
+        if (this.isLeaving || !this.asks.some((one) => one.id === id)) failed(`Your question about ${label} could not be asked: ${words}`);
         this.asks = this.asks.map((one) => (one.id === id ? { ...one, status: "failed", error: words } : one));
       }
       cx.notify();
@@ -247,7 +247,7 @@ export class Asking {
         const words = error.message ?? String(error);
         if (isAsked) this.readingEnded(this.folder === folder ? this.askedHere() : { folder, reading }, card);
         if (isShown()) this.explanation = { card, status: "failed", error: words };
-        if (isAsked && !isShown()) failed(`The explanation of ${name} could not be made: ${words}`);
+        if (isAsked && (this.isLeaving || !isShown())) failed(`The explanation of ${name} could not be made: ${words}`);
       } finally {
         cx.notify();
       }
