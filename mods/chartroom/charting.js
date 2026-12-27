@@ -95,7 +95,10 @@ export class Charting {
     const pause = pauseOn(cx);
     const chart = await readChartInSlices(text, pause);
     const nextLevel = () => [this.focus, ...levelsToCheck(chart, this.steps)].find((focus) => !isLevelReady(chart, focus));
-    for (let focus = nextLevel(); focus !== undefined; focus = nextLevel()) await levelInSlices(chart, focus, pause);
+    for (let focus = nextLevel(); focus !== undefined; focus = nextLevel()) {
+      await levelInSlices(chart, focus, pause);
+      await pause();
+    }
     if (context !== this.context) return;
     this.chart = chart;
     this.text = text;

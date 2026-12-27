@@ -568,6 +568,15 @@ describe("an update of a big chart", () => {
     expect(panel.stepTo(-1)).toMatchObject({ focus: "part1", selected: "n:part2" });
     expect(longest).toBeLessThan(TURN_MS);
   });
+
+  test("gives the turn between the levels of the steps, each too small for a slice of its own", async () => {
+    const panel = await opened();
+    PARTS.forEach((part, index) => go(panel, part, `n:${PARTS[(index + 1) % PARTS.length]}`));
+    go(panel, null);
+    const { longest } = await updated(panel, { lookMs: 0.4 });
+    expect(panel.steps.back.filter((step) => step.selected !== null)).toHaveLength(PARTS.length + 1);
+    expect(longest).toBeLessThan(TURN_MS);
+  });
 });
 
 describe("opening from home", () => {
