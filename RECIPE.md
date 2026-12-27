@@ -406,7 +406,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - **Remote project** (a space on another machine): the chart is read there every 15s (no folder watch) and
   the changed check runs there too. Drawing, asking and explaining are off ("Drawing a chart needs the
   project on this computer.", "Asking about a chart needs the project on this computer.").
-- The last 8 places shown come back at the level and card they were left on.
+- The last 8 places shown come back at the level and card they were left on. The same folder on another machine
+  is another place (`chartOn` is the machine the chart was read from).
 
 ## Built from
 
@@ -657,8 +658,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   `init` between 400 and 800 ms). So the work a chart's size drives runs in slices (`model.js`: a generator
   yields once it has run 20 ms, `inSlices` gives Herdr the turn between slices with `cx.timer.after(0)`, and
   bun and the tests run the same steps straight through): reading the chart, each level, the search index.
-  A chart read is parsed and indexed in the read's task, and the level it opens on worked out, while the
-  chart before stays on screen; then its search index. Measured in QuickJS on a 20,000-file chart (12 MB,
+  A chart read is parsed and indexed in the read's task, while the chart before stays on screen. So are the
+  level in view and those the steps need (`levelsToCheck`), with a turn after each and looked up again until
+  none is left, as you may have moved meanwhile. Then the new chart is shown, and its search index made. Measured in QuickJS on a 20,000-file chart (12 MB,
   64,000 links): reading 398 ms in 20 slices, none over 21 ms; the top level 52 ms in 3, a part 16 ms, an
   area 1 ms (33 ms when every level went through every link). On 60,000 files (36 MB, 192,000 links) the
   slices stay at 20 ms. A move to another level (`showLevel`: in, up, the trail, a search result) shows it at
