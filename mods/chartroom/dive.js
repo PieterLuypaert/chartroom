@@ -51,9 +51,10 @@ export class Dive {
     if (dive && !dive.isLost) dive.isLost = !this.look(dive, eased(Math.min(1, (Date.now() - dive.startedAt) / DIVE_MS)));
   }
 
-  laidOnTheWay(laid) {
-    if (!this.dive) return laid;
-    return { ...laid, cards: inSight(laid.cards, { origin: { x: -this.pan.x, y: this.dive.top - this.pan.y }, view: this.visible() }) };
+  laidInSight(laid) {
+    if (!this.dive && laid.cards.length <= MAX_CARDS) return laid;
+    const top = this.dive?.top ?? (this.isWide() ? this.headingNow() : 0);
+    return { ...laid, cards: inSight(laid.cards, { origin: { x: -this.pan.x, y: top - this.pan.y }, view: this.visible(), hovered: this.hovered }) };
   }
 
   look(dive, share) {

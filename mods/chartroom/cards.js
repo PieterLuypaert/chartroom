@@ -21,6 +21,19 @@ function twoLines(words, width, size) {
   return [first || rest.shift() || "", rest.join(" ")].filter(Boolean);
 }
 
+const wrapped = new WeakMap();
+
+function aboutLines(box, zoom) {
+  const card = box.card ?? box;
+  const words = box.summary || subline(box);
+  const width = Math.round(box.w / zoom);
+  const known = wrapped.get(card);
+  if (known?.words === words && known.width === width) return known.lines;
+  const lines = twoLines(words, width - 52, 11.8);
+  wrapped.set(card, { words, width, lines });
+  return lines;
+}
+
 function tipOf(box) {
   const words = box.chain?.length > 1 ? chainWords(box.chain) : box.summary;
   return box.isCut && words ? `${box.label}: ${words}` : words || box.label;
@@ -87,30 +100,35 @@ export function wordsOn(box, direction, zoom) {
     return { isTall, route, lines: route ? [] : [box.summary || subline(box)] };
   }
   if (box.change && !isMarkedBox(box)) return { isTall, route, lines: isTall && !route ? [box.change, box.summary || subline(box)] : [box.change] };
-  const about = isTall ? twoLines(box.summary || subline(box), box.w - 52 * zoom, 11.8 * zoom).slice(0, route ? 1 : 2) : [subline(box)];
+  const about = isTall ? aboutLines(box, zoom).slice(0, route ? 1 : 2) : [subline(box)];
   return { isTall, route, lines: isMarkedBox(box) ? [impactWords(box), ...about].slice(0, about.length) : about };
 }
 
 const nameLines = (box, { size, line }, zoom, look) => v_flex().flex_1().min_w(0)
   .children(box.names.map((words) => look(div().min_w(0).truncate().text_size(size * zoom).line_height(`${line * zoom}px`)).child(words)));
 
+const BARE = { isTall: false, route: null, lines: [] };
+
+const hasArrow = (box) => box.isOpenable && !box.isBare;
+
 export function elkCard(t, box, isSelected, onPick, onHover, zoom, direction) {
   const ground = groundOf(t, box, isSelected);
+  if (box.isBlank) return framed(div(), t, box, isSelected, onPick, onHover, zoom).rounded(isPill(box) ? box.h / 2 : 9 * zoom).bg(ground).children(askMarks(t, box, 9 * zoom, zoom));
   const isMarked = isMarkedBox(box);
   if (isPill(box)) {
     return framed(h_flex(), t, box, isSelected, onPick, onHover, zoom).rounded(box.h / 2).bg(ground).pl(13 * zoom).pr(11 * zoom).gap(7 * zoom).items_center()
       .children(askMarks(t, box, box.h / 2, zoom))
       .child(isMarked ? impactMark(t, box, 15 * zoom, zoom, true) : svg(iconOf(box)).size(13 * zoom).flex_none().text_color(t.muted))
       .child(isLongNamed(box) ? nameLines(box, NAME.slim, zoom, (el) => el.text_color(t.muted)) : div().flex_1().min_w(0).truncate().text_size(NAME.slim.size * zoom).text_color(t.muted).child(box.label))
-      .when(box.isOpenable, (el) => el.child(chevron(t, 11 * zoom)));
+      .when(hasArrow(box), (el) => el.child(chevron(t, 11 * zoom)));
   }
-  const { isTall, route, lines } = wordsOn(box, direction, zoom);
+  const { isTall, route, lines } = box.isBare ? BARE : wordsOn(box, direction, zoom);
   const name = isLongNamed(box)
     ? h_flex().min_w(0).gap(8 * zoom).items_start().child(nameLines(box, NAME.inside, zoom, (el) => el.font_semibold().text_color(t.foreground)))
-      .when(box.isOpenable, (el) => el.child(div().flex_none().h(NAME.inside.line * zoom).flex().items_center().child(chevron(t, 12 * zoom))))
+      .when(hasArrow(box), (el) => el.child(div().flex_none().h(NAME.inside.line * zoom).flex().items_center().child(chevron(t, 12 * zoom))))
     : h_flex().min_w(0).gap(8 * zoom).items_center()
       .child(div().flex_1().min_w(0).truncate().text_size(NAME.inside.size * zoom).font_semibold().text_color(t.foreground).child(box.label))
-      .when(box.isOpenable, (el) => el.child(chevron(t, 12 * zoom)));
+      .when(hasArrow(box), (el) => el.child(chevron(t, 12 * zoom)));
   const first = leadColor(t, box);
   const words = lines.map((line, index) => div().min_w(0).truncate().text_size((isTall ? 11.8 : 11) * zoom)
     .text_color(first && index === 0 ? first : isTall ? t.muted : t.dim).when(Boolean(first) && index === 0, (el) => el.font_medium()).child(line));

@@ -210,7 +210,7 @@ export function fromElk(level, elk, { zoom = 1, viewWidth = 0, insideLabel = "In
       const [x, y] = at(elk.cards[card.id]);
       const size = sizeOf(card, elk.direction);
       const { lines: names, isCut } = nameOn(card, size.w, isOutside(card));
-      return { ...card, band: bandOf(card), x, y, w: size.w * zoom, h: size.h * zoom, names, isCut };
+      return { ...card, card, band: bandOf(card), x, y, w: size.w * zoom, h: size.h * zoom, names, isCut };
     })
     .sort((a, b) => a.band - b.band || (elk.direction === "RIGHT" ? a.y - b.y || a.x - b.x : a.y - b.y || a.x - b.x));
   const lines = level.lines.filter((line) => elk.lines[line.key]).map((line) => ({ ...line, get points() { return elk.lines[line.key].map(at); } }));

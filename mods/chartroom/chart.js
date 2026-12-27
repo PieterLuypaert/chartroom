@@ -4,6 +4,9 @@ import { BUSY_LINES, quietAlpha, FADE, frameOf, NO_LINES } from "./lines.js";
 import { thin } from "./ui-kit.js";
 import { elkCard, plainCard } from "./cards.js";
 
+const MOST_WORDY = 150;
+const MOST_NAMED = 250;
+
 const touches = (line, id) => Boolean(id) && (line.from === id || line.to === id);
 
 export const litOn = (lines, { selected, lighted, impact }) =>
@@ -35,7 +38,9 @@ export function chartView({ t, laid, selected, hovered, lighted = new Set(), rea
   const isFocused = Boolean(selected || hovered || lighted.size || impact);
   const all = linesFor("all", lines);
   const bright = linesFor("lit", lit);
-  const card = (box) => (isElk ? elkCard : plainCard)(t, { ...box, isLighted: lighted.has(box.id), isRead: reading.has(box.id), hasNews: news.has(box.id), change: changes?.get(box.id) ?? null, isInstant, ...impactFor(box, impact) }, box.id === selected, onPick, onHover, zoom, laid.direction);
+  const isBare = laid.cards.length > MOST_WORDY;
+  const isBlank = laid.cards.length > MOST_NAMED;
+  const card = (box) => (isElk ? elkCard : plainCard)(t, { ...box, isLighted: lighted.has(box.id), isRead: reading.has(box.id), hasNews: news.has(box.id), change: changes?.get(box.id) ?? null, isInstant: isInstant || isBlank, isBare, isBlank, ...impactFor(box, impact) }, box.id === selected, onPick, onHover, zoom, laid.direction);
   const litKey = impact ? `impact-${[...impact.lines].sort().join("|")}` : `${selected}-${lighted.size}`;
   const labels = (color) => (laid.bands ?? []).map((band) => div().absolute().left(band.labelX).top(band.y).px(LABEL_PAD * zoom).rounded(4)
     .text_size(LABEL_SIZE * zoom).font_medium().text_color(color).child(labelWords(band)));

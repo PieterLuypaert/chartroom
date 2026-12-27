@@ -149,10 +149,10 @@ describe("going inside", () => {
   test("draws only what is in sight on the way, and the whole level at rest", () => {
     panel.viewSize = { width: 600, height: 400 };
     const { laid } = panel.view(null);
-    expect(panel.laidOnTheWay(laid)).toBe(laid);
+    expect(panel.laidInSight(laid)).toBe(laid);
     panel.open(cardOn("n:api"), cx);
     pass(370);
-    const near = panel.laidOnTheWay(panel.view(null).laid);
+    const near = panel.laidInSight(panel.view(null).laid);
     expect(near.cards.map((card) => card.id)).toContain("n:api");
     expect(near.cards.length).toBeLessThan(laid.cards.length);
   });

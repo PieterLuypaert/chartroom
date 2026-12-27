@@ -126,7 +126,7 @@ export class DetailsView {
     const motion = { levelKey: `${this.levelCount}`, fade: this.levelFade, isEntering: this.isEntering, isLitEntering: this.isLitEntering, isMoving: this.isMoving };
     return v_flex().when(Boolean(this.dive), (el) => el.absolute().left(0).top(this.dive.top))
       .when(Boolean(view.note), (el) => el.child(div().px(16).pt(8).text_size(11.5).text_color(t.dim).child(view.note)))
-      .child(chartView({ t, laid: this.laidOnTheWay(view.laid), linesFor: this.linesOn(view.laid, cx), selected: this.selected, hovered: this.dive ? null : this.hovered, lighted: this.lighted(), reading: this.cardsRead(), news: this.cardsWithNews(), changes: this.changesOn(view.level), impact: this.impactHere(view.level), isInstant: this.isWheeling || Boolean(this.dive), onPick: (card, isOpening, cx) => this.pickOnChart(card, isOpening, cx), onHover: (id, isHovered, cx) => this.hover(id, isHovered, cx), ...motion }));
+      .child(chartView({ t, laid: this.laidInSight(view.laid), linesFor: this.linesOn(view.laid, cx), selected: this.selected, hovered: this.dive ? null : this.hovered, lighted: this.lighted(), reading: this.cardsRead(), news: this.cardsWithNews(), changes: this.changesOn(view.level), impact: this.impactHere(view.level), isInstant: this.isWheeling || Boolean(this.dive), onPick: (card, isOpening, cx) => this.pickOnChart(card, isOpening, cx), onHover: (id, isHovered, cx) => this.hover(id, isHovered, cx), ...motion }));
   }
 
   heading(t, level) {

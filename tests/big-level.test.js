@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { readChart } from "../mods/chartroom/model.js";
 import { levelOf } from "../mods/chartroom/level-model.js";
-import { allIn, called, element, nested, withId } from "./fake-gpui.js";
+import { allIn, called, element, nested, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const mixins = await Promise.all(["viewport", "levels", "dive", "line-building", "details-view"].map((file) => import(`../mods/chartroom/${file}.js`)));
@@ -84,6 +84,60 @@ async function settle() {
 }
 
 const chain = (cards, each = 2) => Array.from({ length: cards * each }, (_, index) => [index % cards, (index + 1 + Math.floor(index / cards)) % cards]);
+
+describe("the cards of a big level", () => {
+  const inView = (index) => {
+    const [x, y] = place(index);
+    return x + 236 > 0 && x < VIEW.width && y + 100 + 78 > 0 && y + 100 < VIEW.height;
+  };
+
+  test("are drawn only where they are in sight, all of those and few others", () => {
+    for (const count of [150, 600]) {
+      opened(count, []);
+      const drawn = cardsOn(draw());
+      const seen = Array.from({ length: count }, (_, index) => index).filter(inView).map((index) => `card-n:p${index}`);
+      expect(seen.length).toBeGreaterThan(10);
+      expect(drawn).toEqual(expect.arrayContaining(seen));
+      expect(drawn.length).toBeLessThan(40);
+    }
+  });
+
+  test("come in sight as the level is dragged", () => {
+    opened(600, []);
+    draw();
+    panel.panTo(3000, 1500);
+    const drawn = cardsOn(draw());
+    expect(drawn).toContain("card-n:p291");
+    expect(drawn).not.toContain("card-n:p0");
+  });
+
+  test("stay all drawn on a level of 60", () => {
+    opened(60, []);
+    expect(cardsOn(draw()).length).toBe(60);
+  });
+
+  test("keep the one under the pointer when it goes out of sight, so that it hears the pointer leave", () => {
+    opened(150, []);
+    draw();
+    panel.hovered = "n:p0";
+    panel.panTo(3000, 0);
+    expect(cardsOn(draw())).toContain("card-n:p0");
+  });
+
+  test("say less the more of them are in sight: over 150 only their name, over 250 nothing, with the summary still in the tooltip", () => {
+    const shown = (count) => {
+      opened(count, [], 0.25);
+      Object.assign(panel, { viewSize: { width: 2000, height: 2000 }, size: { width: 2000, height: 2000 } });
+      const card = withId(draw(), "card-n:p7");
+      return { words: wordsIn(card), tip: called(card, "tooltip")[0][0], canPick: called(card, "on_click").length };
+    };
+    const [tip, canPick] = ["What part 7 does for the others, in more words than fit on one line.", 1];
+    expect(shown(150)).toEqual({ words: ["Part 7", "What part 7 does for the", "others, in more words than fit on one line."], tip, canPick });
+    expect(shown(151)).toEqual({ words: ["Part 7"], tip, canPick });
+    expect(shown(250)).toEqual({ words: ["Part 7"], tip, canPick });
+    expect(shown(251)).toEqual({ words: [], tip, canPick });
+  });
+});
 
 describe("the lines of a big level", () => {
   test("are built after the draw that asks for them, a slice at a time, and are all there in the end", async () => {
