@@ -41,4 +41,14 @@ describe("a card's name", () => {
     card.label = "Panel";
     expect(nameOn(card, 236, false).lines).toEqual(["Panel"]);
   });
+
+  test("is worked out once for each width the card gets, and again when the card is renamed", () => {
+    const card = named("Chart panel in Herdr", { isOpenable: true });
+    const [narrow, wide] = [nameOn(card, 188, false), nameOn(card, 236, false)];
+    expect([narrow.lines.length, wide.lines.length]).toEqual([2, 1]);
+    expect(nameOn(card, 188, false)).toBe(narrow);
+    expect(nameOn(card, 236, false)).toBe(wide);
+    card.label = "Tests";
+    expect(nameOn(card, 188, false).lines).toEqual(["Tests"]);
+  });
 });

@@ -17,13 +17,14 @@ function linesOf(label, room, size) {
 }
 
 export function nameOn(card, width, isSlim) {
-  const known = kept.get(card);
-  if (known?.width === width && known.label === card.label) return known;
+  const widths = kept.get(card) ?? new Map();
+  const known = widths.get(width);
+  if (known?.label === card.label) return known;
   const kind = isSlim ? "slim" : "inside";
   const { size } = NAME[kind];
   const room = width - BESIDE[kind] - (card.isOpenable ? ARROW[kind] : 0);
   const lines = linesOf(card.label, room, size);
-  const name = { width, label: card.label, lines, isCut: lines.some((line) => widthOf(line, size) > room) };
-  kept.set(card, name);
+  const name = { label: card.label, lines, isCut: lines.some((line) => widthOf(line, size) > room) };
+  kept.set(card, widths.set(width, name));
   return name;
 }
