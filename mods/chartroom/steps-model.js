@@ -1,4 +1,4 @@
-import { cardIdOn } from "./level-model.js";
+import { cardsOn, levelOf } from "./level-model.js";
 
 const MAX_STEPS = 50;
 
@@ -23,14 +23,19 @@ export function stepsTaken(steps, by, here) {
   return by < 0 ? { back: back.slice(0, -1), ahead: [...ahead, here] } : { back: [...back, here], ahead: ahead.slice(0, -1) };
 }
 
-const isOnChart = (chart, { focus, selected }) =>
-  (focus === null || chart.nodes.has(focus)) && (selected === null || cardIdOn(chart, focus, selected) === selected);
+const cardOf = (chart, { focus, selected }) => (selected === null ? null : cardsOn(chart, focus)(selected));
 
-export function stepsOn(chart, steps = NO_STEPS, here) {
-  const kept = (list) => {
-    const near = [here];
-    for (const step of [...list].reverse()) if (isOnChart(chart, step) && !isSamePlace(step, near.at(-1))) near.push(step);
-    return near.slice(1).reverse();
-  };
-  return { back: kept(steps.back), ahead: kept(steps.ahead) };
+const isOnChart = (chart, step) => (step.focus === null || chart.nodes.has(step.focus)) && (cardOf(chart, step)?.id ?? null) === step.selected;
+
+const isAround = (chart, step) => cardOf(chart, step)?.isInside === false;
+
+const asDrawn = (chart, step) =>
+  (isAround(chart, step) && !levelOf(chart, step.focus).outside.some((card) => card.id === step.selected) ? { ...step, selected: null } : step);
+
+export const levelsToCheck = (chart, { back, ahead } = NO_STEPS) =>
+  new Set([...back, ...ahead].filter((step) => isOnChart(chart, step) && isAround(chart, step)).map((step) => step.focus));
+
+export function stepsOn(chart, { back, ahead } = NO_STEPS) {
+  const kept = (list) => list.filter((step) => isOnChart(chart, step)).map((step) => asDrawn(chart, step));
+  return { back: kept(back), ahead: kept(ahead) };
 }

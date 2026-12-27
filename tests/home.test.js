@@ -377,6 +377,25 @@ describe("home and the chart under it", () => {
     expect([panel.focus, panel.selected, panel.canTravel(-1)]).toEqual([null, "n:api", false]);
   });
 
+  test("b has nowhere to go when an update took the part you were in and you came from the top, and forgets the card that went", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    panel.render(cx);
+    panel.jumpTo({ focus: "site.pages", ref: "f:site/src/pages/port.tsx" }, cx);
+    await settle();
+    expect(panel.canTravel(-1)).toBe(true);
+    const next = JSON.parse(chartOf("Tide tables", 1));
+    disk["/code/tide"].chart = JSON.stringify({ ...next, nodes: next.nodes.filter((one) => one.id !== "site.pages"), files: next.files.filter((one) => one.n !== "site.pages") });
+    panel.refresh(cx);
+    await settle();
+    expect([panel.chart.nodes.has("site.pages"), panel.focus, panel.canTravel(-1)]).toEqual([false, null, false]);
+    panel.jumpTo({ focus: "api.routes", ref: "f:api/src/routes/tides.ts" }, cx);
+    await settle();
+    press(panel, "b");
+    await settle();
+    expect([panel.focus, panel.selected]).toEqual([null, null]);
+  });
+
   test("the keys of the chart do nothing at home, and ? lists those that do", async () => {
     const panel = await ready();
     const at = JSON.stringify([panel.detailsFolded, panel.zoom, panel.isSearching, panel.isPicking, panel.focus]);

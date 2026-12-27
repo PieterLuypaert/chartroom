@@ -181,7 +181,7 @@ export class Levels {
     this.unpick(cx);
   }
 
-  showLevel(focus, picked, cx, after = () => {}, leave = () => this.leaveFor({ focus, selected: picked })) {
+  showLevel(focus, picked, cx, after = () => {}, leave = this.leavingFor({ focus, selected: picked })) {
     const chart = this.chart;
     const asked = ++this.levelAsked;
     const go = (cx) => {
@@ -205,7 +205,7 @@ export class Levels {
     const fade = () => {
       this.levelFade = DIVE_FADE;
     };
-    const leave = () => this.leaveFor({ focus: card.part, selected: null }, card.id);
+    const leave = this.leavingFor({ focus: card.part, selected: null }, card.id);
     this.diveInto(card.id, cx, (cx) => this.showLevel(card.part, null, cx, fade, leave));
   }
 
@@ -233,18 +233,25 @@ export class Levels {
     this.showLevel(part, picked, cx, (cx) => this.diveOutOf(picked, cx));
   }
 
-  placeNow(selected = this.selected) {
+  pickedHere() {
+    return this.cardOf({ level: levelOf(this.chart, this.focus) }, this.selected)?.id ?? null;
+  }
+
+  placeNow(selected = this.pickedHere()) {
     const { zoom, pan } = this.dive?.rest ?? this;
     return { focus: this.focus, selected, zoom, pan, layout: this.levelKey(this.focus, this.direction()), view: this.visible() };
   }
 
-  leaveFor(next, selected = this.selected) {
-    const isUnseen = this.memo?.chart !== this.chart && this.focus === null && selected === null;
-    if (!isUnseen) this.steps = stepsAfter(this.steps, this.placeNow(selected), next);
+  leavingFor(next, opened) {
+    return () => {
+      const here = this.placeNow(opened);
+      const isUnseen = this.memo?.chart !== this.chart && here.focus === null && here.selected === null;
+      if (!isUnseen) this.steps = stepsAfter(this.steps, here, next);
+    };
   }
 
   stepTo(by) {
-    return stepBeside(this.steps, by, { focus: this.focus, selected: this.selected });
+    return this.chart ? stepBeside(this.steps, by, { focus: this.focus, selected: this.pickedHere() }) : null;
   }
 
   canTravel(by) {
@@ -256,7 +263,6 @@ export class Levels {
     const step = this.stepTo(by);
     if (!step) return;
     const arrive = (cx) => {
-      if (!this.cardOf({ level: levelOf(this.chart, this.focus) }, this.selected)) this.selected = null;
       this.settleAt(step);
       this.light(cx);
       this.explainSoon(cx);

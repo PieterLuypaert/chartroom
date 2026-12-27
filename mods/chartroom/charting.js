@@ -6,7 +6,7 @@ import { DRAW_WAYS } from "./drawing.js";
 import { cursorAfter, NO_ROW } from "./dropdown.js";
 import { isUnfinished } from "./drawing-model.js";
 import { waitFor } from "./lookout.js";
-import { NO_STEPS, stepsOn } from "./steps-model.js";
+import { levelsToCheck, NO_STEPS, stepsOn } from "./steps-model.js";
 import { MOD, baseName, isOpen, pauseOn } from "./shared.js";
 
 const WATCHED = /\/((chart|graph|progress)\.json|pid)$/;
@@ -95,12 +95,13 @@ export class Charting {
     const pause = pauseOn(cx);
     const chart = await readChartInSlices(text, pause);
     await levelInSlices(chart, chart.nodes.has(this.focus) ? this.focus : null, pause);
+    for (const focus of levelsToCheck(chart, this.steps)) await levelInSlices(chart, focus, pause);
     if (context !== this.context) return;
     this.chart = chart;
     this.text = text;
     this.stamp = stamp;
     if (!this.chart.nodes.has(this.focus)) this.focus = null;
-    this.steps = stepsOn(chart, this.steps, { focus: this.focus, selected: this.selected });
+    this.steps = stepsOn(chart, this.steps);
     this.chartVersion = ++this.lastVersion;
     this.impact = null;
     this.impactAsked += 1;

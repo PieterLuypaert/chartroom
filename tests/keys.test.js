@@ -277,7 +277,9 @@ describe("back and forward", () => {
     expect([isLive("step-back"), isLive("step-forward")]).toEqual([false, true]);
     click(over(), "step-forward", cx);
     expect(did).toEqual([["travel", -1], ["travel", 1]]);
-    panel.chart = null;
+    Object.assign(panel, { isDrawing: true, progress: { step: "scan", isUpdate: true } });
+    expect(buttons()).toBeUndefined();
+    Object.assign(panel, { isDrawing: false, chart: null });
     expect(buttons()).toBeUndefined();
   });
 

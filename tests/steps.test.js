@@ -9,7 +9,7 @@ const { Levels } = await import("../mods/chartroom/levels.js");
 const { Viewport } = await import("../mods/chartroom/viewport.js");
 const { Dive } = await import("../mods/chartroom/dive.js");
 const { Finding } = await import("../mods/chartroom/finding.js");
-const { NO_STEPS, stepsAfter, stepsOn } = await import("../mods/chartroom/steps-model.js");
+const { NO_STEPS, stepBeside, stepsAfter, stepsOn } = await import("../mods/chartroom/steps-model.js");
 
 const graph = JSON.parse(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
 const VIEW = { width: 1000, height: 700 };
@@ -274,11 +274,11 @@ describe("the steps after an update", () => {
 
   test("leave out a part or a card that is gone, and a file that is in another part now", () => {
     const steps = { back: [step(null), step("site.pages", PORT), step(null, "n:site")], ahead: [step("api.routes", TIDES), step("site.pages")] };
-    expect(stepsOn(without({}), steps, here)).toEqual(steps);
-    expect(stepsOn(without({ files: [PORT.slice(2)] }), steps, here)).toEqual({ back: [step(null), step(null, "n:site")], ahead: steps.ahead });
-    expect(stepsOn(without({ nodes: ["site.pages"], files: [PORT.slice(2)] }), steps, here)).toEqual({ back: [step(null), step(null, "n:site")], ahead: [step("api.routes", TIDES)] });
+    expect(stepsOn(without({}), steps)).toEqual(steps);
+    expect(stepsOn(without({ files: [PORT.slice(2)] }), steps)).toEqual({ back: [step(null), step(null, "n:site")], ahead: steps.ahead });
+    expect(stepsOn(without({ nodes: ["site.pages"], files: [PORT.slice(2)] }), steps)).toEqual({ back: [step(null), step(null, "n:site")], ahead: [step("api.routes", TIDES)] });
     const moved = readChart(JSON.stringify({ ...graph, files: graph.files.map((one) => (one.p === TIDES.slice(2) ? { ...one, n: "api" } : one)) }));
-    expect(stepsOn(moved, steps, here).ahead).toEqual([step("site.pages")]);
+    expect(stepsOn(moved, steps).ahead).toEqual([step("site.pages")]);
   });
 
   test("open a level with nothing picked when the card stood around it and no link leads there now", () => {
@@ -286,16 +286,21 @@ describe("the steps after an update", () => {
     expect(cardOn("n:api").isInside).toBe(false);
     search("api.routes", TIDES);
     panel.chart = readChart(JSON.stringify({ ...graph, links: [] }));
-    panel.steps = stepsOn(panel.chart, panel.steps, { focus: panel.focus, selected: panel.selected });
+    panel.steps = stepsOn(panel.chart, panel.steps);
     panel.chartVersion = 2;
     layOutAll();
     back();
     expect(place()).toEqual(["site", null]);
   });
 
-  test("never lead to the place you are on, once what was between is gone", () => {
-    const steps = { back: [step("api"), step("site.pages", PORT)], ahead: [step("site"), step("site"), step("site.pages", PORT)] };
-    expect(stepsOn(without({ files: [PORT.slice(2)] }), steps, here)).toEqual({ back: [], ahead: [step("site")] });
+  test("never lead to the place you are on, once what was between is gone or the card around it went", () => {
+    const beside = (chart, steps) => [-1, 1].map((by) => stepBeside(stepsOn(chart, steps), by, here));
+    const over = { back: [step(null), here, step("site.pages", PORT)], ahead: [step("site.pages", PORT)] };
+    expect(beside(without({}), over)).toEqual([step("site.pages", PORT), step("site.pages", PORT)]);
+    expect(beside(without({ files: [PORT.slice(2)] }), over)).toEqual([step(null), null]);
+    const around = { back: [step(null), step("api", "n:site")], ahead: [step("api", "n:site")] };
+    expect(beside(without({}), around)).toEqual([step("api", "n:site"), step("api", "n:site")]);
+    expect(beside(readChart(JSON.stringify({ ...graph, links: [] })), around)).toEqual([step(null), null]);
   });
 });
 
