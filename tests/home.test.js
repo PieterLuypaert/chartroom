@@ -1,10 +1,11 @@
-import { afterAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const { FIND_HOME, FIND_MAP, START_DRAW, COUNT_FILES } = await import("../mods/chartroom/find.js");
 const { agoWords, atOf, homeOf, homeSources, movedAt, rowOf, shortened, withOpened } = await import("../mods/chartroom/home-model.js");
+const { levelOf } = await import("../mods/chartroom/level-model.js");
 const { default: Chartroom } = await import("../mods/chartroom/main.js");
 
 const chartFile = JSON.parse(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
@@ -386,6 +387,55 @@ describe("home and the chart under it", () => {
     expect(panel.canTravel(-1)).toBe(true);
   });
 
+  test("the same folder on another machine opens on its top level with nothing picked, and the first one keeps its place", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    const at = (on) => ({ folder: "/code/tide", on, label: "tide" });
+    const place = () => [panel.place.on, panel.chart.name, panel.focus, panel.selected];
+    panel.pin(at(null), cx);
+    await settle();
+    await jumpToPort(panel);
+    panel.pin(at("laptop"), cx);
+    await settle();
+    expect(place()).toEqual(["laptop", "Tide tables", null, null]);
+    panel.showLevel("api", null, cx);
+    panel.refresh(cx);
+    await settle();
+    expect(place()).toEqual(["laptop", "Tide tables", "api", null]);
+    panel.pin(at(null), cx);
+    await settle();
+    expect(place()).toEqual([null, "Tide tables", "site.pages", "f:site/src/pages/port.tsx"]);
+  });
+
+  for (const [name, from, to] of [
+    ["on another machine", ["/code/tide", null], ["/code/tide", "laptop"]],
+    ["back on this computer", ["/code/tide", "laptop"], ["/code/tide", null]],
+    ["in another folder", ["/code/tide", null], ["/code/lighthouse", null]],
+  ]) {
+    test(`says it is looking for a chart, not that there is none, while the one ${name} is read`, async () => {
+      const panel = await ready();
+      await openCard(panel, "/code/ferry");
+      const pin = ([folder, on]) => panel.pin({ folder, on, label: "x" }, cx);
+      pin(from);
+      await settle();
+      expect(panel.chart.name).toBe("Tide tables");
+      const seen = new Set();
+      pin(to);
+      for (let turn = 0; turn < 12; turn += 1) {
+        await Bun.sleep(0);
+        words(panel).filter((one) => /^(No chart of|Looking for a chart|Draw the chart)/.test(one)).forEach((one) => seen.add(one));
+        later.shift()?.(cx);
+      }
+      expect([...seen]).toEqual(["Looking for a chart…"]);
+      expect([panel.chart.name, panel.isChecked]).toEqual([to[0] === "/code/lighthouse" ? "Lighthouse" : "Tide tables", true]);
+    });
+  }
+
+  test("a tab opened on a card of a project on another machine shows that card", async () => {
+    const panel = await ready({ ...TAB, project: { ...TAB.project, on: "laptop" }, focus: "site.pages", selected: "f:site/src/pages/port.tsx" });
+    expect([panel.place.on, panel.chart.name, panel.focus, panel.selected]).toEqual(["laptop", "Tide tables", "site.pages", "f:site/src/pages/port.tsx"]);
+  });
+
   test("b skips a card that went with an update", async () => {
     const panel = await ready();
     await openCard(panel, "/code/tide");
@@ -472,6 +522,98 @@ describe("home and the chart under it", () => {
     expect(asking()).toEqual([false, true]);
     panel.askPage(cx);
     expect(asking()).toEqual([true, false]);
+  });
+});
+
+describe("an update of a big chart", () => {
+  const PARTS = Array.from({ length: 8 }, (_, index) => `part${index}`);
+  const FILES = Array.from({ length: 20 }, (_, index) => `file${index}.ts`);
+  const TURN_MS = 50;
+  const armada = (hours) => JSON.stringify({
+    ...JSON.parse(chartOf("Armada", hours)),
+    nodes: PARTS.map((id) => ({ id, parent: null, label: id, kind: "feature" })),
+    files: PARTS.flatMap((id) => FILES.map((name) => ({ p: `${id}/${name}`, n: id, d: "" }))),
+    routes: [],
+    links: PARTS.flatMap((id, index) => FILES.map((name) => ({ a: `f:${id}/${name}`, b: `f:${PARTS[(index + 1) % PARTS.length]}/${name}`, w: 1, labels: [] }))),
+  });
+  const go = (panel, focus, picked = null) => {
+    panel.showLevel(focus, picked, cx);
+    expect(panel.focus).toBe(focus);
+  };
+  const opened = async () => {
+    disk["/code/tide"].chart = armada(2);
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    for (const part of PARTS) levelOf(panel.chart, part);
+    for (const place of [["part5", "n:part6"], [null]]) go(panel, ...place);
+    return panel;
+  };
+  const updated = async (panel, { lookMs, moves = {} }) => {
+    let now = NOW;
+    let longest = 0;
+    let turns = 0;
+    const clock = spyOn(Date, "now").mockImplementation(() => (now += lookMs));
+    const turn = async (work) => {
+      const since = now;
+      work();
+      await Bun.sleep(0);
+      longest = Math.max(longest, now - since);
+    };
+    const before = panel.chart;
+    disk["/code/tide"].chart = armada(1);
+    try {
+      await turn(() => panel.refresh(cx));
+      while (panel.chart === before && turns < 5000) {
+        moves[turns]?.();
+        turns += 1;
+        await turn(() => later.shift()?.(cx));
+      }
+      await turn(() => panel.render(cx));
+    } finally {
+      clock.mockRestore();
+    }
+    expect(panel.chart).not.toBe(before);
+    return { turns, longest };
+  };
+  const lastTurn = async (lookMs) => (await updated(await opened(), { lookMs })).turns - 1;
+
+  test("works out the level gone into meanwhile a slice at a time, however late, also when you move on again", async () => {
+    const last = await lastTurn(5);
+    const panel = await opened();
+    const { longest } = await updated(panel, { lookMs: 5, moves: { [last]: () => go(panel, "part1"), [last + 2]: () => go(panel, "part4") } });
+    expect(longest).toBeLessThan(TURN_MS);
+    expect(panel.focus).toBe("part4");
+  });
+
+  test("works out the level of a step taken meanwhile a slice at a time", async () => {
+    const last = await lastTurn(5);
+    const panel = await opened();
+    const { longest } = await updated(panel, { lookMs: 5, moves: { [last]: () => [["part1", "n:part2"], [null]].forEach((place) => go(panel, ...place)) } });
+    expect(panel.stepTo(-1)).toMatchObject({ focus: "part1", selected: "n:part2" });
+    expect(longest).toBeLessThan(TURN_MS);
+  });
+
+  test("gives the turn between the levels of the steps, each too small for a slice of its own", async () => {
+    const panel = await opened();
+    PARTS.forEach((part, index) => go(panel, part, `n:${PARTS[(index + 1) % PARTS.length]}`));
+    go(panel, null);
+    const { longest } = await updated(panel, { lookMs: 0.4 });
+    expect(panel.steps.back.filter((step) => step.selected !== null)).toHaveLength(PARTS.length + 1);
+    expect(longest).toBeLessThan(TURN_MS);
+  });
+
+  test("an update read while you move to another project is not shown there", async () => {
+    const last = await lastTurn(5);
+    const panel = await opened();
+    const { exec } = herdr;
+    herdr.exec = async (...all) => {
+      if (all[1].includes("/code/ferry")) await new Promise((resolve) => later.push(resolve));
+      return exec(...all);
+    };
+    await updated(panel, { lookMs: 5, moves: { [last]: () => panel.pin({ folder: "/code/ferry", on: null, label: "ferry" }, cx) } });
+    expect(panel.chart?.name).not.toBe("Armada");
+    await settle();
+    expect(panel.chart.name).toBe("Ferry planner");
   });
 });
 

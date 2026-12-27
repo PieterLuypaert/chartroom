@@ -1,5 +1,5 @@
 import { appHome, exec, notify, watchFolder } from "herdr";
-import { levelInSlices } from "./level-model.js";
+import { isLevelReady, levelInSlices } from "./level-model.js";
 import { readChartInSlices } from "./model.js";
 import { BIG_FILES, CHANGED, chartInParts, COUNT_FILES, FIND_MAP, mapFrom, START_DRAW, STOP_DRAW } from "./find.js";
 import { DRAW_WAYS } from "./drawing.js";
@@ -50,10 +50,10 @@ export class Charting {
     if (result.code === 3) return this.forget();
     if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for the chart ended with ${result.code}`);
     const found = mapFrom(result.stdout);
-    if (this.folder && found.folder !== this.folder) {
-      Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, impact: null });
+    if (this.folder && (found.folder !== this.folder || place.on !== this.chartOn)) {
+      Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isChecked: false, impact: null });
       this.impactAsked += 1;
-    } else if (this.chartOn !== place.on) Object.assign(this, { steps: NO_STEPS, isSeen: false });
+    }
     Object.assign(this, { folder: found.folder, chartOn: place.on, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
     if (found.isDrawing || found.kind !== "none") this.big = null;
     if (found.kind === "none") Object.assign(this, { chart: null, text: null, stamp: null });
@@ -94,8 +94,11 @@ export class Charting {
   async show(text, stamp, context, cx) {
     const pause = pauseOn(cx);
     const chart = await readChartInSlices(text, pause);
-    await levelInSlices(chart, chart.nodes.has(this.focus) ? this.focus : null, pause);
-    for (const focus of levelsToCheck(chart, this.steps)) await levelInSlices(chart, focus, pause);
+    const nextLevel = () => [this.focus, ...levelsToCheck(chart, this.steps)].find((focus) => !isLevelReady(chart, focus));
+    for (let focus = nextLevel(); focus !== undefined; focus = nextLevel()) {
+      await levelInSlices(chart, focus, pause);
+      await pause();
+    }
     if (context !== this.context) return;
     this.chart = chart;
     this.text = text;
