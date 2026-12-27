@@ -919,6 +919,26 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect([panel.selected, explained(panel)]).toEqual(["n:api", "Yes."]);
   });
 
+  test("the other machine's chart gets no explanation from here when you come back before the one here was read", async () => {
+    const panel = await at(LAPTOP);
+    await pick(panel);
+    const read = await late(FIND_MAP, async () => {
+      pin(panel, HERE);
+      await settle();
+      pin(panel, FERRY);
+      await settle();
+      pin(panel, HERE);
+    });
+    expect([panel.place.on, panel.chartOn, panel.selected, panel.explanation]).toEqual([null, "laptop", "n:api", null]);
+    await pick(panel, true);
+    Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+    panel.ask(cx);
+    await settle();
+    expect([asked, panel.explanation, panel.asks]).toEqual([[], null, []]);
+    await read();
+    expect(panel.chartOn).toBe(null);
+  });
+
   test("an explanation that never came can be asked for again, also when you were away", async () => {
     answers[FIND_EXPLAIN] = {};
     const panel = await at(HERE);

@@ -65,7 +65,7 @@ export class Asking {
   ask(cx) {
     const question = this.question.value().trim();
     const folder = this.folder;
-    if (!question || !this.chart || !folder || this.place?.on) return;
+    if (!question || !this.chart || !folder || this.place?.on || this.chartOn) return;
     const { selected: card, focus } = this;
     const id = String(Date.now());
     const reply = this.replyHere();
@@ -206,7 +206,7 @@ export class Asking {
     const card = this.selected;
     if (isAsked && this.madeSince(this.folder, card) !== null) return;
     this.explanation = null;
-    if (!card || !this.chart || !this.folder || this.place?.on) return;
+    if (!card || !this.chart || !this.folder || this.place?.on || this.chartOn) return;
     this.askedHere().news.delete(card);
     this.explain(card, ++this.explainCount, cx, isAsked);
   }
