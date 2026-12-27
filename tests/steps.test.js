@@ -288,6 +288,23 @@ describe("the zoom and the place on the level", () => {
     expect(look()).toEqual({ zoom: 1.6, pan: { x: 0, y: -180 } });
   });
 
+  for (const [name, measured] of Object.entries({ "": 1040, ", also before the chart is measured again": 1400 })) {
+    test(`keep the same cards on top when the details unfold and the level takes a smaller zoom to fit the width${name}`, () => {
+      const key = panel.levelKey(null, "RIGHT");
+      panel.layouts.set(key, { ...panel.layouts.get(key), width: 1400, height: 2400 });
+      Object.assign(panel, { size: { width: 1400, height: 700 }, viewSize: { width: 1400, height: 700 }, detailsFolded: true, detailsShown: () => 360 });
+      panel.foldDetails = (isFolded) => void (panel.detailsFolded = isFolded);
+      panel.view(null);
+      expect(panel.zoomNow()).toBe(1);
+      panel.pan = { x: 40, y: 900 };
+      search("site.pages", PORT);
+      panel.viewSize = { width: measured, height: 700 };
+      back();
+      panel.view(null);
+      expect([panel.zoomNow(), look()]).toEqual([0.75, { zoom: null, pan: { x: 30, y: 675 } }]);
+    });
+  }
+
   test("start over when the level is laid out anew", () => {
     Object.assign(panel, LOOK);
     search("site.pages", PORT);

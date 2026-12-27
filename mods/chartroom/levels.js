@@ -12,6 +12,8 @@ const ACROSS = 860;
 const MAX_LAY_ARG = 400 * 1024;
 const MAX_AHEAD = 12;
 
+const fitZoom = (elk, width) => Math.min(1, Math.max(MIN_FIT, width / elk.width));
+
 export class Levels {
   forget() {
     Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false, error: "" });
@@ -30,8 +32,7 @@ export class Levels {
     let laid = null;
     let note = "";
     if (elk && !elk.error) {
-      const fit = Math.min(1, Math.max(MIN_FIT, width / elk.width));
-      laid = fromElk(level, { ...elk, direction }, { zoom: this.zoom ?? fit, viewWidth: width, insideLabel: level.focus === null ? "Parts" : "Inside" });
+      laid = fromElk(level, { ...elk, direction }, { zoom: this.zoom ?? fitZoom(elk, width), viewWidth: width, insideLabel: level.focus === null ? "Parts" : "Inside" });
     } else if (elk?.error) {
       laid = plain;
       note = `Laid out plainly: ${elk.error}`;
@@ -239,7 +240,7 @@ export class Levels {
 
   placeNow(selected = this.pickedHere()) {
     const { zoom, pan } = this.dive?.rest ?? this;
-    return { focus: this.focus, selected, zoom, pan, layout: this.levelKey(this.focus, this.direction()), view: this.visible() };
+    return { focus: this.focus, selected, zoom, pan, layout: this.levelKey(this.focus, this.direction()), width: this.chartWidth(), view: this.visible() };
   }
 
   leaveFor(next, opened) {
@@ -268,17 +269,22 @@ export class Levels {
     });
   }
 
-  settleAt({ zoom, pan, layout, view }) {
-    if (layout !== this.levelKey(this.focus, this.direction()) || !this.layouts.has(layout)) return;
+  settleAt({ zoom, pan, layout, width, view }) {
+    const elk = layout === this.levelKey(this.focus, this.direction()) ? this.layouts.get(layout) : null;
+    if (!elk) return;
     const now = this.visible();
-    if (view.width === now.width && view.height === now.height) {
+    const isSameWidth = width === this.chartWidth();
+    if (isSameWidth && view.width === now.width && view.height === now.height) {
       Object.assign(this, { zoom, pan });
       return;
     }
+    if (elk.error && !isSameWidth) return;
+    const fitAt = (room) => (elk.error ? 1 : fitZoom(elk, room));
     this.view(null);
     this.zoom = zoom === null ? null : this.zoomWithin(zoom);
     this.view(null);
-    this.panTo(pan.x, pan.y);
+    const scale = (this.zoom ?? fitAt(this.chartWidth())) / (zoom ?? fitAt(width));
+    this.panTo(pan.x * scale, pan.y * scale);
   }
 
   step(view, by) {
