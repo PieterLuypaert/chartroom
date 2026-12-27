@@ -1393,6 +1393,29 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect([panel.chart.name, panel.askedHere().reading.size, asked]).toEqual(["Ferry planner", 0, []]);
   });
 
+  test("a look at an explanation being made that fails after you moved on changes nothing", async () => {
+    answers[FIND_EXPLAIN] = { "/code/ferry": { ...explanation, answer: "Ferries.", chart: before(30) } };
+    const panel = await at(HERE);
+    await pick(panel, true);
+    const waiting = [];
+    held.set(FIND_EXPLAIN, waiting);
+    later.splice(0).forEach((work) => work(cx));
+    await Bun.sleep(0);
+    held.delete(FIND_EXPLAIN);
+    expect([waiting.length, asked.length]).toEqual([1, 1]);
+    await go(panel, FERRY);
+    await pick(panel);
+    broken.add(FIND_EXPLAIN);
+    waiting[0]();
+    await Bun.sleep(0);
+    broken.clear();
+    expect(explained(panel)).toBe("Ferries.");
+    await go(panel, HERE);
+    expect(panel.explanation).toEqual({ card: "n:api", status: "asking" });
+    await pick(panel, true);
+    expect(asked).toHaveLength(1);
+  });
+
   test("a look that fails while an explanation is being written does not end the following of it", async () => {
     answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
     const panel = await at(HERE);

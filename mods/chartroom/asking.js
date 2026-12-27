@@ -315,6 +315,7 @@ export class Asking {
         if (isHere()) this.explanation = isKept(this.chart, card, record) ? record : { card, status: "none" };
         if (record?.status === "done") this.arrived(card, card, cx);
       } catch (error) {
+        if (!isFollowed()) return;
         this.readingEnded(asked.folder, card);
         if (isHere()) this.explanation = { card, status: "failed", error: error.message ?? String(error) };
       }
