@@ -549,6 +549,22 @@ describe("home and the chart under it", () => {
     });
   }
 
+  for (const [name, isElsewhere] of Object.entries({ "leaves the keyboard with a terminal that took it meanwhile": true, "takes the keyboard back when nothing else did": false })) {
+    test(`a menu that closes on the way ${name}`, async () => {
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      panel.openDrawMenu(true, cx);
+      const works = [];
+      panel.pin({ folder: "/code/harbour", on: null, label: "harbour" }, { ...cx, spawn: (work) => works.push(work) });
+      expect([panel.isDrawMenuOpen, panel.handle.is_focused()]).toEqual([false, false]);
+      const terminal = {};
+      if (isElsewhere) withKeys = terminal;
+      works.forEach((work) => work(cx));
+      await settle();
+      expect([withKeys === terminal, panel.handle.is_focused()]).toEqual([isElsewhere, !isElsewhere]);
+    });
+  }
+
   test("the keyboard stays where it is when another project comes in view and no menu was open", async () => {
     const panel = await ready();
     await openCard(panel, "/code/tide");

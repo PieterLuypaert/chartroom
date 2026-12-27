@@ -166,9 +166,9 @@ export default class Chartroom extends View {
     return this.pinned ? { cwd: this.pinned.folder, on: this.pinned.on ?? null, space: null } : location();
   }
 
-  hasMenuKeys() {
+  openMenu() {
     const menus = [[this.isDrawMenuOpen, this.drawMenuList], [this.isSaveMenuOpen, this.saveMenuList], [this.isModelOpen, this.modelList]];
-    return menus.some(([isOpen, list]) => isOpen && list.is_focused());
+    return menus.find(([isOpen]) => isOpen)?.[1];
   }
 
   moveTo(context, place) {
