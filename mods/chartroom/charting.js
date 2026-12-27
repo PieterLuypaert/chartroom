@@ -61,7 +61,7 @@ export class Charting {
     else if (found.text !== this.text) await this.show(found.text, found.stamp, context, cx);
     if (context !== this.context) return;
     this.watch(place, cx);
-    if (this.folder !== this.asksFolder) this.loadAsks(cx);
+    if (this.folder !== this.asksFolder || place.on !== this.asksOn) this.loadAsks(cx);
   }
 
   async close() {

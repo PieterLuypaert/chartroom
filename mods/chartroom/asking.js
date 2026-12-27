@@ -23,7 +23,7 @@ const explanationIn = async (folder, card) => settled(asksFrom((await exec("sh",
 export class Asking {
   loadAsks(cx) {
     const folder = this.folder;
-    this.asksFolder = folder;
+    Object.assign(this, { asksFolder: folder, asksOn: this.place?.on ?? null });
     if (!folder || this.place?.on) {
       this.asks = [];
       return;

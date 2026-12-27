@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
-const { FIND_HOME, FIND_MAP, START_DRAW, COUNT_FILES } = await import("../mods/chartroom/find.js");
+const { FIND_ASKS, FIND_HOME, FIND_MAP, START_DRAW, COUNT_FILES } = await import("../mods/chartroom/find.js");
 const { agoWords, atOf, homeOf, homeSources, movedAt, rowOf, shortened, withOpened } = await import("../mods/chartroom/home-model.js");
 const { levelOf } = await import("../mods/chartroom/level-model.js");
 const { default: Chartroom } = await import("../mods/chartroom/main.js");
@@ -522,6 +522,63 @@ describe("home and the chart under it", () => {
     expect(asking()).toEqual([false, true]);
     panel.askPage(cx);
     expect(asking()).toEqual([true, false]);
+  });
+});
+
+describe("questions stay on the chart they are about", () => {
+  const HERE = ["/code/tide", null];
+  const LAPTOP = ["/code/tide", "laptop"];
+  const FERRY = ["/code/ferry", null];
+  const said = { status: "done", answer: "Yes.", cards: [], startedAt: before(1), chart: before(2) };
+
+  beforeEach(() => {
+    const { exec } = herdr;
+    const answers = { [FIND_ASKS]: { ...said, id: "1", card: null, focus: null, question: "Which tides?" } };
+    herdr.exec = async (...all) => {
+      const [, script, , folder] = all[1];
+      if (!answers[script]) return exec(...all);
+      return { code: 0, stderr: "", stdout: folder === "/code/tide" ? JSON.stringify(answers[script]) : "" };
+    };
+  });
+
+  const pin = (panel, [folder, on]) => panel.pin({ folder, on, label: "x" }, cx);
+  const go = async (panel, place) => {
+    pin(panel, place);
+    await settle();
+  };
+  const at = async (place) => {
+    const panel = await ready();
+    await openCard(panel, "/code/ferry");
+    await go(panel, place);
+    return panel;
+  };
+  const shown = (panel) => words(panel).filter((one) => one === "Which tides?").length;
+
+  test("the questions asked here are not on the chart of the other machine, and are back here", async () => {
+    const panel = await at(HERE);
+    const seen = [shown(panel)];
+    for (const place of [LAPTOP, HERE, FERRY, HERE]) {
+      await go(panel, place);
+      seen.push(shown(panel));
+    }
+    expect(seen).toEqual([1, 0, 1, 0, 1]);
+  });
+
+  test("the questions asked here show when the other machine's chart was opened first", async () => {
+    const panel = await at(LAPTOP);
+    expect(shown(panel)).toBe(0);
+    await go(panel, HERE);
+    expect(shown(panel)).toBe(1);
+  });
+
+  test("the questions are not read again while the project stays the same", async () => {
+    for (const place of [HERE, LAPTOP]) {
+      const panel = await at(place);
+      const load = spyOn(panel, "loadAsks");
+      panel.refresh(cx);
+      await settle();
+      expect(load).not.toHaveBeenCalled();
+    }
   });
 });
 
