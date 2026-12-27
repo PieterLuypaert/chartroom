@@ -58,6 +58,7 @@ export class Charting {
     if (context !== this.context) return;
     if (result.code === 3) {
       this.forget();
+      this.leaveMenus(cx);
       return this.loadOwnAsks(cx);
     }
     if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for the chart ended with ${result.code}`);
@@ -65,9 +66,7 @@ export class Charting {
     if (this.folder && (found.folder !== this.folder || place.on !== this.chartOn)) {
       Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isChecked: false, impact: null, explanation: null });
       this.impactAsked += 1;
-      const menu = this.openMenu();
-      this.closeMenus();
-      this.takeKeysFrom(menu, cx);
+      this.leaveMenus(cx);
     }
     Object.assign(this, { folder: found.folder, chartOn: place.on, isLeaving: false, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
     this.loadOwnAsks(cx);

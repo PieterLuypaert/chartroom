@@ -561,10 +561,33 @@ describe("home and the chart under it", () => {
         await openCard(panel, "/code/tide");
         open(panel);
         panel.pin({ ...place, label: "x" }, cx);
+        expect(panel[flag]).toBe(where === "a project inside this one");
         await settle();
         expect([panel[flag], panel.handle.is_focused()]).toEqual([false, true]);
       });
     }
+
+    test(`the ${name} closes each time you go to a project inside this one, or back`, async () => {
+      disk["/code/tide/vendor/ferry"] = { chart: chartOf("Vendored ferry", 3) };
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      for (const [folder, chart] of [["/code/tide/vendor/ferry", "Vendored ferry"], ["/code/tide", "Tide tables"], ["/code/tide/vendor/ferry", "Vendored ferry"], ["/code/tide", "Tide tables"]]) {
+        open(panel);
+        panel.pin({ folder, on: null, label: "x" }, cx);
+        await settle();
+        expect([panel.chart.name, panel[flag], panel.handle.is_focused()]).toEqual([chart, false, true]);
+      }
+    });
+
+    test(`the ${name} closes when the chart under it is gone`, async () => {
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      open(panel);
+      delete disk["/code/tide"];
+      panel.refresh(cx);
+      await settle();
+      expect([panel.chart, panel[flag], panel.handle.is_focused()]).toEqual([null, false, true]);
+    });
 
     test(`the ${name} closes without taking the keyboard from where you went on`, async () => {
       const panel = await ready();

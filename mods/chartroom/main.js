@@ -175,6 +175,12 @@ export default class Chartroom extends View {
     Object.assign(this, { isDrawMenuOpen: false, isSaveMenuOpen: false, isModelOpen: false });
   }
 
+  leaveMenus(cx) {
+    const menu = this.openMenu();
+    this.closeMenus();
+    this.takeKeysFrom(menu, cx);
+  }
+
   takeKeysFrom(menu, cx) {
     if (!menu || this.openMenu()) return;
     cx.spawn(async () => {
@@ -188,9 +194,10 @@ export default class Chartroom extends View {
 
   moveTo(context, place) {
     this.endDive();
-    if (!this.isInProject(place)) this.closeMenus();
     if (this.context) this.remember();
     const view = this.views.get(context);
+    const isSameProject = this.isInProject(place) && (!view || view.folder === this.folder);
+    if (!isSameProject) this.closeMenus();
     this.context = context;
     this.place = place;
     this.error = "";
