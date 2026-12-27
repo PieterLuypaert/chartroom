@@ -17,7 +17,11 @@ export class Charting {
     const context = JSON.stringify(place);
     if (context !== this.context) {
       const wasSeen = this.moveTo(context, place);
-      if (wasSeen) this.explainSoon(cx);
+      if (wasSeen) {
+        this.asks = [];
+        this.loadAsks(cx);
+        this.explainSoon(cx);
+      }
     }
     if (!place.cwd) return;
     if (this.isReading) {

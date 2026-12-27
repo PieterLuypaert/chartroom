@@ -562,7 +562,10 @@ describe("questions and explanations stay on the chart they are about", () => {
   const pin = (panel, [folder, on]) => panel.pin({ folder, on, label: "x" }, cx);
   const go = async (panel, place) => {
     pin(panel, place);
-    await settle();
+    for (let draw = 0; draw < 3; draw += 1) {
+      await settle();
+      panel.render(cx);
+    }
   };
   const at = async (place) => {
     const panel = await ready();
@@ -811,6 +814,18 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect([panel.place.on, shown(panel)]).toEqual([null, 1]);
   });
 
+  test("a chart you go back to has its own questions at once, also while its project does not answer", async () => {
+    const panel = await at(LAPTOP);
+    await go(panel, HERE);
+    for (const [place, count] of [[LAPTOP, 0], [HERE, 1], [FERRY, 0], [HERE, 1]]) {
+      const goOn = hold(FIND_MAP);
+      await go(panel, place);
+      expect([place, shown(panel)]).toEqual([place, count]);
+      await goOn();
+      expect([place, shown(panel)]).toEqual([place, count]);
+    }
+  });
+
   test("an explanation that could not be started can be asked for again", async () => {
     answers[FIND_EXPLAIN] = {};
     startCode = 1;
@@ -822,14 +837,14 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect([asked.length, told]).toEqual([2, []]);
   });
 
-  test("questions looked for on the way here from the other machine are there once the chart is", async () => {
+  test("questions looked for on the way here from the other machine show only once the chart does", async () => {
     const panel = await at(LAPTOP);
     const read = await late(FIND_MAP, () => pin(panel, HERE));
-    const comeIn = hold(FIND_ASKS);
     panel.loadAsks(cx);
+    await settle();
+    expect([panel.place.on, shown(panel)]).toEqual([null, 0]);
     await read();
-    await comeIn();
-    expect([panel.place.on, shown(panel)]).toEqual([null, 1]);
+    expect(shown(panel)).toBe(1);
   });
 
   test("a question that could not be asked says so, on its chart or in a message once you moved on", async () => {
@@ -856,13 +871,15 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect(asked).toEqual([["/code/tide", "n:api"]]);
   });
 
-  test("the questions of the project before are gone while those of the next one are read", async () => {
-    const panel = await at(HERE);
-    const comeIn = await late(FIND_ASKS, () => go(panel, FERRY));
-    expect([panel.chart.name, shown(panel)]).toEqual(["Ferry planner", 0]);
-    await comeIn();
-    expect(shown(panel)).toBe(0);
-  });
+  for (const [name, place] of Object.entries({ Lighthouse: ["/code/lighthouse", null], "Ferry planner": FERRY })) {
+    test(`the questions of the project before are gone while those of ${name} are read`, async () => {
+      const panel = await at(HERE);
+      const comeIn = await late(FIND_ASKS, () => go(panel, place));
+      expect([panel.chart.name, shown(panel)]).toEqual([name, 0]);
+      await comeIn();
+      expect(shown(panel)).toBe(0);
+    });
+  }
 });
 
 describe("an update of a big chart", () => {

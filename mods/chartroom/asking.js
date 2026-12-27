@@ -33,10 +33,7 @@ export class Asking {
     cx.spawn(async (cx) => {
       try {
         const asks = await asksIn(folder);
-        if (this.folder !== folder || this.chartOn !== chartOn) {
-          if (this.asksFolder === folder) this.asksFolder = null;
-          return;
-        }
+        if (this.folder !== folder || this.chartOn !== chartOn) return;
         const waited = new Set(this.asks.filter((one) => one.status === "asking").map((one) => one.id));
         this.asks = asks;
         for (const one of asks) if (waited.has(one.id) && one.status === "done") this.arrived(one.id, one.card, cx);
