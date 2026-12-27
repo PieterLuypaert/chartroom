@@ -582,6 +582,22 @@ describe("an explanation and an answer", () => {
     expect([view.focus, view.canTravel(-1)]).toEqual(["api", false]);
   });
 
+  test("a message whose chart could not be read at first leads back to where you went meanwhile", async () => {
+    const side = await draw(start());
+    const { view } = side;
+    const { exec } = herdr;
+    let isDown = true;
+    herdr.exec = async (...all) => (isDown && all[1][1] === FIND_MAP ? { code: 1, stdout: "", stderr: "no answer" } : exec(...all));
+    await clickServer(side);
+    expect([view.isHome, view.selected, view.error]).toEqual([false, null, "The chart could not be read: no answer"]);
+    await pick(side, "api", null);
+    isDown = false;
+    await does(side, (view, cx) => view.refresh(cx));
+    expect([view.focus, view.selected]).toEqual([null, SERVER]);
+    await does(side, (view, cx) => view.travel(-1, cx));
+    expect([view.focus, view.selected]).toEqual(["api", null]);
+  });
+
   const ways = {
     home: (side) => does(side, (view, cx) => view.goHome(cx)),
     "another chart": async (side) => draw(await open(side, "/sea/harbour")),

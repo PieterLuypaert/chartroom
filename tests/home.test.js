@@ -361,6 +361,31 @@ describe("home and the chart under it", () => {
     }
   });
 
+  test("the same folder on another machine starts with no steps, and each keeps its own", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    const at = (on) => ({ folder: "/code/tide", on, label: "tide" });
+    panel.pin(at(null), cx);
+    await settle();
+    await jumpToPort(panel);
+    panel.pin(at("laptop"), cx);
+    panel.render(cx);
+    await settle();
+    panel.render(cx);
+    expect([panel.place.on, panel.chart.name, panel.canTravel(-1)]).toEqual(["laptop", "Tide tables", false]);
+    panel.showLevel(null, null, cx);
+    await jumpToPort(panel);
+    panel.refresh(cx);
+    await settle();
+    expect(panel.canTravel(-1)).toBe(true);
+    panel.pin(at(null), cx);
+    await settle();
+    expect([panel.place.on, panel.canTravel(-1)]).toEqual([null, true]);
+    panel.refresh(cx);
+    await settle();
+    expect(panel.canTravel(-1)).toBe(true);
+  });
+
   test("b skips a card that went with an update", async () => {
     const panel = await ready();
     await openCard(panel, "/code/tide");

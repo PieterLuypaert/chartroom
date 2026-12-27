@@ -142,6 +142,7 @@ export class Home {
   }
 
   wasNotRead(context) {
+    if (this.chart && !this.isHome) this.isSeen = true;
     if (this.opening !== context) return;
     Object.assign(this, { opening: null, drawFor: null, homeError: this.error });
   }

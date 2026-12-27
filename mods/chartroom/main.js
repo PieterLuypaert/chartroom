@@ -102,7 +102,7 @@ export default class Chartroom extends View {
     Object.assign(this, { isOpeningFile: false, isSavingPicture: false, pageAsked: null, savingPage: null, isSaveMenuOpen: false, saveMenuCursor: NO_ROW, saveMenuList: cx.focus_handle() });
     Object.assign(this, { levelCount: 0, litCount: 0, moveCount: 0, isEntering: false, isLitEntering: false, isMoving: false, dive: null });
     this.handle = cx.focus_handle();
-    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false });
+    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false, chartOn: null });
     this.moveTo(JSON.stringify(this.where()), this.where());
     if (asked.tab) Object.assign(this, { focus: asked.focus ?? null, selected: asked.selected ?? null });
     this.joinLookout(asked, cx);
@@ -187,7 +187,7 @@ export default class Chartroom extends View {
   remember() {
     this.views.delete(this.context);
     this.views.set(this.context, {
-      folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps, isSeen: this.isSeen,
+      folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps, isSeen: this.isSeen, chartOn: this.chartOn,
       chartVersion: this.chartVersion, layouts: this.layouts, plain: this.plain, zoom: this.zoom, pan: this.pan, changed: this.changed,
     });
     while (this.views.size > MAX_VIEWS) this.views.delete(this.views.keys().next().value);
