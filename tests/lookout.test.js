@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { click, element, wordsIn } from "./fake-gpui.js";
+import { click, element, nested, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const { explainKey, FIND_ASKS, FIND_ENDED, FIND_EXPLAIN, FIND_HOME, FIND_MAP, START_ASK, START_DRAW, COUNT_FILES } = await import("../mods/chartroom/find.js");
@@ -31,6 +31,7 @@ const cxOf = (copy) => {
   const cx = {
     notify() {}, bind_keys() {}, stop_propagation() {},
     focus_handle: () => ({ focus() {}, release() {} }),
+    new: nested,
     spawn: (work) => void work(cx),
     timer: { every: (ms, work) => copy.ticks.push([ms, () => work(cx)]), after: (_ms, work) => later.push(() => as(copy, () => work(cx))) },
   };

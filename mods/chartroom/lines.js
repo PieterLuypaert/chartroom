@@ -1,11 +1,14 @@
 import { PathBuilder } from "gpui-kit";
 import { MIN_ZOOM } from "./fit.js";
+import { sliceClock, straight } from "./slices.js";
 
 export const LINE_WIDTH = 1.2;
 
 export const BUSY_LINES = 18;
 
 export const LIT_LINE_WIDTH = 1.8;
+
+export const NO_LINES = { strokes: [], rings: [] };
 
 export const quietAlpha = (isBusy, isFocused) => (isBusy ? (isFocused ? "26" : "4a") : isFocused ? "60" : "b0");
 
@@ -19,23 +22,7 @@ const RADIUS = 9;
 
 export const thinned = (zoom) => Math.min(1, zoom / MIN_ZOOM);
 
-const built = new WeakMap();
-
-export function geometryOf(laid, lines, zoom) {
-  if (!built.has(laid)) built.set(laid, { strokes: strokePaths(lines, LINE_WIDTH, laid.frame, thinned(zoom)), rings: laid.lines ? ringPaths(lines, zoom, laid.frame) : [] });
-  return built.get(laid);
-}
-
-export function litGeometryOf(laid, lit, zoom) {
-  const kept = built.get(laid);
-  const isSame = kept.lit?.lines.length === lit.length && lit.every((line, index) => line === kept.lit.lines[index]);
-  if (!isSame) kept.lit = { lines: lit, strokes: strokePaths(lit, LIT_LINE_WIDTH, laid.frame, thinned(zoom)), rings: laid.lines ? ringPaths(lit, zoom, laid.frame) : [] };
-  return kept.lit;
-}
-
-export const prebuildLines = (laid) => geometryOf(laid, laid.lines ?? laid.curves, laid.zoom ?? 1);
-
-export const frameOf = (laid) => ({ left: laid.left, width: laid.width - laid.left, height: laid.height });
+export const frameOf = (laid) => (laid.lines ? { left: laid.left, width: laid.width - laid.left, height: laid.height } : null);
 
 const shareOf = (part, whole) => `${Math.round((part / whole) * 1e6) / 1e4}%`;
 
@@ -62,19 +49,21 @@ function inShares(builder, { left, width, height }) {
 
 const drawnIn = (builder, frame) => (frame ? inShares(builder, frame) : builder);
 
-export function painted(paths, colors, id, isHidden, frame = null) {
-  return paths.map((path, index) => window.paint_path(path, Array.isArray(colors) ? colors[index] : colors).id(`${id}-${index}`).absolute().top(0).left(frame?.left ?? 0)
-    .when(!frame, (el) => el.size_full()).when(Boolean(frame), (el) => el.w(frame.width).h(frame.height))
-    .opacity(isHidden ? 0 : 1).transition("opacity", FADE));
-}
+export const strokePaths = (...args) => straight(strokeSteps(...args));
 
-export function strokePaths(lines, width, frame = null, scale = 1) {
+export function* strokeSteps(lines, width, frame = null, scale = 1, sliceMs) {
   if (!lines.length) return [];
+  const clock = sliceClock(sliceMs);
   let stroke = drawnIn(PathBuilder.stroke(width * scale), frame);
   let heads = PathBuilder.fill();
   let hasHeads = false;
   for (const line of lines) {
-    if (line.points) stroke = rounded(stroke, line.points, RADIUS * scale);
+    if (clock.isDue()) {
+      yield;
+      clock.restart();
+    }
+    const { points } = line;
+    if (points) stroke = rounded(stroke, points, RADIUS * scale);
     else {
       stroke = stroke.move_to(line.start[0], line.start[1]).cubic_bezier_to(line.end[0], line.end[1], line.c1[0], line.c1[1], line.c2[0], line.c2[1]);
       heads = heads.add_polygon(line.arrow, true);
@@ -102,29 +91,9 @@ export function rounded(builder, points, radius = RADIUS) {
 
 export const ringRadius = (zoom) => Math.max(2.4, 3.2 * zoom) * thinned(zoom);
 
-const QUARTER_BOW = 0.5523;
-
-// In quarters, as Herdr draws some half circles of arc_to flat, depending on where they stand.
-const circle = (builder, [x0, xa, x, xb, x1], [y0, ya, y, yb, y1]) => builder.move_to(x1, y)
-  .cubic_bezier_to(x, y1, x1, yb, xb, y1)
-  .cubic_bezier_to(x0, y, xa, y1, x0, yb)
-  .cubic_bezier_to(x, y0, x0, ya, xa, y0)
-  .cubic_bezier_to(x1, y, xb, y0, x1, ya)
-  .close();
-
-export function ringPaths(lines, zoom, frame = null) {
-  if (!lines.length) return [];
-  const r = ringRadius(zoom);
-  const reach = [-r, -r * QUARTER_BOW, 0, r * QUARTER_BOW, r];
-  const placeOf = (at, from, whole) => reach.map((off) => (frame ? shareOf(at + off - from, whole) : at + off));
-  let ground = PathBuilder.fill();
-  let edge = PathBuilder.stroke(LINE_WIDTH * thinned(zoom));
-  for (const line of lines) {
-    for (const [x, y] of [line.points[0], line.points.at(-1)]) {
-      const [across, down] = [placeOf(x, frame?.left, frame?.width), placeOf(y, 0, frame?.height)];
-      ground = circle(ground, across, down);
-      edge = circle(edge, across, down);
-    }
-  }
-  return [ground.build(), edge.build()];
+export function ringBoxes(lines, zoom, frame) {
+  const border = LINE_WIDTH * thinned(zoom);
+  const reach = ringRadius(zoom) + border / 2;
+  const [width, height] = [shareOf(2 * reach, frame.width), shareOf(2 * reach, frame.height)];
+  return lines.flatMap(({ points }) => [points[0], points.at(-1)]).map(([x, y]) => ({ left: shareOf(x - reach - frame.left, frame.width), top: shareOf(y - reach, frame.height), width, height, border }));
 }

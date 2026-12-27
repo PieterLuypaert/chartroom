@@ -157,20 +157,6 @@ describe("going inside", () => {
     expect(near.cards.length).toBeLessThan(laid.cards.length);
   });
 
-  test("keeps the lines it set out with, for the engine to stretch over the level as it grows", () => {
-    const { laid } = panel.view(null);
-    panel.open(cardOn("n:api"), cx);
-    pass(100);
-    const { drawn } = panel.laidOnTheWay(panel.view(null).laid);
-    pass(100);
-    const later = panel.laidOnTheWay(panel.view(null).laid);
-    expect(later.drawn).toBe(drawn);
-    expect(drawn.lines).toBe(laid.lines);
-    expect(drawn.frame).toEqual({ left: laid.left, width: laid.width - laid.left, height: laid.height });
-    expect((later.width - later.left) / drawn.frame.width).toBeCloseTo(panel.zoomNow(), 6);
-    expect(later.height / drawn.frame.height).toBeCloseTo(panel.zoomNow(), 6);
-  });
-
   test("going back before it lands returns to what was on screen, and nothing opens after", () => {
     panel.zoom = 1.2;
     panel.pan = { x: 30, y: 10 };

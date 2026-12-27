@@ -1,4 +1,3 @@
-import { frameOf, prebuildLines } from "./lines.js";
 import { cameraAt, eased, inSight, middleOf, nearZoom } from "./dive-model.js";
 
 const DIVE_MS = 380;
@@ -36,10 +35,7 @@ export class Dive {
 
   runDive(dive, cx) {
     const { chart, levelAsked } = this;
-    const { laid } = this.view(null);
-    const drawn = { ...laid, frame: frameOf(laid) };
-    prebuildLines(drawn);
-    this.dive = Object.assign(dive, { startedAt: Date.now(), isLost: false, top: this.headingAtOne() * this.zoomNow(), drawn });
+    this.dive = Object.assign(dive, { startedAt: Date.now(), isLost: false, top: this.headingAtOne() * this.zoomNow() });
     const step = (cx) => {
       if (this.dive !== dive || this.levelAsked !== levelAsked) return;
       if (this.chart !== chart) return this.endDive();
@@ -57,8 +53,7 @@ export class Dive {
 
   laidOnTheWay(laid) {
     if (!this.dive) return laid;
-    const { drawn, top } = this.dive;
-    return { ...laid, drawn, cards: inSight(laid.cards, { origin: { x: -this.pan.x, y: top - this.pan.y }, view: this.visible() }) };
+    return { ...laid, cards: inSight(laid.cards, { origin: { x: -this.pan.x, y: this.dive.top - this.pan.y }, view: this.visible() }) };
   }
 
   look(dive, share) {

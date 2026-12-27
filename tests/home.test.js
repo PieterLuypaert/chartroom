@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
+import { allIn, called, click, element, nested, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const { FIND_ASKS, FIND_EXPLAIN, FIND_HOME, FIND_MAP, START_ASK, START_DRAW, STOP_ASK, COUNT_FILES } = await import("../mods/chartroom/find.js");
@@ -33,6 +33,7 @@ const cx = {
     const handle = { focus: () => { focused += 1; withKeys = handle; }, is_focused: () => withKeys === handle };
     return handle;
   },
+  new: nested,
   spawn: (work) => void work(cx),
   timer: { every: (ms, work) => ticks.push([ms, work]), after: (_ms, work) => later.push(work) },
 };

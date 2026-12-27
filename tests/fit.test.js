@@ -3,10 +3,9 @@ import { readFileSync } from "node:fs";
 import { leastZoom, wholeFit } from "../mods/chartroom/fit.js";
 import { levelOf } from "../mods/chartroom/level-model.js";
 import { readChart } from "../mods/chartroom/model.js";
-import { allIn, called, click, element, withId } from "./fake-gpui.js";
+import { called, click, element, withId } from "./fake-gpui.js";
 import "./fake-herdr.js";
 
-const { chartView } = await import("../mods/chartroom/chart.js");
 const mixins = await Promise.all(["viewport", "levels", "details-view", "keys"].map((file) => import(`../mods/chartroom/${file}.js`)));
 
 const text = readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8");
@@ -158,14 +157,6 @@ describe("0 and the percentage", () => {
     panel.zoomTo(0.1, cx);
     expect(panel.zoom).toBe(0.6);
   });
-});
-
-test("the lines of the card under the pointer are as thin as the others", () => {
-  const line = { key: "a", from: "n:a", to: "n:b", points: [[0, 0], [100, 100]] };
-  const widths = (zoom) => allIn(chartView({ t: theme, laid: { cards: [], bands: [], lines: [line], left: 0, width: 200, height: 200, zoom }, hovered: "n:a", levelKey: "1" }))
-    .filter((one) => one.kind === "path" && /^(hot|lines)-/.test(called(one, "id")[0][0])).map((one) => one.made[0].width);
-  expect(widths(1)).toEqual([1.2, 1.2]);
-  expect(widths(0.3)).toEqual([0.6, 0.6]);
 });
 
 describe("zooming by hand", () => {

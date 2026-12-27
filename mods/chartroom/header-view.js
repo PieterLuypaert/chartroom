@@ -14,7 +14,7 @@ const ICON = "mods/chartroom/icons/chart.png";
 
 export class HeaderView {
   body(t, view, cx) {
-    if (view) return this.chartBody(t, view);
+    if (view) return this.chartBody(t, view, cx);
     const { size, progress } = this;
     const name = this.chart?.name ?? baseName(this.big?.folder ?? this.folder ?? this.place?.cwd ?? "");
     if (this.isDrawing) return drawingScreen({ t, size, name, progress, isShown: this.arePartsShown(cx), onStop: (cx) => this.stop(cx), onSeeChart: this.chart ? (cx) => this.showOldChart(true, cx) : null });

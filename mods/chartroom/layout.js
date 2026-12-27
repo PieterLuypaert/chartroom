@@ -213,9 +213,9 @@ export function fromElk(level, elk, { zoom = 1, viewWidth = 0, insideLabel = "In
       return { ...card, band: bandOf(card), x, y, w: size.w * zoom, h: size.h * zoom, names, isCut };
     })
     .sort((a, b) => a.band - b.band || (elk.direction === "RIGHT" ? a.y - b.y || a.x - b.x : a.y - b.y || a.x - b.x));
-  const lines = level.lines.filter((line) => elk.lines[line.key]).map((line) => ({ ...line, points: elk.lines[line.key].map(at) }));
+  const lines = level.lines.filter((line) => elk.lines[line.key]).map((line) => ({ ...line, get points() { return elk.lines[line.key].map(at); } }));
   const bands = labelled(bandsOf(cards, elk.direction, insideLabel, zoom), level, elk, insideLabel, zoom);
-  return { cards, lines, bands, left, width: left + width, height: elk.height * zoom, zoom, direction: elk.direction };
+  return { source: elk.cards, cards, lines, bands, left, width: left + width, height: elk.height * zoom, zoom, direction: elk.direction };
 }
 
 const asides = new WeakMap();
