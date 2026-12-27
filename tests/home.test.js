@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
-const { FIND_ASKS, FIND_HOME, FIND_MAP, START_DRAW, COUNT_FILES } = await import("../mods/chartroom/find.js");
+const { FIND_ASKS, FIND_EXPLAIN, FIND_HOME, FIND_MAP, START_DRAW, COUNT_FILES } = await import("../mods/chartroom/find.js");
 const { agoWords, atOf, homeOf, homeSources, movedAt, rowOf, shortened, withOpened } = await import("../mods/chartroom/home-model.js");
 const { levelOf } = await import("../mods/chartroom/level-model.js");
 const { default: Chartroom } = await import("../mods/chartroom/main.js");
@@ -525,7 +525,7 @@ describe("home and the chart under it", () => {
   });
 });
 
-describe("questions stay on the chart they are about", () => {
+describe("questions and explanations stay on the chart they are about", () => {
   const HERE = ["/code/tide", null];
   const LAPTOP = ["/code/tide", "laptop"];
   const FERRY = ["/code/ferry", null];
@@ -535,7 +535,7 @@ describe("questions stay on the chart they are about", () => {
   beforeEach(() => {
     held = new Map();
     const { exec } = herdr;
-    const answers = { [FIND_ASKS]: { ...said, id: "1", card: null, focus: null, question: "Which tides?" } };
+    const answers = { [FIND_ASKS]: { ...said, id: "1", card: null, focus: null, question: "Which tides?" }, [FIND_EXPLAIN]: { ...said, id: "2", card: "n:api" } };
     herdr.exec = async (...all) => {
       const [, script, , folder] = all[1];
       if (held.has(script)) await new Promise((resolve) => held.get(script).push(resolve));
@@ -568,6 +568,12 @@ describe("questions stay on the chart they are about", () => {
     };
   };
   const shown = (panel) => words(panel).filter((one) => one === "Which tides?").length;
+  const pick = async (panel) => {
+    panel.selected = "n:api";
+    panel.explainSoon(cx);
+    await settle();
+  };
+  const explained = (panel) => (panel.explanation?.card === panel.selected ? panel.explanation?.answer ?? null : null);
 
   test("the questions asked here are not on the chart of the other machine, and are back here", async () => {
     const panel = await at(HERE);
@@ -603,6 +609,20 @@ describe("questions stay on the chart they are about", () => {
       await go(panel, place);
       await comeIn();
       expect(shown(panel)).toBe(0);
+    });
+
+    test(`going back to the chart of ${name} and here again shows each its own explanation of the card picked`, async () => {
+      const panel = await at(place);
+      await pick(panel);
+      await go(panel, HERE);
+      await pick(panel);
+      const seen = [explained(panel)];
+      for (const next of [place, HERE]) {
+        await go(panel, next);
+        expect(panel.selected).toBe("n:api");
+        seen.push(explained(panel));
+      }
+      expect(seen).toEqual(["Yes.", null, "Yes."]);
     });
   }
 

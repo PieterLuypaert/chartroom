@@ -15,7 +15,10 @@ export class Charting {
   refresh(cx) {
     const place = this.where();
     const context = JSON.stringify(place);
-    if (context !== this.context) this.moveTo(context, place);
+    if (context !== this.context) {
+      this.moveTo(context, place);
+      this.explainSoon(cx);
+    }
     if (!place.cwd) return;
     if (this.isReading) {
       this.isStale = true;
