@@ -239,6 +239,16 @@ describe("the zoom and the place on the level", () => {
     expect(look()).toEqual(LOOK);
   });
 
+  test("are those of the level at rest when you go into a card while it still backs away", () => {
+    open("n:api");
+    panel.up(cx);
+    pass(100);
+    open("n:api");
+    expect(panel.focus).toBe("api");
+    back();
+    expect([place(), look()]).toEqual([[null, "n:api"], AT_REST]);
+  });
+
   test("keep the level in sight when the chart is another size by then", () => {
     Object.assign(panel, { zoom: 1.6, pan: { x: 0, y: -500 } });
     search("site.pages", PORT);
@@ -269,6 +279,18 @@ describe("the steps after an update", () => {
     expect(stepsOn(without({ nodes: ["site.pages"], files: [PORT.slice(2)] }), steps, here)).toEqual({ back: [step(null), step(null, "n:site")], ahead: [step("api.routes", TIDES)] });
     const moved = readChart(JSON.stringify({ ...graph, files: graph.files.map((one) => (one.p === TIDES.slice(2) ? { ...one, n: "api" } : one)) }));
     expect(stepsOn(moved, steps, here).ahead).toEqual([step("site.pages")]);
+  });
+
+  test("open a level with nothing picked when the card stood around it and no link leads there now", () => {
+    search("site", "n:api");
+    expect(cardOn("n:api").isInside).toBe(false);
+    search("api.routes", TIDES);
+    panel.chart = readChart(JSON.stringify({ ...graph, links: [] }));
+    panel.steps = stepsOn(panel.chart, panel.steps, { focus: panel.focus, selected: panel.selected });
+    panel.chartVersion = 2;
+    layOutAll();
+    back();
+    expect(place()).toEqual(["site", null]);
   });
 
   test("never lead to the place you are on, once what was between is gone", () => {

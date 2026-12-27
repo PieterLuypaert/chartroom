@@ -256,6 +256,7 @@ export class Levels {
     const step = this.stepTo(by);
     if (!step) return;
     const arrive = (cx) => {
+      if (!this.cardOf({ level: levelOf(this.chart, this.focus) }, this.selected)) this.selected = null;
       this.settleAt(step);
       this.light(cx);
       this.explainSoon(cx);
