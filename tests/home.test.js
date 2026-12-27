@@ -976,6 +976,36 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect([shown(panel), told]).toEqual([1, ["Your question about Tide tables could not be asked: no claude here"]]);
   });
 
+  test("an explanation being written stays one, and is not made again, while its record cannot be read", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    panel.selected = "n:api";
+    panel.explainSoon(cx);
+    await Bun.sleep(0);
+    answers[FIND_EXPLAIN] = {};
+    for (const isAsked of [false, true]) {
+      panel.explainSoon(cx, isAsked);
+      await Bun.sleep(0);
+      expect([panel.explanation?.status, asked]).toEqual(["asking", []]);
+    }
+  });
+
+  test("an explanation asked for is made when you pick another card and come back while it is looked up", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel, true));
+    panel.selected = "n:site";
+    panel.explainSoon(cx);
+    await settle();
+    await pick(panel);
+    expect(panel.explanation).toEqual({ card: "n:api", status: "asking" });
+    await comeIn();
+    expect(asked).toEqual([["/code/tide", "n:api"]]);
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, startedAt: before(0) } };
+    await settle();
+    expect(explained(panel)).toBe("Yes.");
+  });
+
   test("the other machine's chart gets no explanation from here when you come back before the one here was read", async () => {
     const panel = await at(LAPTOP);
     await pick(panel);

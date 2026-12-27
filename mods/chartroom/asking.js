@@ -216,6 +216,7 @@ export class Asking {
     const { folder, chart, chartOn, focus } = this;
     const name = this.labelOf(card, focus);
     const { reading } = this.askedHere();
+    const wasRead = reading.has(card);
     const isMade = () => !isAsked && this.madeSince(folder, card) !== null;
     const isShown = () => this.folder === folder && this.chartOn === chartOn && this.selected === card && (isAsked || count === this.explainCount);
     if (isAsked) this.explanationsMade().set(makingKey(folder, card), Date.now());
@@ -227,7 +228,7 @@ export class Asking {
         });
         const isUsable = isKept(chart, card, record);
         if (isUsable) this.explanationsMade().delete(makingKey(folder, card));
-        if (isUsable || isMade() || reading.has(card)) {
+        if (isUsable || isMade() || wasRead) {
           if (!isShown()) return;
           this.explanation = isUsable ? record : { card, status: "asking" };
           if (this.explanation.status === "asking") this.followExplaining(card, cx, this.madeSince(folder, card));
