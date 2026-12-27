@@ -204,6 +204,25 @@ test("a search result that is the card you are on leaves what was ahead", () => 
   expect(place()).toEqual(["site.pages", PORT]);
 });
 
+test("a top level shown only while the level asked for was worked out is no step", async () => {
+  const settled = async () => {
+    for (let turn = 0; turn < 50; turn += 1) {
+      pass(10);
+      await Promise.resolve();
+    }
+  };
+  panel.chart = readChart(JSON.stringify(graph));
+  search("site.pages", PORT);
+  panel.view(null);
+  expect([place(), panel.memo.chart === panel.chart]).toEqual([[null, null], true]);
+  await settled();
+  expect([place(), panel.canTravel(-1)]).toEqual([["site.pages", PORT], false]);
+  search("api.routes", TIDES);
+  await settled();
+  back();
+  expect(place()).toEqual(["site.pages", PORT]);
+});
+
 test("a jump overtaken by another one is no step", async () => {
   panel.chart = readChart(JSON.stringify(graph));
   panel.memo.chart = panel.chart;

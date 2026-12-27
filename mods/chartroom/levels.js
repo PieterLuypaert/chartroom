@@ -243,9 +243,10 @@ export class Levels {
   }
 
   leavingFor(next, opened) {
+    const isNew = this.memo?.chart !== this.chart;
     return () => {
       const here = this.placeNow(opened);
-      const isUnseen = this.memo?.chart !== this.chart && here.focus === null && here.selected === null;
+      const isUnseen = isNew && here.focus === null && here.selected === null;
       if (!isUnseen) this.steps = stepsAfter(this.steps, here, next);
     };
   }
