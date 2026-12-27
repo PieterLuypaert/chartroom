@@ -20,6 +20,8 @@ const asksIn = async (folder) => asksFrom((await exec("sh", ["-c", FIND_ASKS, "a
 
 const explanationIn = async (folder, card) => settled(asksFrom((await exec("sh", ["-c", FIND_EXPLAIN, "explain", folder, explainKey(card)])).stdout)[0] ?? null);
 
+const makingKey = (folder, card) => `${folder}:${card}`;
+
 const failed = (body) => notify({ title: "Chartroom", body, level: "error" });
 
 export class Asking {
@@ -99,7 +101,7 @@ export class Asking {
     cx.spawn(async (cx) => {
       const isStopped = await this.stopReading(one.pid ?? (await explanationIn(folder, one.card))?.pid);
       if (!isStopped || this.folder !== folder) return;
-      this.askedHere().reading.delete(one.card);
+      this.readingEnded(this.askedHere(), one.card);
       if (this.explanation?.card === one.card) this.explanation = { card: one.card, status: "none" };
       cx.notify();
     });
@@ -180,14 +182,23 @@ export class Asking {
     return this.place?.on ? new Set() : this.onLevel([...this.askedHere().news]);
   }
 
-  startingNow() {
-    this.starting ??= new Set();
-    return this.starting;
+  explanationsMade() {
+    this.making ??= new Map();
+    return this.making;
+  }
+
+  madeSince(folder, card) {
+    return this.explanationsMade().get(makingKey(folder, card)) ?? null;
+  }
+
+  readingEnded({ folder, reading }, card) {
+    reading.delete(card);
+    this.explanationsMade().delete(makingKey(folder, card));
   }
 
   explainSoon(cx, isAsked = false) {
     const card = this.selected;
-    if (isAsked && this.startingNow().has(`${this.folder}:${card}`)) return;
+    if (isAsked && this.madeSince(this.folder, card) !== null) return;
     this.explanation = null;
     if (!card || !this.chart || !this.folder || this.place?.on) return;
     this.askedHere().news.delete(card);
@@ -195,29 +206,28 @@ export class Asking {
   }
 
   explain(card, count, cx, isAsked) {
-    const { folder, chart, focus } = this;
+    const { folder, chart, chartOn, focus } = this;
     const name = this.labelOf(card, focus);
-    const key = `${folder}:${card}`;
-    const starting = this.startingNow();
     const { reading } = this.askedHere();
-    const isInView = () => chart === this.chart && (isAsked ? this.selected === card : count === this.explainCount);
-    if (isAsked) starting.add(key);
+    const isShown = () => this.folder === folder && this.chartOn === chartOn && this.selected === card && (isAsked || count === this.explainCount);
+    if (isAsked) this.explanationsMade().set(makingKey(folder, card), Date.now());
     cx.spawn(async (cx) => {
       try {
         const record = await explanationIn(folder, card);
+        const madeSince = isAsked ? null : this.madeSince(folder, card);
         const isUsable = isKept(chart, card, record);
-        const isStarting = !isAsked && starting.has(key);
-        if (isUsable || isStarting || reading.has(card)) {
-          if (!isInView()) return;
+        if (isUsable) this.explanationsMade().delete(makingKey(folder, card));
+        if (isUsable || madeSince !== null || reading.has(card)) {
+          if (!isShown()) return;
           this.explanation = isUsable ? record : { card, status: "asking" };
-          if (this.explanation.status === "asking" && !isStarting) this.followExplaining(card, cx);
+          if (this.explanation.status === "asking") this.followExplaining(card, cx, madeSince);
           return;
         }
         if (!isAsked) {
-          if (isInView()) this.explanation = { card, status: "none" };
+          if (isShown()) this.explanation = { card, status: "none" };
           return;
         }
-        if (isInView()) this.explanation = { card, status: "asking" };
+        if (isShown()) this.explanation = { card, status: "asking" };
         cx.notify();
         const since = Date.now();
         const started = await exec("sh", ["-c", START_ASK, "explain", folder, await this.script("ask.js"), explainKey(card), JSON.stringify({ explain: true, card, focus })]);
@@ -226,10 +236,10 @@ export class Asking {
         if (this.folder === folder) this.followExplaining(card, cx, since);
       } catch (error) {
         const words = error.message ?? String(error);
-        if (isInView()) this.explanation = { card, status: "failed", error: words };
+        if (isAsked) this.readingEnded(this.folder === folder ? this.askedHere() : { folder, reading }, card);
+        if (isShown()) this.explanation = { card, status: "failed", error: words };
         else if (isAsked) failed(`The explanation of ${name} could not be made: ${words}`);
       } finally {
-        if (isAsked) starting.delete(key);
         cx.notify();
       }
     });
@@ -257,11 +267,11 @@ export class Asking {
           this.readExplaining(card, asked, cx);
           return;
         }
-        asked.reading.delete(card);
+        this.readingEnded(asked, card);
         if (isHere()) this.explanation = isKept(this.chart, card, record) ? record : { card, status: "none" };
         if (record?.status === "done") this.arrived(card, card, cx);
       } catch (error) {
-        asked.reading.delete(card);
+        this.readingEnded(asked, card);
         if (isHere()) this.explanation = { card, status: "failed", error: error.message ?? String(error) };
       }
       cx.notify();

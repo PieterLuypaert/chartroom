@@ -780,6 +780,20 @@ describe("questions and explanations stay on the chart they are about", () => {
     await go(panel, HERE);
     await goOn();
     expect([panel.explanation, told]).toEqual([{ card: "n:api", status: "failed", error: "no claude here" }, []]);
+    expect([...panel.cardsRead()]).toEqual([]);
+  });
+
+  test("an explanation being started does not show on the same card of the project you moved to", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(FERRY);
+    await pick(panel);
+    await go(panel, HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    await go(panel, FERRY);
+    expect(panel.explanation).toEqual({ card: "n:api", status: "none" });
+    await goOn();
+    expect(panel.explanation).toEqual({ card: "n:api", status: "none" });
   });
 
   test("an explanation asked for is made when you pick another card at once, which keeps its own", async () => {
@@ -824,6 +838,67 @@ describe("questions and explanations stay on the chart they are about", () => {
       await goOn();
       expect([place, shown(panel)]).toEqual([place, count]);
     }
+  });
+
+  for (const code of [0, 1]) {
+    test(`an explanation being started when an update comes in ${code ? "says that it could not be" : "shows once it is made"}`, async () => {
+      answers[FIND_EXPLAIN] = {};
+      startCode = code;
+      const panel = await at(HERE);
+      const goOn = hold(START_ASK);
+      await pick(panel, true);
+      disk["/code/tide"].chart = chartOf("Tide tables", 1);
+      panel.refresh(cx);
+      await settle();
+      expect([panel.chart.meta.generatedAt, panel.explanation?.status]).toEqual([before(1), "asking"]);
+      await goOn();
+      expect(panel.explanation?.status).toBe(code ? "failed" : "asking");
+      if (code) return;
+      answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, startedAt: before(0), chart: before(1) } };
+      await settle();
+      expect(explained(panel)).toBe("Yes.");
+    });
+  }
+
+  test("an explanation started but not yet written shows as being made when you come back, and is made once", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    await go(panel, FERRY);
+    await goOn();
+    await go(panel, HERE);
+    expect([panel.selected, panel.explanation?.status]).toEqual(["n:api", "asking"]);
+    await pick(panel, true);
+    expect(asked).toEqual([["/code/tide", "n:api"]]);
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, startedAt: before(0) } };
+    await settle();
+    expect(explained(panel)).toBe("Yes.");
+  });
+
+  test("an explanation made while you were away can be asked for again once it is gone", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    await pick(panel, true);
+    await go(panel, FERRY);
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, startedAt: before(0) } };
+    await go(panel, HERE);
+    expect(explained(panel)).toBe("Yes.");
+    answers[FIND_EXPLAIN] = {};
+    await pick(panel, true);
+    expect(asked).toHaveLength(2);
+  });
+
+  test("an explanation that never came can be asked for again, also when you were away", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    await pick(panel, true);
+    await go(panel, FERRY);
+    setSystemTime(NOW + 21000);
+    await go(panel, HERE);
+    expect(panel.explanation?.status).toBe("none");
+    await pick(panel, true);
+    expect(asked).toHaveLength(2);
   });
 
   test("an explanation that could not be started can be asked for again", async () => {
