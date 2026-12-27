@@ -645,6 +645,17 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect([panel.place.on, shown(panel)]).toEqual([null, 1]);
   });
 
+  test("questions that come in late do not have those of the project in view read again", async () => {
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_ASKS, () => panel.loadAsks(cx));
+    await go(panel, FERRY);
+    await comeIn();
+    const load = spyOn(panel, "loadAsks");
+    panel.refresh(cx);
+    await settle();
+    expect(load).not.toHaveBeenCalled();
+  });
+
   test("the questions of the project before are gone while those of the next one are read", async () => {
     const panel = await at(HERE);
     const comeIn = await late(FIND_ASKS, () => go(panel, FERRY));
