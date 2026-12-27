@@ -1,5 +1,5 @@
 import { appHome, exec, notify, watchFolder } from "herdr";
-import { levelInSlices } from "./level-model.js";
+import { isLevelReady, levelInSlices } from "./level-model.js";
 import { readChartInSlices } from "./model.js";
 import { BIG_FILES, CHANGED, chartInParts, COUNT_FILES, FIND_MAP, mapFrom, START_DRAW, STOP_DRAW } from "./find.js";
 import { DRAW_WAYS } from "./drawing.js";
@@ -94,8 +94,8 @@ export class Charting {
   async show(text, stamp, context, cx) {
     const pause = pauseOn(cx);
     const chart = await readChartInSlices(text, pause);
-    await levelInSlices(chart, chart.nodes.has(this.focus) ? this.focus : null, pause);
-    for (const focus of levelsToCheck(chart, this.steps)) await levelInSlices(chart, focus, pause);
+    const nextLevel = () => [this.focus, ...levelsToCheck(chart, this.steps)].find((focus) => !isLevelReady(chart, focus));
+    for (let focus = nextLevel(); focus !== undefined; focus = nextLevel()) await levelInSlices(chart, focus, pause);
     if (context !== this.context) return;
     this.chart = chart;
     this.text = text;

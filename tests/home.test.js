@@ -1,10 +1,11 @@
-import { afterAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const { FIND_HOME, FIND_MAP, START_DRAW, COUNT_FILES } = await import("../mods/chartroom/find.js");
 const { agoWords, atOf, homeOf, homeSources, movedAt, rowOf, shortened, withOpened } = await import("../mods/chartroom/home-model.js");
+const { levelOf } = await import("../mods/chartroom/level-model.js");
 const { default: Chartroom } = await import("../mods/chartroom/main.js");
 
 const chartFile = JSON.parse(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
@@ -497,6 +498,75 @@ describe("home and the chart under it", () => {
     expect(asking()).toEqual([false, true]);
     panel.askPage(cx);
     expect(asking()).toEqual([true, false]);
+  });
+});
+
+describe("an update of a big chart", () => {
+  const PARTS = Array.from({ length: 8 }, (_, index) => `part${index}`);
+  const FILES = Array.from({ length: 20 }, (_, index) => `file${index}.ts`);
+  const TURN_MS = 50;
+  const armada = (hours) => JSON.stringify({
+    ...JSON.parse(chartOf("Armada", hours)),
+    nodes: PARTS.map((id) => ({ id, parent: null, label: id, kind: "feature" })),
+    files: PARTS.flatMap((id) => FILES.map((name) => ({ p: `${id}/${name}`, n: id, d: "" }))),
+    routes: [],
+    links: PARTS.flatMap((id, index) => FILES.map((name) => ({ a: `f:${id}/${name}`, b: `f:${PARTS[(index + 1) % PARTS.length]}/${name}`, w: 1, labels: [] }))),
+  });
+  const go = (panel, focus, picked = null) => {
+    panel.showLevel(focus, picked, cx);
+    expect(panel.focus).toBe(focus);
+  };
+  const opened = async () => {
+    disk["/code/tide"].chart = armada(2);
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    for (const part of PARTS) levelOf(panel.chart, part);
+    for (const place of [["part5", "n:part6"], [null]]) go(panel, ...place);
+    return panel;
+  };
+  const updated = async (panel, { lookMs, moves = {} }) => {
+    let now = NOW;
+    let longest = 0;
+    let turns = 0;
+    const clock = spyOn(Date, "now").mockImplementation(() => (now += lookMs));
+    const turn = async (work) => {
+      const since = now;
+      work();
+      await Bun.sleep(0);
+      longest = Math.max(longest, now - since);
+    };
+    const before = panel.chart;
+    disk["/code/tide"].chart = armada(1);
+    try {
+      await turn(() => panel.refresh(cx));
+      while (panel.chart === before && turns < 5000) {
+        moves[turns]?.();
+        turns += 1;
+        await turn(() => later.shift()?.(cx));
+      }
+      await turn(() => panel.render(cx));
+    } finally {
+      clock.mockRestore();
+    }
+    expect(panel.chart).not.toBe(before);
+    return { turns, longest };
+  };
+  const lastTurn = async (lookMs) => (await updated(await opened(), { lookMs })).turns - 1;
+
+  test("works out the level gone into meanwhile a slice at a time, however late, also when you move on again", async () => {
+    const last = await lastTurn(5);
+    const panel = await opened();
+    const { longest } = await updated(panel, { lookMs: 5, moves: { [last]: () => go(panel, "part1"), [last + 2]: () => go(panel, "part4") } });
+    expect(longest).toBeLessThan(TURN_MS);
+    expect(panel.focus).toBe("part4");
+  });
+
+  test("works out the level of a step taken meanwhile a slice at a time", async () => {
+    const last = await lastTurn(5);
+    const panel = await opened();
+    const { longest } = await updated(panel, { lookMs: 5, moves: { [last]: () => [["part1", "n:part2"], [null]].forEach((place) => go(panel, ...place)) } });
+    expect(panel.stepTo(-1)).toMatchObject({ focus: "part1", selected: "n:part2" });
+    expect(longest).toBeLessThan(TURN_MS);
   });
 });
 

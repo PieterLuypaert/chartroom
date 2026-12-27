@@ -14,6 +14,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - The menu beside Update opens with no row lit, so nothing looks chosen before you point at it or press an arrow key.
 - `⌫` on the way into a card, pressed while the level was still backing away from it, shows the level whole again. It stayed zoomed in.
 - A project in the same folder on another machine opens at its top level with nothing picked. It opened on the part and the card you had left on the first machine.
+- Moving to another part of a very large chart while its update is read no longer leaves that part to be worked out in one go, for which Herdr could cut the view off.
 - A saved picture with a line separator (U+2028) in a name or a description no longer crashes Safari.
 
 ## [1.5.0] - 2026-12-24
