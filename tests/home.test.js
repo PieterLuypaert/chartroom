@@ -1190,6 +1190,28 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect([panel.chart, panel.explanation]).toEqual([null, null]);
   });
 
+  for (const [name, place] of Object.entries({ "another project": ["/code/lighthouse", null], "another machine": LAPTOP, "a folder without a project": ["/elsewhere", null] })) {
+    test(`the questions are read again when you turn back while ${name} is taken in`, async () => {
+      const panel = await ready();
+      await openCard(panel, "/code/ferry");
+      answers[FIND_ASKS]["/code/tide"] = { ...said, id: "2", card: null, focus: null, question: "And now?" };
+      const seen = () => panel.asks.some((one) => one.id === "2");
+      const waiting = [];
+      held.set(FIND_ASKS, waiting);
+      await go(panel, HERE);
+      held.delete(FIND_ASKS);
+      expect([panel.chart.name, seen()]).toEqual(["Tide tables", false]);
+      pin(panel, place);
+      await Bun.sleep(0);
+      expect(panel.chart).toBe(null);
+      waiting.forEach((goOn) => goOn());
+      await Bun.sleep(0);
+      expect(panel.chart).toBe(null);
+      await go(panel, HERE);
+      expect(seen()).toBe(true);
+    });
+  }
+
   test("an explanation asked for is made for the new chart when one is drawn while it is looked up", async () => {
     const panel = await at(HERE);
     const comeIn = await late(FIND_EXPLAIN, () => pick(panel, true));
