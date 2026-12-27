@@ -960,11 +960,13 @@ describe("questions and explanations stay on the chart they are about", () => {
       await Bun.sleep(0);
       expect(told).toEqual(["Your question about Tide tables could not be asked: no claude here"]);
       await settle();
-      expect(told).toHaveLength(1);
+      expect([told.length, panel.asks.some((one) => one.question === "Why?")]).toEqual([1, false]);
+      for (const back of [HERE, FERRY, HERE]) await go(panel, back);
+      expect(panel.asks.map((one) => [one.question, one.status, one.error])).toEqual([["Why?", "failed", "no claude here"], ["Which tides?", "done", undefined]]);
     });
   }
 
-  test("a question that fails after you left and came back says so in a message", async () => {
+  test("a question still being asked when you leave and come back is there, and says there that it failed", async () => {
     startCode = 1;
     const panel = await at(HERE);
     Object.assign(panel.question, { value: () => "Why?", set_value() {} });
@@ -972,8 +974,28 @@ describe("questions and explanations stay on the chart they are about", () => {
     panel.ask(cx);
     await go(panel, FERRY);
     await go(panel, HERE);
+    const listed = () => panel.asks.map((one) => [one.question, one.status]);
+    expect(listed()).toEqual([["Why?", "asking"], ["Which tides?", "done"]]);
     await goOn();
-    expect([shown(panel), told]).toEqual([1, ["Your question about Tide tables could not be asked: no claude here"]]);
+    panel.loadAsks(cx);
+    await settle();
+    expect([listed(), told]).toEqual([[["Why?", "failed"], ["Which tides?", "done"]], []]);
+  });
+
+  test("a question that was asked is listed as it is on disk from then on", async () => {
+    const panel = await at(HERE);
+    Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+    const goOn = hold(START_ASK);
+    panel.ask(cx);
+    await go(panel, FERRY);
+    await goOn();
+    await go(panel, HERE);
+    expect(panel.asks.map((one) => one.question)).toEqual(["Which tides?"]);
+    const { id } = panel.asks[0];
+    answers[FIND_ASKS]["/code/tide"] = { ...said, id: String(Date.now()), card: null, focus: null, question: "Why?", status: "asking", startedAt: before(0) };
+    panel.loadAsks(cx);
+    await settle();
+    expect([id, panel.asks.map((one) => [one.question, one.status])]).toEqual(["1", [["Why?", "asking"]]]);
   });
 
   test("an explanation being written stays one, and is not made again, while its record cannot be read", async () => {

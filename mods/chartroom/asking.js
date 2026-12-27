@@ -28,8 +28,8 @@ export class Asking {
   loadOwnAsks(cx) {
     const { folder, chartOn, asksFolder, asksOn, asks, replying } = this;
     if (folder === asksFolder && chartOn === asksOn) return;
-    if (asksFolder && !asksOn) this.asksLeft.set(asksFolder, { asks, replying });
-    Object.assign(this, this.asksLeft.get(folder) ?? { asks: [], replying: null });
+    if (asksFolder && !asksOn) this.asksElsewhere().set(asksFolder, { asks, replying });
+    Object.assign(this, this.asksElsewhere().get(folder) ?? { asks: [], replying: null });
     this.loadAsks(cx);
   }
 
@@ -45,7 +45,7 @@ export class Asking {
         const asks = await asksIn(folder);
         if (this.folder !== folder || this.chartOn !== chartOn) return;
         const waited = new Set(this.asks.filter((one) => one.status === "asking").map((one) => one.id));
-        this.asks = [...this.asks.filter((one) => one.status === "failed" && asks.every(({ id }) => Number(id) < Number(one.id))), ...asks];
+        this.asks = [...this.asks.filter((one) => (one.isStarting || one.status === "failed") && asks.every(({ id }) => Number(id) < Number(one.id))), ...asks];
         for (const one of asks) if (waited.has(one.id) && one.status === "done") this.arrived(one.id, one.card, cx);
         const answered = this.asks.find((one) => one.id === this.waitingFor && one.status !== "asking");
         if (answered) {
@@ -75,7 +75,7 @@ export class Asking {
     const label = this.chart.name;
     this.question.set_value("");
     this.replying = null;
-    this.asks = [{ id, ...asked, status: "asking" }, ...this.asks];
+    this.asks = [{ id, ...asked, status: "asking", isStarting: true }, ...this.asks];
     this.waitingFor = id;
     this.detailsScroll.scroll_to_item(NEWEST_ANSWER + conversationsOf(this.asksHere())[0].asks.length - 1);
     cx.spawn(async (cx) => {
@@ -83,17 +83,30 @@ export class Asking {
         const since = Date.now();
         const started = await exec("sh", ["-c", START_ASK, "ask", folder, await this.script("ask.js"), id, JSON.stringify(asked)]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
+        this.changeAsk(folder, id, { isStarting: false });
         waitFor({ kind: "ask", folder, label, id, question, card, focus, since });
         cx.timer.after(ASK_POLL_MS, (cx) => this.loadAsks(cx));
       } catch (error) {
         const words = error.message ?? String(error);
         const isInView = !this.isLeaving && this.asks.some((one) => one.id === id);
         if (!isInView) failed(`Your question about ${label} could not be asked: ${words}`);
-        this.asks = this.asks.map((one) => (one.id === id ? { ...one, status: "failed", error: words } : one));
+        this.changeAsk(folder, id, { status: "failed", error: words });
       }
       cx.notify();
     });
     cx.notify();
+  }
+
+  asksElsewhere() {
+    this.asksLeft ??= new Map();
+    return this.asksLeft;
+  }
+
+  changeAsk(folder, id, change) {
+    const changed = (asks) => asks.map((one) => (one.id === id ? { ...one, ...change } : one));
+    this.asks = changed(this.asks);
+    const left = this.asksElsewhere().get(folder);
+    if (left) left.asks = changed(left.asks);
   }
 
   stopAsk(one, cx) {
