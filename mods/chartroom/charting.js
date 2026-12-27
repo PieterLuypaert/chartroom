@@ -58,7 +58,6 @@ export class Charting {
     if (context !== this.context) return;
     if (result.code === 3) {
       this.forget();
-      this.leaveMenus(cx);
       return this.loadOwnAsks(cx);
     }
     if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for the chart ended with ${result.code}`);

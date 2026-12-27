@@ -15,7 +15,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - `⌫` on the way into a card, pressed while the level was still backing away from it, shows the level whole again. It stayed zoomed in.
 - A project in the same folder on another machine opens at its top level with nothing picked. It opened on the part and the card you had left on the first machine.
 - Moving to another part of a very large chart while its update is read no longer leaves that part to be worked out in one go, for which Herdr could cut the view off.
-- Moving to another project closes the menu beside Update and the list of models, and the keys work there. A menu left open, also that of the save button, kept them from the panel.
+- The menu beside Update, the list of models and the save menu close when another project comes in view or a drawing takes the place of the chart, and the keys work there. A menu left open kept them from the panel.
 - Moving to another project says "Looking for a chart…" while its chart is read. On a big chart it could say for a moment that there was none.
 - The questions you asked about a project show on its own chart only. They also showed on the chart of the same folder on another machine, and were missing here when you had opened that one first.
 - Going back to a chart with a card picked shows what was explained about that card there. It showed what was explained about the same card on the chart you came from.

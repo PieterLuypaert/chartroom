@@ -536,16 +536,17 @@ describe("home and the chart under it", () => {
       expect(panel.isPicking).toBe(true);
     });
 
-    test(`the ${name} stays open when the terminal goes to another folder of the project`, async () => {
+    const isKept = flag !== "isSaveMenuOpen";
+    test(`the ${name} ${isKept ? "stays open" : "closes"} when the terminal goes to another folder of the project`, async () => {
       const panel = await ready();
       await openCard(panel, "/code/tide");
-      open(panel);
-      const list = withKeys;
-      for (const folder of ["/code/tide/src", "/code/tide/src/pages", "/code/tide"]) {
+      for (const folder of ["/code/tide/src", "/code/tide/src/pages", "/code/tide", "/code/tide/src"]) {
+        open(panel);
+        const list = withKeys;
         panel.pin({ folder, on: null, label: "tide" }, cx);
         await settle();
         panel.render(cx);
-        expect([panel.chart.name, panel[flag], withKeys === list]).toEqual(["Tide tables", true, true]);
+        expect([panel.chart.name, panel[flag], withKeys === (isKept ? list : panel.handle)]).toEqual(["Tide tables", isKept, true]);
       }
     });
 
@@ -561,7 +562,7 @@ describe("home and the chart under it", () => {
         await openCard(panel, "/code/tide");
         open(panel);
         panel.pin({ ...place, label: "x" }, cx);
-        expect(panel[flag]).toBe(where === "a project inside this one");
+        expect(panel[flag]).toBe(isKept && where === "a project inside this one");
         await settle();
         expect([panel[flag], panel.handle.is_focused()]).toEqual([false, true]);
       });
@@ -580,53 +581,28 @@ describe("home and the chart under it", () => {
     });
 
     for (const [what, change] of Object.entries({
-      "another level": async (panel, goTo) => {
-        for (const folder of ["/code/tide", "/code/tide/src"]) await goTo(folder);
-        panel.showLevel("api", null, cx);
-        await goTo("/code/tide");
-        expect(panel.focus).toBe(null);
-      },
-      "a drawing that has ended since": async (panel, goTo) => {
-        disk["/code/tide"].isDrawing = true;
-        await goTo("/code/tide/src");
-        expect(panel.isDrawing).toBe(true);
-        disk["/code/tide"].isDrawing = false;
-        await goTo("/code/tide");
-        expect(panel.isDrawing).toBe(false);
-      },
-      "the drawing instead of the old chart": async (panel) => {
-        disk["/code/tide"].isDrawing = true;
-        panel.refresh(cx);
-        await settle();
-        panel.isOldChartShown = true;
-      },
+      "a drawing takes its place": () => Object.assign(disk["/code/tide"], { isDrawing: true, progress: { step: "scan", isUpdate: true } }),
+      "its chart is taken away": () => Object.assign(disk["/code/tide"], { chart: null, progress: { step: "failed" } }),
+      "its project is gone": () => delete disk["/code/tide"],
     })) {
-      test(`the ${name} closes when another folder of the project shows ${what}`, async () => {
-        const panel = await ready();
-        await openCard(panel, "/code/tide");
-        const goTo = async (folder) => {
+      for (const [how, look] of Object.entries({
+        "": (panel) => panel.refresh(cx),
+        " and the terminal goes to another folder": (panel) => panel.pin({ folder: "/code/tide/src", on: null, label: "tide" }, cx),
+      })) {
+        test(`the ${name} closes when ${what}${how}`, async () => {
+          const panel = await ready();
+          await openCard(panel, "/code/tide");
+          open(panel);
+          change();
+          look(panel);
           await settle();
-          panel.pin({ folder, on: null, label: "tide" }, cx);
-          await settle();
-        };
-        await change(panel, goTo);
-        open(panel);
-        panel.pin({ folder: "/code/tide/src", on: null, label: "tide" }, cx);
-        expect(panel[flag]).toBe(false);
-        await settle();
-        expect(panel.handle.is_focused()).toBe(true);
-      });
+          panel.render(cx);
+          expect([panel[flag], panel.handle.is_focused()]).toEqual([false, true]);
+          press(panel, "p");
+          expect(panel.isPicking).toBe(true);
+        });
+      }
     }
-
-    test(`the ${name} closes when the chart under it is gone`, async () => {
-      const panel = await ready();
-      await openCard(panel, "/code/tide");
-      open(panel);
-      delete disk["/code/tide"];
-      panel.refresh(cx);
-      await settle();
-      expect([panel.chart, panel[flag], panel.handle.is_focused()]).toEqual([null, false, true]);
-    });
 
     test(`the ${name} closes without taking the keyboard from where you went on`, async () => {
       const panel = await ready();

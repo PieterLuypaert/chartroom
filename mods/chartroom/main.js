@@ -188,22 +188,22 @@ export default class Chartroom extends View {
     });
   }
 
-  isSameInView({ cwd, on }, view) {
-    const isInProject = on === this.chartOn && `${cwd}/`.startsWith(`${this.folder}/`);
-    const isSameView = !view || (view.chart === this.chart && view.focus === this.focus && view.isDrawing === this.isDrawing);
-    return isInProject && isSameView && !this.isOldChartShown;
+  isSameProject({ cwd, on }, view) {
+    const isInside = on === this.chartOn && `${cwd}/`.startsWith(`${this.folder}/`);
+    return isInside && (!view || view.folder === this.folder);
   }
 
   moveTo(context, place) {
     this.endDive();
     if (this.context) this.remember();
     const view = this.views.get(context);
-    if (!this.isSameInView(place, view)) this.closeMenus();
+    if (!this.isSameProject(place, view)) this.closeMenus();
     this.context = context;
     this.place = place;
     this.error = "";
     this.isAskingAgain = false;
     this.pageAsked = null;
+    this.isSaveMenuOpen = false;
     this.big = null;
     this.isOldChartShown = false;
     this.watchCount = (this.watchCount ?? 0) + 1;
@@ -240,6 +240,7 @@ export default class Chartroom extends View {
     this.watchGoal(cx);
     if (this.chart && !this.isHome) this.followDive();
     const view = this.chart && !this.isHome && !this.isChartHidden() ? this.view(cx) : null;
+    if (!view) this.leaveMenus(cx);
     if (view && !this.goal) this.isSeen = true;
     const failed = this.progress?.step === "failed" && !this.isDrawing && this.chart ? endedWords(this.progress, this.log) : "";
     const error = this.isHome ? "" : this.error || failed;
