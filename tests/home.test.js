@@ -566,6 +566,15 @@ describe("questions and explanations stay on the chart they are about", () => {
     await go(panel, place);
     return panel;
   };
+  const hold = (script) => {
+    const waiting = [];
+    held.set(script, waiting);
+    return async () => {
+      held.delete(script);
+      waiting.forEach((goOn) => goOn());
+      await settle();
+    };
+  };
   const late = async (script, start) => {
     const waiting = [];
     held.set(script, waiting);
@@ -724,6 +733,26 @@ describe("questions and explanations stay on the chart they are about", () => {
       });
     }
   }
+
+  test("questions looked for on the way to the other machine are there when you turn back", async () => {
+    const panel = await at(HERE);
+    const read = await late(FIND_MAP, () => pin(panel, LAPTOP));
+    panel.loadAsks(cx);
+    await settle();
+    pin(panel, HERE);
+    await read();
+    expect([panel.place.on, shown(panel)]).toEqual([null, 1]);
+  });
+
+  test("questions looked for on the way here from the other machine are there once the chart is", async () => {
+    const panel = await at(LAPTOP);
+    const read = await late(FIND_MAP, () => pin(panel, HERE));
+    const comeIn = hold(FIND_ASKS);
+    panel.loadAsks(cx);
+    await read();
+    await comeIn();
+    expect([panel.place.on, shown(panel)]).toEqual([null, 1]);
+  });
 
   test("asking for an explanation twice in a row makes it once", async () => {
     answers[FIND_EXPLAIN] = {};
