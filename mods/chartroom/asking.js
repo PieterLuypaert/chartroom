@@ -181,10 +181,11 @@ export class Asking {
 
   explainSoon(cx, isAsked = false) {
     this.explanation = null;
+    const count = ++this.explainCount;
     const card = this.selected;
     if (!card || !this.chart || !this.folder || this.place?.on) return;
     this.askedHere().news.delete(card);
-    this.explain(card, ++this.explainCount, cx, isAsked);
+    this.explain(card, count, cx, isAsked);
   }
 
   explain(card, count, cx, isAsked) {

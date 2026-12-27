@@ -611,6 +611,15 @@ describe("questions and explanations stay on the chart they are about", () => {
       expect(shown(panel)).toBe(0);
     });
 
+    test(`an explanation that comes in late stays off the same card on the chart of ${name}`, async () => {
+      const panel = await at(HERE);
+      const comeIn = await late(FIND_EXPLAIN, () => pick(panel));
+      await go(panel, place);
+      await pick(panel);
+      await comeIn();
+      expect([panel.selected, explained(panel)]).toEqual(["n:api", null]);
+    });
+
     test(`going back to the chart of ${name} and here again shows each its own explanation of the card picked`, async () => {
       const panel = await at(place);
       await pick(panel);
