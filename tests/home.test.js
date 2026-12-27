@@ -23,12 +23,16 @@ let later;
 let ticks;
 let started;
 let focused;
+let withKeys;
 let open;
 
 const nearest = (folder) => Object.keys(disk).filter((root) => (folder === root || folder.startsWith(`${root}/`)) && (disk[root].chart || disk[root].progress)).sort((a, b) => b.length - a.length)[0];
 const cx = {
   notify() {}, bind_keys() {}, stop_propagation() {},
-  focus_handle: () => ({ focus: () => (focused += 1) }),
+  focus_handle: () => {
+    const handle = { focus: () => { focused += 1; withKeys = handle; }, is_focused: () => withKeys === handle };
+    return handle;
+  },
   spawn: (work) => void work(cx),
   timer: { every: (ms, work) => ticks.push([ms, work]), after: (_ms, work) => later.push(work) },
 };
@@ -52,6 +56,7 @@ beforeEach(() => {
   Object.assign(globalThis, { localStorage: fakeStorage(), window: { paint_path: () => element("path") } });
   [ran, later, ticks, started] = [[], [], [], []];
   focused = 0;
+  withKeys = null;
   layoutNow = { id: "root", children: [{ id: "chartroom", hidden: false }] };
   const space = (id, name, folder, isActive = false, machine = null) => ({ id, name, folder, machine, active: isActive, tabs: [{ id: `${id}-terminal`, active: true }] });
   const list = [space("s1", "tide", "/code/tide", true), space("s2", "ferry", "/code/ferry"), space("s3", "harbour", "/code/harbour")];
@@ -511,6 +516,34 @@ describe("home and the chart under it", () => {
     expect([panel.isAskingPage(), panel.isSaveMenuOpen]).toEqual([true, true]);
     panel.moveTo("elsewhere", { cwd: "/code/ferry", on: null });
     expect([panel.isAskingPage(), panel.isSaveMenuOpen]).toEqual([false, false]);
+  });
+
+  for (const [name, flag, open] of [
+    ["menu beside Update", "isDrawMenuOpen", (panel) => panel.openDrawMenu(true, cx)],
+    ["save menu", "isSaveMenuOpen", (panel) => panel.openSaveMenu(true, cx)],
+    ["model list", "isModelOpen", (panel) => panel.openModels(true, cx)],
+  ]) {
+    test(`the ${name} closes without taking the keyboard from where you went on`, async () => {
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      open(panel);
+      const terminal = {};
+      withKeys = terminal;
+      panel.pin({ folder: "/code/harbour", on: null, label: "harbour" }, cx);
+      await settle();
+      panel.render(cx);
+      expect([panel[flag], withKeys === terminal]).toEqual([false, true]);
+    });
+  }
+
+  test("the keyboard stays where it is when another project comes in view and no menu was open", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    const elsewhere = {};
+    withKeys = elsewhere;
+    panel.pin({ folder: "/code/harbour", on: null, label: "harbour" }, cx);
+    await settle();
+    expect(withKeys).toBe(elsewhere);
   });
 
   test("asks one thing at a time: about a web page or about drawing again", async () => {
