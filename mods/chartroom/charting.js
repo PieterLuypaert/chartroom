@@ -16,11 +16,12 @@ export class Charting {
     const place = this.where();
     const context = JSON.stringify(place);
     if (context !== this.context) {
-      const shown = () => JSON.stringify([this.folder, this.chartOn, this.selected]);
+      const shown = () => JSON.stringify([this.folder, this.chartOn]);
       const before = shown();
       this.moveTo(context, place);
       this.loadOwnAsks(cx);
-      if (shown() !== before) this.explainSoon(cx);
+      const isExplained = this.isLeaving || this.explanation?.card === this.selected;
+      if (shown() !== before || !isExplained) this.explainSoon(cx);
     }
     if (!place.cwd) return;
     if (this.isReading) {

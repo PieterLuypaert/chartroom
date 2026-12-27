@@ -1163,6 +1163,17 @@ describe("questions and explanations stay on the chart they are about", () => {
     });
   }
 
+  test("a card picked again while the other machine cannot be reached is explained when you turn back", async () => {
+    const panel = await at(HERE);
+    await pick(panel);
+    await go(panel, ["/code/tide", "gone"]);
+    panel.selected = null;
+    await pick(panel);
+    expect([panel.place.on, panel.chartOn, panel.chart.name, panel.explanation]).toEqual(["gone", null, "Tide tables", null]);
+    await go(panel, HERE);
+    expect([panel.selected, explained(panel)]).toEqual(["n:api", "Yes."]);
+  });
+
   test("a look that fails while an explanation is being written does not end the following of it", async () => {
     answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
     const panel = await at(HERE);
