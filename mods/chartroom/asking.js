@@ -22,7 +22,7 @@ const explanationIn = async (folder, card) => settled(asksFrom((await exec("sh",
 
 export class Asking {
   loadAsks(cx) {
-    const folder = this.folder;
+    const { folder, chartOn } = this;
     Object.assign(this, { asksFolder: folder, asksOn: this.place?.on ?? null });
     if (!folder || this.place?.on) {
       this.asks = [];
@@ -31,7 +31,10 @@ export class Asking {
     cx.spawn(async (cx) => {
       try {
         const asks = await asksIn(folder);
-        if (this.folder !== folder) return;
+        if (this.folder !== folder || this.chartOn !== chartOn) {
+          this.asksFolder = null;
+          return;
+        }
         const waited = new Set(this.asks.filter((one) => one.status === "asking").map((one) => one.id));
         this.asks = asks;
         for (const one of asks) if (waited.has(one.id) && one.status === "done") this.arrived(one.id, one.card, cx);

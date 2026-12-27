@@ -530,12 +530,15 @@ describe("questions stay on the chart they are about", () => {
   const LAPTOP = ["/code/tide", "laptop"];
   const FERRY = ["/code/ferry", null];
   const said = { status: "done", answer: "Yes.", cards: [], startedAt: before(1), chart: before(2) };
+  let held;
 
   beforeEach(() => {
+    held = new Map();
     const { exec } = herdr;
     const answers = { [FIND_ASKS]: { ...said, id: "1", card: null, focus: null, question: "Which tides?" } };
     herdr.exec = async (...all) => {
       const [, script, , folder] = all[1];
+      if (held.has(script)) await new Promise((resolve) => held.get(script).push(resolve));
       if (!answers[script]) return exec(...all);
       return { code: 0, stderr: "", stdout: folder === "/code/tide" ? JSON.stringify(answers[script]) : "" };
     };
@@ -551,6 +554,18 @@ describe("questions stay on the chart they are about", () => {
     await openCard(panel, "/code/ferry");
     await go(panel, place);
     return panel;
+  };
+  const late = async (script, start) => {
+    const waiting = [];
+    held.set(script, waiting);
+    await start();
+    await settle();
+    held.delete(script);
+    expect(waiting).toHaveLength(1);
+    return async () => {
+      waiting[0]();
+      await settle();
+    };
   };
   const shown = (panel) => words(panel).filter((one) => one === "Which tides?").length;
 
@@ -579,6 +594,26 @@ describe("questions stay on the chart they are about", () => {
       await settle();
       expect(load).not.toHaveBeenCalled();
     }
+  });
+
+  for (const [name, place] of Object.entries({ "the other machine": LAPTOP, "another folder": FERRY })) {
+    test(`questions that come in late stay off the chart of ${name}`, async () => {
+      const panel = await at(HERE);
+      const comeIn = await late(FIND_ASKS, () => panel.loadAsks(cx));
+      await go(panel, place);
+      await comeIn();
+      expect(shown(panel)).toBe(0);
+    });
+  }
+
+  test("questions that came in while you looked at the other machine show when you are back before its chart is read", async () => {
+    const panel = await at(LAPTOP);
+    const comeIn = await late(FIND_ASKS, () => go(panel, HERE));
+    const read = await late(FIND_MAP, () => pin(panel, LAPTOP));
+    await comeIn();
+    pin(panel, HERE);
+    await read();
+    expect([panel.place.on, shown(panel)]).toEqual([null, 1]);
   });
 });
 
