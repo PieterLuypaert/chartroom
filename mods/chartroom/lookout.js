@@ -171,7 +171,8 @@ export class Lookout {
     const [focus, selected] = [chart.nodes.has(goal.focus) ? goal.focus : null, isThere(goal.card) ? goal.card : null];
     const leave = () => {
       const here = this.placeNow();
-      if (goal.isFromChart || here.focus !== null || here.selected !== null) this.leaveFor({ focus, selected });
+      const wasHere = goal.isFromChart || here.focus !== null || here.selected !== null || this.steps.back.length > 0 || this.steps.ahead.length > 0;
+      if (wasHere) this.leaveFor({ focus, selected });
     };
     this.showLevel(focus, selected, cx, (cx) => {
       this.light(cx);
