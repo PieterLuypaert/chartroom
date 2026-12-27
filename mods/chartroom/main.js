@@ -166,10 +166,38 @@ export default class Chartroom extends View {
     return this.pinned ? { cwd: this.pinned.folder, on: this.pinned.on ?? null, space: null } : location();
   }
 
+  openMenu() {
+    const menus = [[this.isDrawMenuOpen, this.drawMenuList], [this.isSaveMenuOpen, this.saveMenuList], [this.isModelOpen, this.modelList]];
+    return menus.find(([isOpen]) => isOpen)?.[1];
+  }
+
+  closeMenus() {
+    Object.assign(this, { isDrawMenuOpen: false, isSaveMenuOpen: false, isModelOpen: false });
+  }
+
+  leaveMenus(cx) {
+    const menu = this.openMenu();
+    this.closeMenus();
+    this.takeKeysFrom(menu, cx);
+  }
+
+  takeKeysFrom(menu, cx) {
+    if (!menu || this.openMenu()) return;
+    cx.spawn(async () => {
+      if (menu.is_focused()) this.handle.focus();
+    });
+  }
+
+  isSameProject({ cwd, on }, view) {
+    const isInside = on === this.chartOn && `${cwd}/`.startsWith(`${this.folder}/`);
+    return isInside && (!view || view.folder === this.folder);
+  }
+
   moveTo(context, place) {
     this.endDive();
     if (this.context) this.remember();
     const view = this.views.get(context);
+    if (!this.isSameProject(place, view)) this.closeMenus();
     this.context = context;
     this.place = place;
     this.error = "";
@@ -212,6 +240,7 @@ export default class Chartroom extends View {
     this.watchGoal(cx);
     if (this.chart && !this.isHome) this.followDive();
     const view = this.chart && !this.isHome && !this.isChartHidden() ? this.view(cx) : null;
+    if (!view) this.leaveMenus(cx);
     if (view && !this.goal) this.isSeen = true;
     const failed = this.progress?.step === "failed" && !this.isDrawing && this.chart ? endedWords(this.progress, this.log) : "";
     const error = this.isHome ? "" : this.error || failed;
