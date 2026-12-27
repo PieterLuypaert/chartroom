@@ -536,6 +536,7 @@ describe("questions and explanations stay on the chart they are about", () => {
   let answers;
   let asked;
   let told;
+  let broken;
   let startCode;
 
   beforeEach(() => {
@@ -544,12 +545,14 @@ describe("questions and explanations stay on the chart they are about", () => {
     const { exec } = herdr;
     startCode = 0;
     told = [];
+    broken = new Set();
     herdr.notify = ({ body }) => told.push(body);
     answers = { [FIND_ASKS]: { "/code/tide": { ...said, id: "1", card: null, focus: null, question: "Which tides?" } }, [FIND_EXPLAIN]: { "/code/tide": explanation } };
     herdr.exec = async (...all) => {
       const [, script, , folder] = all[1];
       const found = answers[script]?.[folder] ? JSON.stringify(answers[script][folder]) : "";
       if (held.has(script)) await new Promise((resolve) => held.get(script).push(resolve));
+      if (broken.has(script)) throw new Error("no answer");
       if (script === START_ASK) {
         asked.push([folder, JSON.parse(all[1].at(-1)).card]);
         return { code: startCode, stdout: "", stderr: "no claude here" };
@@ -937,6 +940,35 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect([asked, panel.explanation, panel.asks]).toEqual([[], null, []]);
     await read();
     expect(panel.chartOn).toBe(null);
+  });
+
+  test("a card whose explanation cannot be looked up says so there, and in no message once you moved on", async () => {
+    const panel = await at(HERE);
+    broken.add(FIND_EXPLAIN);
+    await pick(panel);
+    expect(panel.explanation).toEqual({ card: "n:api", status: "failed", error: "no answer" });
+    const goOn = hold(FIND_EXPLAIN);
+    await pick(panel);
+    await go(panel, LAPTOP);
+    await goOn();
+    expect([panel.explanation, told]).toEqual([null, []]);
+  });
+
+  test("an explanation being made goes on when looking for it fails once", async () => {
+    answers[FIND_EXPLAIN] = {};
+    const panel = await at(HERE);
+    const goOn = hold(START_ASK);
+    await pick(panel, true);
+    await go(panel, FERRY);
+    broken.add(FIND_EXPLAIN);
+    pin(panel, HERE);
+    await Bun.sleep(0);
+    broken.clear();
+    await goOn();
+    expect(panel.explanation).toEqual({ card: "n:api", status: "asking" });
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, startedAt: before(0) } };
+    await settle();
+    expect([explained(panel), asked.length]).toEqual(["Yes.", 1]);
   });
 
   test("an explanation that never came can be asked for again, also when you were away", async () => {

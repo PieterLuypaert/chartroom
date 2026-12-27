@@ -215,18 +215,21 @@ export class Asking {
     const { folder, chart, chartOn, focus } = this;
     const name = this.labelOf(card, focus);
     const { reading } = this.askedHere();
+    const isMade = () => !isAsked && this.madeSince(folder, card) !== null;
     const isShown = () => this.folder === folder && this.chartOn === chartOn && this.selected === card && (isAsked || count === this.explainCount);
     if (isAsked) this.explanationsMade().set(makingKey(folder, card), Date.now());
     cx.spawn(async (cx) => {
       try {
-        const record = await explanationIn(folder, card);
-        const madeSince = isAsked ? null : this.madeSince(folder, card);
+        const record = await explanationIn(folder, card).catch((error) => {
+          if (!isMade()) throw error;
+          return null;
+        });
         const isUsable = isKept(chart, card, record);
         if (isUsable) this.explanationsMade().delete(makingKey(folder, card));
-        if (isUsable || madeSince !== null || reading.has(card)) {
+        if (isUsable || isMade() || reading.has(card)) {
           if (!isShown()) return;
           this.explanation = isUsable ? record : { card, status: "asking" };
-          if (this.explanation.status === "asking") this.followExplaining(card, cx, madeSince);
+          if (this.explanation.status === "asking") this.followExplaining(card, cx, this.madeSince(folder, card));
           return;
         }
         if (!isAsked) {
@@ -244,7 +247,7 @@ export class Asking {
         const words = error.message ?? String(error);
         if (isAsked) this.readingEnded(this.folder === folder ? this.askedHere() : { folder, reading }, card);
         if (isShown()) this.explanation = { card, status: "failed", error: words };
-        else if (isAsked) failed(`The explanation of ${name} could not be made: ${words}`);
+        if (isAsked && !isShown()) failed(`The explanation of ${name} could not be made: ${words}`);
       } finally {
         cx.notify();
       }
