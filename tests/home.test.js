@@ -1047,6 +1047,50 @@ describe("questions and explanations stay on the chart they are about", () => {
     });
   }
 
+  const inside = async (panel) => {
+    panel.showLevel("api", null, cx);
+    await settle();
+    expect([panel.focus, panel.selected]).toEqual(["api", null]);
+  };
+
+  test("an explanation that comes in while you are inside its card is there when you go up", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    await pick(panel);
+    expect(panel.explanation.status).toBe("asking");
+    await inside(panel);
+    answers[FIND_EXPLAIN] = { "/code/tide": explanation };
+    await settle();
+    expect(panel.askedHere().news.has("n:api")).toBe(true);
+    panel.up(cx);
+    await settle();
+    expect([explained(panel), panel.askedHere().news.has("n:api")]).toEqual(["Yes.", false]);
+  });
+
+  test("going up shows no explanation of a chart that was drawn again while you were inside", async () => {
+    const panel = await at(HERE);
+    await pick(panel);
+    await inside(panel);
+    disk["/code/tide"].chart = chartOf("Tide tables", 1);
+    panel.refresh(cx);
+    await settle();
+    expect([panel.focus, panel.selected, panel.chart.meta.generatedAt]).toEqual(["api", null, before(1)]);
+    panel.up(cx);
+    await settle();
+    expect(panel.explanation).toEqual({ card: "n:api", status: "none" });
+  });
+
+  test("a failed explanation is still told on its card when you go inside and up again", async () => {
+    answers[FIND_EXPLAIN] = {};
+    startCode = 1;
+    const panel = await at(HERE);
+    await pick(panel, true);
+    await inside(panel);
+    panel.up(cx);
+    await settle();
+    expect(panel.explanation).toEqual({ card: "n:api", status: "failed", error: "no claude here" });
+  });
+
   test("a failed start stays on its card when a look for its explanation comes in after it", async () => {
     answers[FIND_EXPLAIN] = {};
     startCode = 1;

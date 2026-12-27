@@ -1,5 +1,5 @@
 import { exec } from "herdr";
-import { isLevelReady, levelInSlices, levelOf } from "./level-model.js";
+import { isExplanationCurrent, isLevelReady, levelInSlices, levelOf } from "./level-model.js";
 import { elkLevel, fromElk, layOut } from "./layout.js";
 import { DIVE_FADE, prebuildLines } from "./lines.js";
 import { FOLDED_SETTING, pauseOn, store } from "./shared.js";
@@ -235,7 +235,9 @@ export class Levels {
   }
 
   outOf(picked, cx) {
-    if (this.explanation?.card !== picked) this.explainSoon(cx);
+    const kept = this.explanation;
+    const isOld = kept?.status === "asking" || (kept?.status === "done" && !isExplanationCurrent(this.chart, kept));
+    if (kept?.card !== picked || isOld) this.explainSoon(cx);
     this.diveOutOf(picked, cx);
   }
 
