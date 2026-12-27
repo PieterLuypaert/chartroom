@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
-const { FIND_ASKS, FIND_EXPLAIN, FIND_HOME, FIND_MAP, START_ASK, START_DRAW, COUNT_FILES } = await import("../mods/chartroom/find.js");
+const { FIND_ASKS, FIND_EXPLAIN, FIND_HOME, FIND_MAP, START_ASK, START_DRAW, STOP_ASK, COUNT_FILES } = await import("../mods/chartroom/find.js");
 const { agoWords, atOf, homeOf, homeSources, movedAt, rowOf, shortened, withOpened } = await import("../mods/chartroom/home-model.js");
 const { levelOf } = await import("../mods/chartroom/level-model.js");
 const { default: Chartroom } = await import("../mods/chartroom/main.js");
@@ -1089,6 +1089,77 @@ describe("questions and explanations stay on the chart they are about", () => {
     panel.up(cx);
     await settle();
     expect(panel.explanation).toEqual({ card: "n:api", status: "failed", error: "no claude here" });
+  });
+
+  for (const [name, isBack] of Object.entries({ after: false, before: true })) {
+    test(`an explanation you stopped can be asked for again when you come back ${name} the stop is through`, async () => {
+      answers[FIND_EXPLAIN] = {};
+      answers[STOP_ASK] = {};
+      const panel = await at(HERE);
+      await pick(panel, true);
+      answers[FIND_EXPLAIN] = { "/code/tide": { ...beingMade, pid: 71, startedAt: before(-1) } };
+      await settle();
+      expect(panel.explanation.pid).toBe(71);
+      const goOn = await late(STOP_ASK, async () => {
+        panel.stopExplaining(cx);
+        await go(panel, FERRY);
+        answers[FIND_EXPLAIN] = { "/code/tide": { ...beingMade, status: "stopped" } };
+        if (isBack) await go(panel, HERE);
+      });
+      const { after } = cx.timer;
+      cx.timer.after = () => {};
+      await goOn();
+      if (!isBack) await go(panel, HERE);
+      cx.timer.after = after;
+      expect(panel.explanation).toEqual({ card: "n:api", status: "none" });
+      asked.length = 0;
+      await pick(panel, true);
+      expect(asked).toEqual([["/code/tide", "n:api"]]);
+    });
+  }
+
+  test("a stop that comes through in another project leaves the explanation being made there alone", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...beingMade, pid: 71 }, "/code/ferry": { ...beingMade, pid: 72 } };
+    answers[STOP_ASK] = {};
+    const panel = await at(HERE);
+    await pick(panel);
+    const waiting = [];
+    held.set(STOP_ASK, waiting);
+    panel.stopExplaining(cx);
+    await go(panel, FERRY);
+    await pick(panel);
+    waiting[0]();
+    await Bun.sleep(0);
+    expect(panel.explanation).toMatchObject({ card: "n:api", status: "asking", pid: 72 });
+    answers[FIND_EXPLAIN]["/code/ferry"] = { ...explanation, answer: "Ferries.", chart: panel.chart.meta.generatedAt };
+    await settle();
+    expect(explained(panel)).toBe("Ferries.");
+  });
+
+  test("a look that fails while an explanation is being written does not end the following of it", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    await pick(panel);
+    broken.add(FIND_EXPLAIN);
+    panel.explainSoon(cx);
+    await Bun.sleep(0);
+    expect(panel.explanation.status).toBe("failed");
+    broken.clear();
+    answers[FIND_EXPLAIN] = { "/code/tide": explanation };
+    await settle();
+    expect(explained(panel)).toBe("Yes.");
+  });
+
+  test("an explanation that could not be stopped is still followed until it is there", async () => {
+    answers[FIND_EXPLAIN] = { "/code/tide": beingMade };
+    const panel = await at(HERE);
+    await pick(panel);
+    panel.stopExplaining(cx);
+    await settle();
+    expect(panel.explanation.status).toBe("asking");
+    answers[FIND_EXPLAIN] = { "/code/tide": explanation };
+    await settle();
+    expect(explained(panel)).toBe("Yes.");
   });
 
   test("a failed start stays on its card when a look for its explanation comes in after it", async () => {

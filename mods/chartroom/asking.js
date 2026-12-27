@@ -107,8 +107,9 @@ export class Asking {
     if (one?.status !== "asking") return;
     cx.spawn(async (cx) => {
       const isStopped = await this.stopReading(one.pid ?? (await explanationIn(folder, one.card))?.pid);
-      if (!isStopped || this.folder !== folder) return;
-      this.readingEnded(this.askedHere(), one.card);
+      if (!isStopped) return;
+      this.readingEnded(folder, one.card);
+      if (this.folder !== folder) return;
       if (this.explanation?.card === one.card) this.explanation = { card: one.card, status: "none" };
       cx.notify();
     });
@@ -198,8 +199,8 @@ export class Asking {
     return this.explanationsMade().get(makingKey(folder, card)) ?? null;
   }
 
-  readingEnded({ folder, reading }, card) {
-    reading.delete(card);
+  readingEnded(folder, card) {
+    if (this.asked?.folder === folder) this.asked.reading.delete(card);
     this.explanationsMade().delete(makingKey(folder, card));
   }
 
@@ -215,8 +216,7 @@ export class Asking {
   explain(card, count, cx, isAsked) {
     const { folder, chart, chartOn, focus } = this;
     const name = this.labelOf(card, focus);
-    const { reading } = this.askedHere();
-    const wasRead = reading.has(card);
+    const wasRead = this.askedHere().reading.has(card);
     const isMade = () => !isAsked && this.madeSince(folder, card) !== null;
     const isShown = () => this.folder === folder && this.chartOn === chartOn && this.selected === card && (isAsked || count === this.explainCount);
     if (isAsked) this.explanationsMade().set(makingKey(folder, card), Date.now());
@@ -247,7 +247,7 @@ export class Asking {
         if (this.folder === folder) this.followExplaining(card, cx, since);
       } catch (error) {
         const words = error.message ?? String(error);
-        if (isAsked) this.readingEnded(this.folder === folder ? this.askedHere() : { folder, reading }, card);
+        if (isAsked) this.readingEnded(folder, card);
         if (isShown()) {
           this.explanation = { card, status: "failed", error: words };
           this.explainCount += 1;
@@ -281,11 +281,11 @@ export class Asking {
           this.readExplaining(card, asked, cx);
           return;
         }
-        this.readingEnded(asked, card);
+        this.readingEnded(asked.folder, card);
         if (isHere()) this.explanation = isKept(this.chart, card, record) ? record : { card, status: "none" };
         if (record?.status === "done") this.arrived(card, card, cx);
       } catch (error) {
-        this.readingEnded(asked, card);
+        this.readingEnded(asked.folder, card);
         if (isHere()) this.explanation = { card, status: "failed", error: error.message ?? String(error) };
       }
       cx.notify();
