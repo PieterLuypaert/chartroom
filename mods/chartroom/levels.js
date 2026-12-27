@@ -3,6 +3,7 @@ import { isLevelReady, levelInSlices, levelOf } from "./level-model.js";
 import { elkLevel, fromElk, layOut } from "./layout.js";
 import { DIVE_FADE, prebuildLines } from "./lines.js";
 import { FOLDED_SETTING, pauseOn, store } from "./shared.js";
+import { NO_STEPS, stepBeside, stepsAfter, stepsTaken } from "./steps-model.js";
 
 const WIDE = 900;
 const MIN_FIT = 0.75;
@@ -11,9 +12,11 @@ const ACROSS = 860;
 const MAX_LAY_ARG = 400 * 1024;
 const MAX_AHEAD = 12;
 
+const fitZoom = (elk, width) => Math.min(1, Math.max(MIN_FIT, width / elk.width));
+
 export class Levels {
   forget() {
-    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, error: "" });
+    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false, error: "" });
   }
 
   view(cx) {
@@ -29,8 +32,7 @@ export class Levels {
     let laid = null;
     let note = "";
     if (elk && !elk.error) {
-      const fit = Math.min(1, Math.max(MIN_FIT, width / elk.width));
-      laid = fromElk(level, { ...elk, direction }, { zoom: this.zoom ?? fit, viewWidth: width, insideLabel: level.focus === null ? "Parts" : "Inside" });
+      laid = fromElk(level, { ...elk, direction }, { zoom: this.zoom ?? fitZoom(elk, width), viewWidth: width, insideLabel: level.focus === null ? "Parts" : "Inside" });
     } else if (elk?.error) {
       laid = plain;
       note = `Laid out plainly: ${elk.error}`;
@@ -180,11 +182,12 @@ export class Levels {
     this.unpick(cx);
   }
 
-  showLevel(focus, picked, cx, after = () => {}) {
+  showLevel(focus, picked, cx, after = () => {}, leave = () => this.leaveFor({ focus, selected: picked })) {
     const chart = this.chart;
     const asked = ++this.levelAsked;
     const go = (cx) => {
       if (asked !== this.levelAsked || chart !== this.chart) return;
+      leave();
       this.focus = focus;
       this.selected = picked;
       this.enter(cx);
@@ -200,19 +203,23 @@ export class Levels {
 
   open(card, cx) {
     if (!card?.isOpenable || this.dive?.isInto) return;
-    this.diveInto(card.id, cx, (cx) => this.showLevel(card.part, null, cx, () => {
+    const fade = () => {
       this.levelFade = DIVE_FADE;
-    }));
+    };
+    const leave = () => this.leaveFor({ focus: card.part, selected: null }, card.id);
+    this.diveInto(card.id, cx, (cx) => this.showLevel(card.part, null, cx, fade, leave));
+  }
+
+  turnBack(cx) {
+    this.levelAsked += 1;
+    this.endDive();
+    this.moving(cx);
+    cx.notify();
+    return true;
   }
 
   up(cx) {
-    if (this.dive?.isInto) {
-      this.levelAsked += 1;
-      this.endDive();
-      this.moving(cx);
-      cx.notify();
-      return true;
-    }
+    if (this.dive?.isInto) return this.turnBack(cx);
     if (this.focus === null) return false;
     const from = this.focus;
     const parent = this.chart.nodes.get(from)?.parent ?? null;
@@ -225,6 +232,59 @@ export class Levels {
     for (let depth = 0; child !== null && depth < 64 && (this.chart.nodes.get(child)?.parent ?? null) !== part; depth += 1) child = this.chart.nodes.get(child)?.parent ?? null;
     const picked = child === null ? null : `n:${child}`;
     this.showLevel(part, picked, cx, (cx) => this.diveOutOf(picked, cx));
+  }
+
+  pickedHere() {
+    return this.cardOf({ level: levelOf(this.chart, this.focus) }, this.selected)?.id ?? null;
+  }
+
+  placeNow(selected = this.pickedHere()) {
+    const { zoom, pan } = this.dive?.rest ?? this;
+    return { focus: this.focus, selected, zoom, pan, layout: this.levelKey(this.focus, this.direction()), width: this.chartWidth(), view: this.visible() };
+  }
+
+  leaveFor(next, opened) {
+    this.steps = stepsAfter(this.steps, this.placeNow(opened), next);
+  }
+
+  stepTo(by) {
+    return this.chart ? stepBeside(this.steps, by, { focus: this.focus, selected: this.pickedHere() }) : null;
+  }
+
+  canTravel(by) {
+    return this.stepTo(by) !== null;
+  }
+
+  travel(by, cx) {
+    if (by < 0 && this.dive?.isInto) return this.turnBack(cx);
+    const step = this.stepTo(by);
+    if (!step) return;
+    const arrive = (cx) => {
+      this.settleAt(step);
+      this.light(cx);
+      this.explainSoon(cx);
+    };
+    this.showLevel(step.focus, step.selected, cx, arrive, () => {
+      this.steps = stepsTaken(this.steps, by, step, this.placeNow());
+    });
+  }
+
+  settleAt({ zoom, pan, layout, width, view }) {
+    const elk = layout === this.levelKey(this.focus, this.direction()) ? this.layouts.get(layout) : null;
+    if (!elk) return;
+    const now = this.visible();
+    const isSameWidth = width === this.chartWidth();
+    if (isSameWidth && view.width === now.width && view.height === now.height) {
+      Object.assign(this, { zoom, pan });
+      return;
+    }
+    if (elk.error && !isSameWidth) return;
+    const fitAt = (room) => (elk.error ? 1 : fitZoom(elk, room));
+    this.view(null);
+    this.zoom = zoom === null ? null : this.zoomWithin(zoom);
+    this.view(null);
+    const scale = (this.zoom ?? fitAt(this.chartWidth())) / (zoom ?? fitAt(width));
+    this.panTo(pan.x * scale, pan.y * scale);
   }
 
   step(view, by) {

@@ -94,6 +94,12 @@ const clickOn = async (message) => {
 const hide = (isHidden) => {
   layoutNow.children[1].hidden = isHidden;
 };
+const clickServer = async (copy, more = {}) => {
+  memory.set("chartroom.targets", JSON.stringify([{ number: 4, kind: "explain", folder: "/sea/tide", label: "Tide tables", card: "n:api", focus: null, ask: null, isTab: false, space: "tide", ...more }]));
+  setSystemTime(Date.now() + 1000);
+  await clickOn({ action: { name: "chartroom.ready-4" } });
+  await draw(copy);
+};
 const spaceTab = (id, tab, isShown = true) => {
   const space = herdr.spaces().find((one) => one.id === id);
   if (tab && !space.tabs.some((one) => one.id === tab)) space.tabs.push({ id: tab });
@@ -468,6 +474,147 @@ describe("an explanation and an answer", () => {
     }
     expect(told).toMatchObject([{ title: "Your Claude could not explain Server", body: "It gave no answer" }]);
   });
+
+  test("an explanation shows again when you go back to its card", async () => {
+    const side = await open(start(), "/sea/tide");
+    await pick(side, null, SERVER);
+    await does(side, (view, cx) => view.explainSoon(cx, true));
+    done(explained);
+    await pick(side, "api", null);
+    expect(side.view.explanation).toBeNull();
+    await does(side, (view, cx) => view.travel(-1, cx));
+    expect([side.view.selected, side.view.explanation?.status]).toEqual([SERVER, "done"]);
+  });
+
+  test("have no way back from the click to a chart not seen before, and one to where you were on a chart in view", async () => {
+    const side = await open(start(), "/sea/tide");
+    memory.set("chartroom.targets", JSON.stringify([{ number: 4, kind: "explain", folder: "/sea/harbour", label: "Harbour", card: SERVER, focus: null, ask: null, isTab: false, space: "harbour" }]));
+    const { view } = side;
+    const goToCard = async () => {
+      await clickOn({ action: { name: "chartroom.ready-4" } });
+      await draw(side);
+      expect([view.chart.name, view.focus, view.selected]).toEqual(["Harbour", null, SERVER]);
+    };
+    await goToCard();
+    expect(view.canTravel(-1)).toBe(false);
+    await pick(side, "api", null);
+    setSystemTime(Date.now() + 1000);
+    await goToCard();
+    await does(side, (view, cx) => view.travel(-1, cx));
+    expect([view.focus, view.selected]).toEqual(["api", null]);
+    await pick(side, null, null);
+    setSystemTime(Date.now() + 1000);
+    await goToCard();
+    await does(side, (view, cx) => view.travel(-1, cx));
+    expect([view.focus, view.selected]).toEqual([null, null]);
+  });
+
+  test("have no way back to a top level that was only drawn on the way from home, but one to where you left the chart", async () => {
+    const side = await draw(start());
+    const { view } = side;
+    expect([view.isHome, view.chart.name]).toEqual([true, "Tide tables"]);
+    const { exec } = herdr;
+    const drawn = [];
+    herdr.exec = async (...all) => {
+      await null;
+      as(side, () => view.render(side.cx));
+      if (!view.isHome) drawn.push(view.selected);
+      return exec(...all);
+    };
+    await clickServer(side);
+    expect(drawn[0]).toBeNull();
+    expect([view.selected, view.canTravel(-1)]).toEqual([SERVER, false]);
+    await pick(side, "api", null);
+    await does(side, (view, cx) => view.goHome(cx));
+    await clickServer(side);
+    expect(view.selected).toBe(SERVER);
+    await does(side, (view, cx) => view.travel(-1, cx));
+    expect([view.focus, view.selected]).toEqual(["api", null]);
+  });
+
+  test("a click from home on a message clears what was ahead, and leads back to the top level you had gone back to", async () => {
+    const side = await draw(await open(start(), "/sea/tide"));
+    const { view } = side;
+    await pick(side, "site.pages", "f:site/src/pages/port.tsx");
+    await does(side, (view, cx) => view.travel(-1, cx));
+    expect([view.focus, view.selected, view.canTravel(1)]).toEqual([null, null, true]);
+    await does(side, (view, cx) => view.goHome(cx));
+    await clickServer(side);
+    expect([view.selected, view.canTravel(1), view.canTravel(-1)]).toEqual([SERVER, false, true]);
+    await does(side, (view, cx) => view.travel(-1, cx));
+    expect([view.focus, view.selected]).toEqual([null, null]);
+  });
+
+  test("a click on a message leads back to the top level you were on, also of a chart just opened or left for home", async () => {
+    const side = await open(start(), "/sea/tide");
+    const { view } = side;
+    const backFromServer = async () => {
+      await clickServer(side);
+      expect(view.selected).toBe(SERVER);
+      await does(side, (view, cx) => view.travel(-1, cx));
+      return [view.focus, view.selected];
+    };
+    await draw(side);
+    expect(await backFromServer()).toEqual([null, null]);
+    await pick(side, "api", null);
+    await pick(side, null, null);
+    await does(side, (view, cx) => view.goHome(cx));
+    expect(await backFromServer()).toEqual([null, null]);
+  });
+
+  test("a click on a message after a project without a chart leads to one you had not seen, with no way back", async () => {
+    const side = await draw(await open(start(), "/sea/tide"));
+    await does(side, (view, cx) => view.pin({ folder: "/sea/ferry", on: null, label: "ferry" }, cx));
+    await clickServer(side, { folder: "/sea/harbour", label: "Harbour", space: "harbour" });
+    expect([side.view.chart.name, side.view.selected, side.view.canTravel(-1)]).toEqual(["Harbour", SERVER, false]);
+  });
+
+  test("a click on a message has no way back to a top level drawn while the level it leads to was worked out", async () => {
+    const side = await draw(start());
+    const { view } = side;
+    const { showLevel } = view;
+    view.showLevel = (...all) => {
+      showLevel.apply(view, all);
+      expect([view.isHome, view.focus]).toEqual([false, null]);
+      as(side, () => view.render(side.cx));
+    };
+    await clickServer(side, { focus: "api", card: null });
+    expect([view.focus, view.canTravel(-1)]).toEqual(["api", false]);
+  });
+
+  test("a message whose chart could not be read at first leads back to where you went meanwhile", async () => {
+    const side = await draw(start());
+    const { view } = side;
+    const { exec } = herdr;
+    let isDown = true;
+    herdr.exec = async (...all) => (isDown && all[1][1] === FIND_MAP ? { code: 1, stdout: "", stderr: "no answer" } : exec(...all));
+    await clickServer(side);
+    expect([view.isHome, view.selected, view.error]).toEqual([false, null, "The chart could not be read: no answer"]);
+    await pick(side, "api", null);
+    isDown = false;
+    await does(side, (view, cx) => view.refresh(cx));
+    expect([view.focus, view.selected]).toEqual([null, SERVER]);
+    await does(side, (view, cx) => view.travel(-1, cx));
+    expect([view.focus, view.selected]).toEqual(["api", null]);
+  });
+
+  const ways = {
+    home: (side) => does(side, (view, cx) => view.goHome(cx)),
+    "another chart": async (side) => draw(await open(side, "/sea/harbour")),
+    "a project without a chart": (side) => does(side, (view, cx) => view.pin({ folder: "/sea/ferry", on: null, label: "ferry" }, cx)),
+  };
+  for (const [name, leave] of Object.entries(ways)) {
+    test(`a click on a message from ${name} leads back to a top level you only looked at`, async () => {
+      const side = await draw(await open(start(), "/sea/tide"));
+      const { view } = side;
+      view.pan = { x: 0, y: 25 };
+      await leave(side);
+      await clickServer(side);
+      expect([view.chart.name, view.selected]).toEqual(["Tide tables", SERVER]);
+      await does(side, (view, cx) => view.travel(-1, cx));
+      expect([view.focus, view.selected, view.pan.y]).toEqual([null, null, 25]);
+    });
+  }
 
   test("a card that is gone since opens the chart without it", async () => {
     const side = await open(start(), "/sea/tide");

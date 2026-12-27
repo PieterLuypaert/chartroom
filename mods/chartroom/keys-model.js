@@ -18,6 +18,8 @@ function chartColumns(s) {
     key(["↑", "↓"], "Pick a card"),
     key(["↵"], "Go inside", s.canGoInside),
     key(["⌫"], "Up a level", s.isInside),
+    key(["b"], "Back to where you were", s.canGoBack),
+    key(["⇧B"], "Forward again", s.canGoForward),
     key(["/"], "Search the chart"),
     key(["p"], "Pick a project"),
     key(["h"], "Home"),

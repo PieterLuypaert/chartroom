@@ -80,6 +80,8 @@ Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` 
   a press beside it closes the list; any other key does its work and closes it too. The wheel leaves the chart alone
   while it is open.
   A screen without a chart has the `?` in a 40px strip of its own at the bottom, with only the keys of that screen.
+- **Back and forward.** `←` and `→`, 22px each, stand in a 28px frame like that of the `?`, 6px to its right. They come
+  with the first step there is to go to; the one with nowhere to go stands at 40%.
 - **Notes** ("Pick a card first: i lights what depends on it") float for 2.5s in the middle over the chart, 48px from its
   bottom, in the same frame (12px words, 10px and 5px inside), and wrap when they are long.
 
@@ -276,8 +278,15 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   chevron or a crumb goes up, with the part you came from picked: the level fades in from near that card and
   backs away to its whole in 380ms. A level of more than 60 cards does neither, nor does a plainly laid out
   one, one still being laid out, a search result or a row under Impact's **Elsewhere**: the new level only
-  fades in, in 180ms. A press that moves 4px drags the chart (the release is no click); it moves freely as long as
-  120px stays in view. The wheel or two fingers zoom around the pointer (60% to 160%, and further out, to 25%, on a
+  fades in, in 180ms. `b` or `←` goes back to the level and the card you looked at before, and `⇧B` or `→` forward again, as
+  in a browser. Going inside, up or by the path is a step, and so is a search result, a row in the details that leads to
+  another level, or a click on a message (not from the top level a chart opens on, when you had not been on it yet).
+  Picking another card is none: back leads to the card picked last on a level, or the one gone into, and passes over a
+  step to the card you are on. The level fades in with the zoom and the place it had, with the same
+  cards on top and kept in view when the chart is another size by then; laid out anew (after an update, or when it now runs the other way) it opens at its width. `b` on the way into a card goes back to what was on screen, as `⌫` does. An update drops the steps
+  whose part or card is gone, and a level opens with nothing picked when the card no longer stands around it. Each project
+  keeps its own last 50, until the panel or tab closes. A press that moves 4px drags the chart (the release is no
+  click); it moves freely as long as 120px stays in view. The wheel or two fingers zoom around the pointer (60% to 160%, and further out, to 25%, on a
   level that needs it to be in view as a whole); with shift or ⌘ they
   pan. `−`/`+` zoom by 1.2×. A level opens at its width (at most 100%, at least 75%, so a wide
   chart then scrolls sideways). `0` or a click on the % goes from there to the whole level, heading included, in the middle of the
@@ -459,6 +468,10 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   state of 1.4.0 or older has the hashes of what it described. Empty files never count as moved. `model.js` counts the changes under
   each part while it reads the chart, in its slices. `changes-model.js`, pure: the words per card and the list per level,
   each made once; `changes.js`: on, off and the click on a row; `changes-details.js`: the list and the button.
+- `steps-model.js`, pure: the steps `back` and `ahead`, each a level, the card picked there, the zoom, the pan, and the layout
+  and size they are for. `showLevel` in `levels.js` is the one way to another level, so it takes them all down; `travel` goes
+  over them. `stepsOn` keeps those a new chart still has. `isSeen` says that the chart was on screen
+  other than on the way to the card of a message, whose jump is a step only then.
 - `card-names.js`, pure: `nameOn` (a card's name in one or two lines, by the letter widths in `letters.js`, worked out
   once per card). `sizeOf` in `layout.js` takes the card's height from it, so ELK leaves the room, and `fromElk` hands
   the lines to the panel and the picture.
@@ -494,7 +507,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   it works:**") as a heading when it is shown, as Herdr's own font, Geist, comes in one weight and bold does not show. In a `Textarea` `↵` adds a line before it submits, so `ASK_KEYS` binds
   it to asking, in the box's own key context. `search-box.js`: `searchBox` (the header's box, its field with
   `SEARCH_KEYS`, and the dropdown). `dropdown.js`: `dropdownFrame` (the frame the dropdowns share) and `waysList` (the menus beside Update and the save button). `keys-model.js`: `keyColumns` (every key with what it does and whether it does
-  anything now, from `keyState` in `keys.js`); `keys-view.js`: the `?`, its list and the notes. `drawing-screen.js`: the screens of a project without a chart, a first drawing, one that ended early and
+  anything now, from `keyState` in `keys.js`); `keys-view.js`: the `?`, its list, back and forward, and the notes. `drawing-screen.js`: the screens of a project without a chart, a first drawing, one that ended early and
   the card before a big one, with their sums in `drawing-model.js`, pure (steps, share, time left, how many cards fit).
   `drawing.js`: the update strip, changed strip,
   `drawMenu` and `DRAW_WAYS` (the menu beside Update), `againStrip`, `endedWords`. `projects.js`: the picker's rows and dropdown, its projects grouped by `pickerItems` (in
@@ -697,6 +710,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - The top level shows "Used by", "Parts" and "Uses" bands joined by right-angled lines. Double-clicking a
   card with a chevron goes inside; the trail and `⌫` go back up. Clicking the card picked, or the chart
   around the cards, puts it down and shows the level's details.
+- After `/` and a result in another part, `b` shows the level before with its card picked, zoomed and placed as it was, and
+  `⇧B` the result again. In the `?` list both are dimmed while there is nowhere to go, and after switching to another project.
 - The wheel zooms around the pointer and the % label follows. On a level that runs off the bottom `0` shows all of it, and
   `0` again its width; from the whole level the wheel zooms in on the card under the pointer.
 - `c` asks for a folder and leaves an SVG and a PNG there with the cards, lines and colors of the panel; a second time

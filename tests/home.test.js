@@ -120,6 +120,13 @@ const ready = async (props) => {
   await settle();
   return panel;
 };
+const jumpToPort = async (panel) => {
+  panel.render(cx);
+  panel.selected = "n:api";
+  panel.jumpTo({ focus: "site.pages", ref: "f:site/src/pages/port.tsx" }, cx);
+  await settle();
+  expect([panel.focus, panel.canTravel(-1)]).toEqual(["site.pages", true]);
+};
 const TAB = { tab: true, space: "s1", project: { folder: "/code/tide", on: null, label: "tide" } };
 
 describe("opening the Chartroom", () => {
@@ -322,6 +329,96 @@ describe("home and the chart under it", () => {
     expect(await news(other)).toEqual(["2 changes since the last drawing"]);
     press(other, "w");
     expect(await news(other)).toEqual(["1 new", "1 new", "2 new", "What is new"]);
+  });
+
+  test("b goes back over the steps of the chart in view: another project starts with none, and each keeps its own", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    await jumpToPort(panel);
+    press(panel, "h");
+    press(panel, "b");
+    expect(panel.focus).toBe("site.pages");
+    await openCard(panel, "/code/ferry");
+    expect([panel.chart.name, panel.canTravel(-1), panel.canTravel(1)]).toEqual(["Ferry planner", false, false]);
+    press(panel, "b");
+    expect([panel.chart.name, panel.focus]).toEqual(["Ferry planner", null]);
+    press(panel, "h");
+    await openCard(panel, "/code/tide");
+    press(panel, "b");
+    await settle();
+    expect([panel.chart.name, panel.focus, panel.selected]).toEqual(["Tide tables", null, "n:api"]);
+    expect(panel.canTravel(1)).toBe(true);
+  });
+
+  test("a space without a chart, and the one after it, start with no steps", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    await jumpToPort(panel);
+    for (const folder of ["/code/harbour", "/code/lighthouse"]) {
+      panel.pin({ folder, on: null, label: folder }, cx);
+      await settle();
+      expect([folder, panel.canTravel(-1)]).toEqual([folder, false]);
+    }
+  });
+
+  test("the same folder on another machine starts with no steps, and each keeps its own", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    const at = (on) => ({ folder: "/code/tide", on, label: "tide" });
+    panel.pin(at(null), cx);
+    await settle();
+    await jumpToPort(panel);
+    panel.pin(at("laptop"), cx);
+    panel.render(cx);
+    await settle();
+    panel.render(cx);
+    expect([panel.place.on, panel.chart.name, panel.canTravel(-1)]).toEqual(["laptop", "Tide tables", false]);
+    panel.showLevel(null, null, cx);
+    await jumpToPort(panel);
+    panel.refresh(cx);
+    await settle();
+    expect(panel.canTravel(-1)).toBe(true);
+    panel.pin(at(null), cx);
+    await settle();
+    expect([panel.place.on, panel.canTravel(-1)]).toEqual([null, true]);
+    panel.refresh(cx);
+    await settle();
+    expect(panel.canTravel(-1)).toBe(true);
+  });
+
+  test("b skips a card that went with an update", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    await jumpToPort(panel);
+    panel.jumpTo({ focus: "api.routes", ref: "f:api/src/routes/tides.ts" }, cx);
+    await settle();
+    const next = JSON.parse(chartOf("Tide tables", 1));
+    disk["/code/tide"].chart = JSON.stringify({ ...next, files: next.files.filter((one) => one.p !== "site/src/pages/port.tsx") });
+    panel.refresh(cx);
+    await settle();
+    expect(panel.chart.files.has("site/src/pages/port.tsx")).toBe(false);
+    press(panel, "b");
+    await settle();
+    expect([panel.focus, panel.selected, panel.canTravel(-1)]).toEqual([null, "n:api", false]);
+  });
+
+  test("b has nowhere to go when an update took the part you were in and you came from the top, and forgets the card that went", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    panel.render(cx);
+    panel.jumpTo({ focus: "site.pages", ref: "f:site/src/pages/port.tsx" }, cx);
+    await settle();
+    expect(panel.canTravel(-1)).toBe(true);
+    const next = JSON.parse(chartOf("Tide tables", 1));
+    disk["/code/tide"].chart = JSON.stringify({ ...next, nodes: next.nodes.filter((one) => one.id !== "site.pages"), files: next.files.filter((one) => one.n !== "site.pages") });
+    panel.refresh(cx);
+    await settle();
+    expect([panel.chart.nodes.has("site.pages"), panel.focus, panel.canTravel(-1)]).toEqual([false, null, false]);
+    panel.jumpTo({ focus: "api.routes", ref: "f:api/src/routes/tides.ts" }, cx);
+    await settle();
+    press(panel, "b");
+    await settle();
+    expect([panel.focus, panel.selected]).toEqual([null, null]);
   });
 
   test("the keys of the chart do nothing at home, and ? lists those that do", async () => {

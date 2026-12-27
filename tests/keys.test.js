@@ -222,6 +222,17 @@ describe("the list of keys", () => {
     expect(rows().map((row) => row.words)).toEqual(["Stop the drawing", "Home", "Pick a project", "Full size", "Close"]);
   });
 
+  test("dims b and ⇧B while there is nowhere to go, each on its own", () => {
+    const step = { focus: "api", selected: null };
+    const now = () => [works().b, works()["⇧B"]];
+    open();
+    expect(now()).toEqual([false, false]);
+    panel.steps = { back: [step], ahead: [] };
+    expect(now()).toEqual([true, false]);
+    panel.steps = { back: [], ahead: [step] };
+    expect(now()).toEqual([false, true]);
+  });
+
   test("fits the panel: two columns with room for them, else one", () => {
     open();
     const sides = () => allIn(list()).filter((one) => called(one, "flex_1").length && one.kind === "v_flex").length;
@@ -231,6 +242,51 @@ describe("the list of keys", () => {
     panel.size = { width: 300, height: 500 };
     expect([called(list(), "w")[0][0], sides()]).toEqual([276, 0]);
     expect(called(list(), "max_h")[0][0]).toBeLessThan(500);
+  });
+});
+
+describe("back and forward", () => {
+  const step = { focus: "api", selected: null };
+  const buttons = () => withId(over(), "steps");
+  const isLive = (id) => called(withId(over(), id), "on_click").length > 0;
+
+  beforeEach(() => {
+    panel.travel = (by) => void did.push(["travel", by]);
+  });
+
+  test("go with b and ⇧B, but not while you type, or over the list of projects", () => {
+    press("b");
+    press("b", { modifiers: { shift: true } });
+    const went = () => did.filter((one) => one[0] === "travel");
+    expect(went()).toEqual([["travel", -1], ["travel", 1]]);
+    for (const mode of ["isTyping", "isSearching", "isPicking"]) {
+      panel[mode] = true;
+      press("b");
+      panel[mode] = false;
+    }
+    press("b", { modifiers: { alt: true } });
+    expect(went().length).toBe(2);
+  });
+
+  test("have buttons beside the ? once there is a step, on a chart only", () => {
+    expect(buttons()).toBeUndefined();
+    panel.steps = { back: [step], ahead: [] };
+    expect([isLive("step-back"), isLive("step-forward")]).toEqual([true, false]);
+    click(over(), "step-back", cx);
+    panel.steps = { back: [], ahead: [step] };
+    expect([isLive("step-back"), isLive("step-forward")]).toEqual([false, true]);
+    click(over(), "step-forward", cx);
+    expect(did).toEqual([["travel", -1], ["travel", 1]]);
+    Object.assign(panel, { isDrawing: true, progress: { step: "scan", isUpdate: true } });
+    expect(buttons()).toBeUndefined();
+    Object.assign(panel, { isDrawing: false, chart: null });
+    expect(buttons()).toBeUndefined();
+  });
+
+  test("keep a press on their buttons from the chart, also on the one that is dimmed", () => {
+    panel.steps = { back: [step], ahead: [] };
+    called(buttons(), "on_mouse_down")[0][1]({}, cx);
+    expect(did).toEqual(["focus", "stopped"]);
   });
 });
 

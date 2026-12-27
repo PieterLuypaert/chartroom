@@ -4,6 +4,8 @@ import { stopPress, TYPE } from "./ui-kit.js";
 
 const EDGE = 12;
 const BUTTON = 28;
+const STEP = 22;
+const STEPS_GAP = 6;
 const NOTE_ROOM = EDGE + BUTTON + 8;
 const COLUMN = 236;
 const TWO_COLUMNS = 380;
@@ -24,6 +26,18 @@ export function keysButton({ t, columns, size, onPress, onOpen }) {
     .child("?");
   return div().absolute().left(EDGE).bottom(EDGE)
     .child(Popup.new("keys-list", button).anchor("bottom_left").when(isOpen, (el) => el.content(keysList({ t, columns, size, onOpen }))));
+}
+
+export function stepButtons({ t, canGoBack, canGoForward, onPress, onGo }) {
+  const button = (id, arrow, tip, works, by) => div().id(id).size(STEP).flex().items_center().justify_center().rounded(5).text_size(TYPE.strong)
+    .text_color(works ? t.muted : t.dim).tooltip(tip)
+    .when(works, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => onGo(by, cx)))
+    .when(!works, (el) => el.opacity(IDLE))
+    .child(arrow);
+  return floating(t, h_flex()).id("steps").absolute().left(EDGE + BUTTON + STEPS_GAP).bottom(EDGE).h(BUTTON).px(2).gap(1).items_center().cursor_default()
+    .on_mouse_down("left", onPress)
+    .child(button("step-back", "←", "Back to where you were (b)", canGoBack, -1))
+    .child(button("step-forward", "→", "Forward again (⇧B)", canGoForward, 1));
 }
 
 export const keysStrip = (children) => div().relative().flex_none().h(BUTTON + EDGE).children(children);

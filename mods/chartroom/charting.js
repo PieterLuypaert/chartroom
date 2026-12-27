@@ -6,6 +6,7 @@ import { DRAW_WAYS } from "./drawing.js";
 import { cursorAfter, NO_ROW } from "./dropdown.js";
 import { isUnfinished } from "./drawing-model.js";
 import { waitFor } from "./lookout.js";
+import { levelsToCheck, NO_STEPS, stepsOn } from "./steps-model.js";
 import { MOD, baseName, isOpen, pauseOn } from "./shared.js";
 
 const WATCHED = /\/((chart|graph|progress)\.json|pid)$/;
@@ -50,10 +51,10 @@ export class Charting {
     if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for the chart ended with ${result.code}`);
     const found = mapFrom(result.stdout);
     if (this.folder && found.folder !== this.folder) {
-      Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, impact: null });
+      Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, impact: null });
       this.impactAsked += 1;
-    }
-    Object.assign(this, { folder: found.folder, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
+    } else if (this.chartOn !== place.on) Object.assign(this, { steps: NO_STEPS, isSeen: false });
+    Object.assign(this, { folder: found.folder, chartOn: place.on, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
     if (found.isDrawing || found.kind !== "none") this.big = null;
     if (found.kind === "none") Object.assign(this, { chart: null, text: null, stamp: null });
     else if (found.text === null) await this.readInParts(context, place, found, cx);
@@ -94,11 +95,13 @@ export class Charting {
     const pause = pauseOn(cx);
     const chart = await readChartInSlices(text, pause);
     await levelInSlices(chart, chart.nodes.has(this.focus) ? this.focus : null, pause);
+    for (const focus of levelsToCheck(chart, this.steps)) await levelInSlices(chart, focus, pause);
     if (context !== this.context) return;
     this.chart = chart;
     this.text = text;
     this.stamp = stamp;
     if (!this.chart.nodes.has(this.focus)) this.focus = null;
+    this.steps = stepsOn(chart, this.steps);
     this.chartVersion = ++this.lastVersion;
     this.impact = null;
     this.impactAsked += 1;
