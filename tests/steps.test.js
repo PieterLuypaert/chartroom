@@ -90,6 +90,8 @@ describe("going back", () => {
     forward();
     expect(place()).toEqual(["site.pages", PORT]);
     expect([panel.canTravel(-1), panel.canTravel(1)]).toEqual([true, false]);
+    panel.unpick(cx);
+    expect(panel.canTravel(1)).toBe(false);
   });
 
   test("goes over going inside and up, one at a time", () => {
@@ -126,6 +128,31 @@ describe("going back", () => {
     expect(place()).toEqual(["api", null]);
     back();
     expect(place()).toEqual([null, "n:api"]);
+  });
+
+  test("skips a step to the card you are on, picked by hand meanwhile", () => {
+    open("n:site");
+    up();
+    pick("n:api");
+    search(null, "n:site");
+    pick("n:api");
+    back();
+    expect(panel.focus).toBe("site");
+    forward();
+    expect(place()).toEqual([null, "n:api"]);
+    expect(panel.canTravel(1)).toBe(false);
+    back();
+    pick("n:site.pages");
+    back();
+    expect(place()).toEqual([null, "n:site"]);
+  });
+
+  test("has nowhere to go when the only step is the card you are on", () => {
+    pick("n:api");
+    search(null, "n:site");
+    expect(panel.canTravel(-1)).toBe(true);
+    pick("n:api");
+    expect(panel.canTravel(-1)).toBe(false);
   });
 
   test("counts a search result on the level you are on, but not the card you are on", () => {
@@ -166,6 +193,15 @@ test("a new jump clears what was ahead", () => {
   expect(panel.canTravel(1)).toBe(false);
   back();
   expect(place()).toEqual([null, null]);
+});
+
+test("a search result that is the card you are on leaves what was ahead", () => {
+  pick("n:api");
+  search("site.pages", PORT);
+  back();
+  search(null, "n:api");
+  forward();
+  expect(place()).toEqual(["site.pages", PORT]);
 });
 
 test("a jump overtaken by another one is no step", async () => {

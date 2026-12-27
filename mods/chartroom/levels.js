@@ -243,13 +243,17 @@ export class Levels {
     if (!isUnseen) this.steps = stepsAfter(this.steps, this.placeNow(selected), next);
   }
 
+  stepTo(by) {
+    return stepBeside(this.steps, by, { focus: this.focus, selected: this.selected });
+  }
+
   canTravel(by) {
-    return stepBeside(this.steps, by) !== null;
+    return this.stepTo(by) !== null;
   }
 
   travel(by, cx) {
     if (by < 0 && this.dive?.isInto) return this.turnBack(cx);
-    const step = stepBeside(this.steps, by);
+    const step = this.stepTo(by);
     if (!step) return;
     const arrive = (cx) => {
       this.settleAt(step);
