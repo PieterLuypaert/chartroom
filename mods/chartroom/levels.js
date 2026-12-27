@@ -223,7 +223,7 @@ export class Levels {
     if (this.focus === null) return false;
     const from = this.focus;
     const parent = this.chart.nodes.get(from)?.parent ?? null;
-    this.showLevel(parent === from ? null : parent, `n:${from}`, cx, (cx) => this.diveOutOf(`n:${from}`, cx));
+    this.showLevel(parent === from ? null : parent, `n:${from}`, cx, (cx) => this.outOf(`n:${from}`, cx));
     return true;
   }
 
@@ -231,7 +231,12 @@ export class Levels {
     let child = this.focus;
     for (let depth = 0; child !== null && depth < 64 && (this.chart.nodes.get(child)?.parent ?? null) !== part; depth += 1) child = this.chart.nodes.get(child)?.parent ?? null;
     const picked = child === null ? null : `n:${child}`;
-    this.showLevel(part, picked, cx, (cx) => this.diveOutOf(picked, cx));
+    this.showLevel(part, picked, cx, (cx) => this.outOf(picked, cx));
+  }
+
+  outOf(picked, cx) {
+    if (this.explanation?.card !== picked) this.explainSoon(cx);
+    this.diveOutOf(picked, cx);
   }
 
   pickedHere() {

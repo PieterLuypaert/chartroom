@@ -1026,6 +1026,27 @@ describe("questions and explanations stay on the chart they are about", () => {
     expect(panel.chartOn).toBe(null);
   });
 
+  for (const [name, leaveCard] of Object.entries({
+    "going up a level": (panel) => panel.up(cx),
+    "going up by the trail": (panel) => panel.goTo(null, cx),
+  })) {
+    test(`${name} shows what was explained about the card you were in`, async () => {
+      const panel = await at(HERE);
+      await pick(panel);
+      panel.showLevel("api", null, cx);
+      await settle();
+      leaveCard(panel);
+      expect([panel.selected, explained(panel)]).toEqual(["n:api", "Yes."]);
+      panel.showLevel("api", null, cx);
+      await go(panel, FERRY);
+      await go(panel, HERE);
+      expect([panel.focus, panel.selected]).toEqual(["api", null]);
+      leaveCard(panel);
+      await settle();
+      expect([panel.selected, explained(panel)]).toEqual(["n:api", "Yes."]);
+    });
+  }
+
   test("asking and explaining are off, and say why, while the other machine's chart is still on screen", async () => {
     const REASON = "Asking about a chart needs the project on this computer.";
     const panel = await at(LAPTOP);
