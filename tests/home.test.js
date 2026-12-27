@@ -577,6 +577,20 @@ describe("an update of a big chart", () => {
     expect(panel.steps.back.filter((step) => step.selected !== null)).toHaveLength(PARTS.length + 1);
     expect(longest).toBeLessThan(TURN_MS);
   });
+
+  test("an update read while you move to another project is not shown there", async () => {
+    const last = await lastTurn(5);
+    const panel = await opened();
+    const { exec } = herdr;
+    herdr.exec = async (...all) => {
+      if (all[1].includes("/code/ferry")) await new Promise((resolve) => later.push(resolve));
+      return exec(...all);
+    };
+    await updated(panel, { lookMs: 5, moves: { [last]: () => panel.pin({ folder: "/code/ferry", on: null, label: "ferry" }, cx) } });
+    expect(panel.chart?.name).not.toBe("Armada");
+    await settle();
+    expect(panel.chart.name).toBe("Ferry planner");
+  });
 });
 
 describe("opening from home", () => {
