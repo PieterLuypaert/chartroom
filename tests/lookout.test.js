@@ -496,6 +496,38 @@ describe("an explanation and an answer", () => {
     await goToCard();
     await does(side, (view, cx) => view.travel(-1, cx));
     expect([view.focus, view.selected]).toEqual(["api", null]);
+    await pick(side, null, null);
+    setSystemTime(Date.now() + 1000);
+    await goToCard();
+    await does(side, (view, cx) => view.travel(-1, cx));
+    expect([view.focus, view.selected]).toEqual([null, null]);
+  });
+
+  test("have no way back to a top level that was only drawn on the way from home, but one to where you left the chart", async () => {
+    const side = await draw(start());
+    const { view } = side;
+    expect([view.isHome, view.chart.name]).toEqual([true, "Tide tables"]);
+    memory.set("chartroom.targets", JSON.stringify([{ number: 4, kind: "explain", folder: "/sea/tide", label: "Tide tables", card: SERVER, focus: null, ask: null, isTab: false, space: "tide" }]));
+    const { exec } = herdr;
+    const drawn = [];
+    herdr.exec = async (...all) => {
+      await null;
+      as(side, () => view.render(side.cx));
+      if (!view.isHome) drawn.push(view.selected);
+      return exec(...all);
+    };
+    await clickOn({ action: { name: "chartroom.ready-4" } });
+    await draw(side);
+    expect(drawn[0]).toBeNull();
+    expect([view.selected, view.canTravel(-1)]).toEqual([SERVER, false]);
+    await pick(side, "api", null);
+    await does(side, (view, cx) => view.goHome(cx));
+    setSystemTime(Date.now() + 1000);
+    await clickOn({ action: { name: "chartroom.ready-4" } });
+    await draw(side);
+    expect(view.selected).toBe(SERVER);
+    await does(side, (view, cx) => view.travel(-1, cx));
+    expect([view.focus, view.selected]).toEqual(["api", null]);
   });
 
   test("a card that is gone since opens the chart without it", async () => {

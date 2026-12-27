@@ -18,9 +18,11 @@ export function stepsAfter(steps = NO_STEPS, here, next) {
   return isSamePlace(here, next) ? steps : { back: [...steps.back, here].slice(-MAX_STEPS), ahead: [] };
 }
 
-export function stepsTaken(steps, by, here) {
-  const [back, ahead] = [elsewhere(steps.back, here), elsewhere(steps.ahead, here)];
-  return by < 0 ? { back: back.slice(0, -1), ahead: [...ahead, here] } : { back: [...back, here], ahead: ahead.slice(0, -1) };
+export function stepsTaken({ back, ahead }, by, step, here) {
+  const [from, to] = by < 0 ? [back, ahead] : [ahead, back];
+  const further = from.slice(0, from.lastIndexOf(step));
+  const behind = [...elsewhere(to, here), here];
+  return by < 0 ? { back: further, ahead: behind } : { back: behind, ahead: further };
 }
 
 const cardOf = (chart, { focus, selected }) => (selected === null ? null : cardsOn(chart, focus)(selected));

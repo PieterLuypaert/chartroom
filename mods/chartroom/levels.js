@@ -181,7 +181,7 @@ export class Levels {
     this.unpick(cx);
   }
 
-  showLevel(focus, picked, cx, after = () => {}, leave = this.leavingFor({ focus, selected: picked })) {
+  showLevel(focus, picked, cx, after = () => {}, leave = () => this.leaveFor({ focus, selected: picked })) {
     const chart = this.chart;
     const asked = ++this.levelAsked;
     const go = (cx) => {
@@ -205,7 +205,7 @@ export class Levels {
     const fade = () => {
       this.levelFade = DIVE_FADE;
     };
-    const leave = this.leavingFor({ focus: card.part, selected: null }, card.id);
+    const leave = () => this.leaveFor({ focus: card.part, selected: null }, card.id);
     this.diveInto(card.id, cx, (cx) => this.showLevel(card.part, null, cx, fade, leave));
   }
 
@@ -242,13 +242,8 @@ export class Levels {
     return { focus: this.focus, selected, zoom, pan, layout: this.levelKey(this.focus, this.direction()), view: this.visible() };
   }
 
-  leavingFor(next, opened) {
-    const isNew = this.memo?.chart !== this.chart;
-    return () => {
-      const here = this.placeNow(opened);
-      const isUnseen = isNew && here.focus === null && here.selected === null;
-      if (!isUnseen) this.steps = stepsAfter(this.steps, here, next);
-    };
+  leaveFor(next, opened) {
+    this.steps = stepsAfter(this.steps, this.placeNow(opened), next);
   }
 
   stepTo(by) {
@@ -269,7 +264,7 @@ export class Levels {
       this.explainSoon(cx);
     };
     this.showLevel(step.focus, step.selected, cx, arrive, () => {
-      this.steps = stepsTaken(this.steps, by, this.placeNow());
+      this.steps = stepsTaken(this.steps, by, step, this.placeNow());
     });
   }
 

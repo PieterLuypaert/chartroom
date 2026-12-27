@@ -99,12 +99,12 @@ describe("going back", () => {
     open("n:api.routes");
     up();
     expect(place()).toEqual(["api", "n:api.routes"]);
-    const seen = [];
-    while (panel.canTravel(-1)) {
+    const seen = ["api.routes", "api", null].map(() => {
       back();
-      seen.push(panel.focus);
-    }
+      return panel.focus;
+    });
     expect(seen).toEqual(["api.routes", "api", null]);
+    expect(panel.canTravel(-1)).toBe(false);
   });
 
   test("goes to the card picked last on a level, not over every card picked there", () => {
@@ -145,6 +145,20 @@ describe("going back", () => {
     pick("n:site.pages");
     back();
     expect(place()).toEqual([null, "n:site"]);
+  });
+
+  test("leaves no second step ahead to a card you went back from and picked by hand", () => {
+    search("api.routes", TIDES);
+    search(null, "n:api");
+    search(null, "n:site");
+    back();
+    pick("n:site");
+    back();
+    expect(place()).toEqual(["api.routes", TIDES]);
+    forward();
+    expect(place()).toEqual([null, "n:site"]);
+    pick("n:jobs");
+    expect(panel.canTravel(1)).toBe(false);
   });
 
   test("has nowhere to go when the only step is the card you are on", () => {
@@ -204,23 +218,21 @@ test("a search result that is the card you are on leaves what was ahead", () => 
   expect(place()).toEqual(["site.pages", PORT]);
 });
 
-test("a top level shown only while the level asked for was worked out is no step", async () => {
-  const settled = async () => {
-    for (let turn = 0; turn < 50; turn += 1) {
-      pass(10);
-      await Promise.resolve();
-    }
-  };
+test("a card picked while the level before is still worked out is where forward leads, and back goes on from there", async () => {
+  const step = (focus, selected = null) => ({ focus, selected });
   panel.chart = readChart(JSON.stringify(graph));
-  search("site.pages", PORT);
-  panel.view(null);
-  expect([place(), panel.memo.chart === panel.chart]).toEqual([[null, null], true]);
-  await settled();
-  expect([place(), panel.canTravel(-1)]).toEqual([["site.pages", PORT], false]);
-  search("api.routes", TIDES);
-  await settled();
+  Object.assign(panel, { selected: "n:api", steps: { back: [step("site"), step(null, "n:api")], ahead: [] } });
   back();
-  expect(place()).toEqual(["site.pages", PORT]);
+  pick("n:jobs");
+  for (let turn = 0; turn < 50; turn += 1) {
+    pass(10);
+    await Promise.resolve();
+  }
+  expect(place()).toEqual(["site", null]);
+  panel.selected = "n:site.pages";
+  expect(panel.canTravel(-1)).toBe(false);
+  forward();
+  expect(place()).toEqual([null, "n:jobs"]);
 });
 
 test("a jump overtaken by another one is no step", async () => {
