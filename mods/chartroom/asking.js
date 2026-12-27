@@ -219,7 +219,8 @@ export class Asking {
     const wasRead = this.askedHere().reading.has(card);
     const isStillRead = () => wasRead && this.asked.folder === folder && this.asked.reading.has(card);
     const isMade = () => !isAsked && this.madeSince(folder, card) !== null;
-    const isShown = () => this.folder === folder && this.chartOn === chartOn && this.selected === card && (isAsked || count === this.explainCount);
+    const isHere = () => this.folder === folder && this.chartOn === chartOn;
+    const isShown = () => isHere() && this.selected === card && (isAsked || count === this.explainCount);
     if (isAsked) this.explanationsMade().set(makingKey(folder, card), Date.now());
     cx.spawn(async (cx) => {
       try {
@@ -227,7 +228,7 @@ export class Asking {
           if (!isMade()) throw error;
           return null;
         });
-        const isUsable = isKept(chart, card, record);
+        const isUsable = isKept((isHere() && this.chart) || chart, card, record);
         if (isUsable) this.explanationsMade().delete(makingKey(folder, card));
         if (isUsable || isMade() || isStillRead()) {
           if (!isShown()) return;

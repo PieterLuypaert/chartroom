@@ -1163,6 +1163,20 @@ describe("questions and explanations stay on the chart they are about", () => {
     });
   }
 
+  test("an explanation asked for is made for the new chart when one is drawn while it is looked up", async () => {
+    const panel = await at(HERE);
+    const comeIn = await late(FIND_EXPLAIN, () => pick(panel, true));
+    disk["/code/tide"].chart = chartOf("Tide tables", 1);
+    panel.refresh(cx);
+    await settle();
+    expect([panel.chart.meta.generatedAt, panel.selected, asked]).toEqual([before(1), "n:api", []]);
+    await comeIn();
+    expect([asked, explained(panel)]).toEqual([[["/code/tide", "n:api"]], null]);
+    answers[FIND_EXPLAIN] = { "/code/tide": { ...explanation, answer: "New.", chart: before(1), startedAt: before(0) } };
+    await settle();
+    expect(explained(panel)).toBe("New.");
+  });
+
   test("a card picked again while the other machine cannot be reached is explained when you turn back", async () => {
     const panel = await at(HERE);
     await pick(panel);
