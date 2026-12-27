@@ -1,6 +1,6 @@
 import { isUnfinished } from "./drawing-model.js";
 import { keyColumns } from "./keys-model.js";
-import { chartNote, keysButton } from "./keys-view.js";
+import { chartNote, keysButton, stepButtons } from "./keys-view.js";
 import { pickerRows } from "./projects.js";
 import { ZOOM_STEP, isTab } from "./shared.js";
 
@@ -24,7 +24,7 @@ export class Keys {
     const m = e.modifiers ?? {};
     if (m.platform || m.control || m.alt) return;
     // On an AZERTY keyboard `/` takes shift, and `?` is not on its key.
-    const k = e.key_char === "/" || e.key_char === "?" ? e.key_char : m.shift && (e.key === "u" || e.key === "c") ? e.key.toUpperCase() : e.key;
+    const k = e.key_char === "/" || e.key_char === "?" ? e.key_char : m.shift && ["u", "c", "b"].includes(e.key) ? e.key.toUpperCase() : e.key;
     if (this.listKey(k, cx) || (this.isHome ? this.homeKeyPressed(k, cx) : this.isPicking ? this.pickerKey(k, cx) : this.chartKey(k, cx))) {
       cx.stop_propagation();
       cx.notify();
@@ -51,7 +51,14 @@ export class Keys {
           cx.notify();
         },
       }),
+      ...(view ? this.stepsBeside(t) : []),
     ];
+  }
+
+  stepsBeside(t) {
+    const [canGoBack, canGoForward] = [this.canTravel(-1), this.canTravel(1)];
+    if (!canGoBack && !canGoForward) return [];
+    return [stepButtons({ t, canGoBack, canGoForward, onPress: (_e, cx) => this.keepPress(cx), onGo: (by, cx) => this.travel(by, cx) })];
   }
 
   keepPress(cx) {
@@ -79,6 +86,8 @@ export class Keys {
       isDrawnOver: this.isDrawnOver(),
       isAskingAgain: this.isAskingAgain && canDrawAgain,
       isInside: Boolean(view) && view.level.focus !== null,
+      canGoBack: this.canTravel(-1),
+      canGoForward: this.canTravel(1),
       isImpactOn: Boolean(this.liveImpact()),
       hasCard: Boolean(card),
       hasChanges: Boolean(view && this.chart.changes.length),
@@ -133,6 +142,7 @@ export class Keys {
     else if (view && k === "U" && this.isDrawnOver()) this.showOldChart(false, cx);
     else if (view && k === "enter") this.open(this.cardOf(view, this.selected), cx);
     else if (view && k === "backspace") this.up(cx);
+    else if (view && (k === "b" || k === "B")) this.travel(k === "b" ? -1 : 1, cx);
     else if (view && k === "i") this.toggleImpact(cx);
     else if (view && k === "w" && this.chart.changes.length) this.toggleChanges(cx);
     else if (view && k === "o") this.openFile(this.cardOf(view, this.selected), null, cx);
