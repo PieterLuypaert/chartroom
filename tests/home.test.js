@@ -976,10 +976,28 @@ describe("questions and explanations stay on the chart they are about", () => {
     await go(panel, HERE);
     const listed = () => panel.asks.map((one) => [one.question, one.status]);
     expect(listed()).toEqual([["Why?", "asking"], ["Which tides?", "done"]]);
+    answers[FIND_ASKS]["/code/tide"].id = String(Date.now() + 1);
+    panel.loadAsks(cx);
+    await Bun.sleep(0);
+    expect(listed()).toEqual([["Which tides?", "done"], ["Why?", "asking"]]);
+    answers[FIND_ASKS]["/code/tide"].id = "1";
     await goOn();
     panel.loadAsks(cx);
     await settle();
     expect([listed(), told]).toEqual([[["Why?", "failed"], ["Which tides?", "done"]], []]);
+  });
+
+  test("a question that is on disk before it is known to have started is listed once", async () => {
+    const panel = await at(HERE);
+    Object.assign(panel.question, { value: () => "Why?", set_value() {} });
+    const goOn = hold(START_ASK);
+    panel.ask(cx);
+    answers[FIND_ASKS]["/code/tide"] = { ...beingMade, id: panel.asks[0].id, card: null, focus: null, question: "Why?", pid: 71 };
+    panel.loadAsks(cx);
+    await Bun.sleep(0);
+    expect(panel.asks.map((one) => [one.question, one.pid])).toEqual([["Why?", 71]]);
+    await goOn();
+    expect(panel.asks.map((one) => [one.question, one.pid])).toEqual([["Why?", 71]]);
   });
 
   test("a question that was asked is listed as it is on disk from then on", async () => {
@@ -1260,7 +1278,7 @@ describe("questions and explanations stay on the chart they are about", () => {
       answers[FIND_ASKS]["/code/tide"] = { ...said, id: String(Date.now() + 1), card: null, focus: null, question: "And now?" };
       panel.loadAsks(cx);
       await settle();
-      expect(panel.asks.map((one) => one.question)).toEqual(["And now?"]);
+      expect(panel.asks.map((one) => [one.question, one.status])).toEqual([["And now?", "done"], ["Why?", "failed"]]);
     });
   }
 

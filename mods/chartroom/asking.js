@@ -24,6 +24,15 @@ const makingKey = (folder, card) => `${folder}:${card}`;
 
 const failed = (body) => notify({ title: "Chartroom", body, level: "error" });
 
+function withUnasked(asks, unasked) {
+  const all = [...asks];
+  for (const one of unasked.filter(({ id }) => !asks.some((other) => other.id === id))) {
+    const older = all.findIndex(({ id }) => Number(id) < Number(one.id));
+    all.splice(older < 0 ? all.length : older, 0, one);
+  }
+  return all;
+}
+
 export class Asking {
   loadOwnAsks(cx) {
     const { folder, chartOn, asksFolder, asksOn, asks, replying } = this;
@@ -45,7 +54,7 @@ export class Asking {
         const asks = await asksIn(folder);
         if (this.folder !== folder || this.chartOn !== chartOn) return;
         const waited = new Set(this.asks.filter((one) => one.status === "asking").map((one) => one.id));
-        this.asks = [...this.asks.filter((one) => (one.isStarting || one.status === "failed") && asks.every(({ id }) => Number(id) < Number(one.id))), ...asks];
+        this.asks = withUnasked(asks, this.asks.filter((one) => one.isUnasked));
         for (const one of asks) if (waited.has(one.id) && one.status === "done") this.arrived(one.id, one.card, cx);
         const answered = this.asks.find((one) => one.id === this.waitingFor && one.status !== "asking");
         if (answered) {
@@ -75,7 +84,7 @@ export class Asking {
     const label = this.chart.name;
     this.question.set_value("");
     this.replying = null;
-    this.asks = [{ id, ...asked, status: "asking", isStarting: true }, ...this.asks];
+    this.asks = [{ id, ...asked, status: "asking", isUnasked: true }, ...this.asks];
     this.waitingFor = id;
     this.detailsScroll.scroll_to_item(NEWEST_ANSWER + conversationsOf(this.asksHere())[0].asks.length - 1);
     cx.spawn(async (cx) => {
@@ -83,7 +92,7 @@ export class Asking {
         const since = Date.now();
         const started = await exec("sh", ["-c", START_ASK, "ask", folder, await this.script("ask.js"), id, JSON.stringify(asked)]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
-        this.changeAsk(folder, id, { isStarting: false });
+        this.changeAsk(folder, id, { isUnasked: false });
         waitFor({ kind: "ask", folder, label, id, question, card, focus, since });
         cx.timer.after(ASK_POLL_MS, (cx) => this.loadAsks(cx));
       } catch (error) {
