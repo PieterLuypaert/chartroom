@@ -523,6 +523,19 @@ describe("home and the chart under it", () => {
     ["save menu", "isSaveMenuOpen", (panel) => panel.openSaveMenu(true, cx)],
     ["model list", "isModelOpen", (panel) => panel.openModels(true, cx)],
   ]) {
+    test(`the ${name}, left open, closes when another project comes in view, and the keys work there`, async () => {
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      open(panel);
+      expect([panel[flag], panel.handle.is_focused()]).toEqual([true, false]);
+      panel.pin({ folder: "/code/harbour", on: null, label: "harbour" }, cx);
+      await settle();
+      panel.render(cx);
+      expect([panel[flag], panel.handle.is_focused(), panel.kind]).toEqual([false, true, "none"]);
+      press(panel, "p");
+      expect(panel.isPicking).toBe(true);
+    });
+
     test(`the ${name} closes without taking the keyboard from where you went on`, async () => {
       const panel = await ready();
       await openCard(panel, "/code/tide");

@@ -18,7 +18,9 @@ export class Charting {
     if (context !== this.context) {
       const shown = () => JSON.stringify([this.folder, this.chartOn]);
       const before = shown();
+      const hadKeys = this.hasMenuKeys();
       this.moveTo(context, place);
+      if (hadKeys) cx.spawn(async () => this.handle.focus());
       this.loadOwnAsks(cx);
       const isExplained = this.explanation?.card === this.selected;
       if (shown() !== before || !isExplained) this.explainSoon(cx);
