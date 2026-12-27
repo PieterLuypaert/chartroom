@@ -6,6 +6,7 @@ import { DRAW_WAYS } from "./drawing.js";
 import { cursorAfter, NO_ROW } from "./dropdown.js";
 import { isUnfinished } from "./drawing-model.js";
 import { waitFor } from "./lookout.js";
+import { NO_STEPS, stepsOn } from "./steps-model.js";
 import { MOD, baseName, isOpen, pauseOn } from "./shared.js";
 
 const WATCHED = /\/((chart|graph|progress)\.json|pid)$/;
@@ -50,7 +51,7 @@ export class Charting {
     if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for the chart ended with ${result.code}`);
     const found = mapFrom(result.stdout);
     if (this.folder && found.folder !== this.folder) {
-      Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, impact: null });
+      Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, impact: null });
       this.impactAsked += 1;
     }
     Object.assign(this, { folder: found.folder, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
@@ -99,6 +100,7 @@ export class Charting {
     this.text = text;
     this.stamp = stamp;
     if (!this.chart.nodes.has(this.focus)) this.focus = null;
+    this.steps = stepsOn(chart, this.steps, { focus: this.focus, selected: this.selected });
     this.chartVersion = ++this.lastVersion;
     this.impact = null;
     this.impactAsked += 1;

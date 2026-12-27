@@ -469,6 +469,35 @@ describe("an explanation and an answer", () => {
     expect(told).toMatchObject([{ title: "Your Claude could not explain Server", body: "It gave no answer" }]);
   });
 
+  test("an explanation shows again when you go back to its card", async () => {
+    const side = await open(start(), "/sea/tide");
+    await pick(side, null, SERVER);
+    await does(side, (view, cx) => view.explainSoon(cx, true));
+    done(explained);
+    await pick(side, "api", null);
+    expect(side.view.explanation).toBeNull();
+    await does(side, (view, cx) => view.travel(-1, cx));
+    expect([side.view.selected, side.view.explanation?.status]).toEqual([SERVER, "done"]);
+  });
+
+  test("have no way back from the click to a chart not seen before, and one to where you were on a chart in view", async () => {
+    const side = await open(start(), "/sea/tide");
+    memory.set("chartroom.targets", JSON.stringify([{ number: 4, kind: "explain", folder: "/sea/harbour", label: "Harbour", card: SERVER, focus: null, ask: null, isTab: false, space: "harbour" }]));
+    const { view } = side;
+    const goToCard = async () => {
+      await clickOn({ action: { name: "chartroom.ready-4" } });
+      await draw(side);
+      expect([view.chart.name, view.focus, view.selected]).toEqual(["Harbour", null, SERVER]);
+    };
+    await goToCard();
+    expect(view.canTravel(-1)).toBe(false);
+    await pick(side, "api", null);
+    setSystemTime(Date.now() + 1000);
+    await goToCard();
+    await does(side, (view, cx) => view.travel(-1, cx));
+    expect([view.focus, view.selected]).toEqual(["api", null]);
+  });
+
   test("a card that is gone since opens the chart without it", async () => {
     const side = await open(start(), "/sea/tide");
     memory.set("chartroom.targets", JSON.stringify([{ number: 4, kind: "explain", folder: "/sea/tide", label: "Tide tables", card: "f:gone.ts", focus: "gone", ask: null, isTab: false, space: "tide" }]));
