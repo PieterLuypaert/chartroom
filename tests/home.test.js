@@ -112,6 +112,19 @@ function fakeStorage() {
 
 const words = (panel) => wordsIn(panel.render(cx));
 const press = (panel, key) => panel.onKey({ key, modifiers: {} }, cx);
+const pathTo = (one, handle) => {
+  if (typeof one === "string") return [];
+  if (called(one, "track_focus").some(([tracked]) => tracked === handle)) return [one];
+  const path = one.kids.map((kid) => pathTo(kid, handle)).find((found) => found.length);
+  return path ? [...path, one] : [];
+};
+const type = (panel, key) => {
+  let isStopped = false;
+  const stopping = { ...cx, stop_propagation: () => (isStopped = true) };
+  for (const one of pathTo(panel.render(cx), withKeys)) {
+    if (!isStopped) for (const [hear] of called(one, "on_key_down")) hear({ key, modifiers: {} }, stopping);
+  }
+};
 const cards = (panel) => allIn(panel.render(cx)).filter((one) => called(one, "id")[0]?.[0]?.startsWith("home-") && called(one, "border_1").length && called(one, "tooltip")[0][0] !== "Your Claude starts drawing").map((one) => wordsIn(one)[0]);
 const picked = (panel) => {
   const now = panel.homeNow();
@@ -126,6 +139,25 @@ const ready = async (props) => {
   panel.render(cx);
   await settle();
   return panel;
+};
+const inColumn = ({ levels }) => ({ layouts: Object.fromEntries(levels.map(({ key, cards }) => [key, { width: 300, height: 90 * cards.length, cards: Object.fromEntries(cards.map(({ id }, index) => [id, [0, 90 * index]])), lines: {} }])) });
+const laidOut = async () => {
+  const { exec } = herdr;
+  let tell;
+  Object.assign(herdr, {
+    exec: async (command, args, options) => (command === "bun" ? { code: 0, stdout: JSON.stringify(inColumn(JSON.parse(args[1]))), stderr: "" } : exec(command, args, options)),
+    nextCommand: () => new Promise((resolve) => (tell = resolve)),
+  });
+  const panel = await ready();
+  await openCard(panel, "/code/tide");
+  panel.render(cx);
+  await settle();
+  expect(withId(panel.render(cx), "save-picture")).toBeDefined();
+  const hear = async (command) => {
+    tell(command);
+    await settle();
+  };
+  return { panel, hear };
 };
 const jumpToPort = async (panel) => {
   panel.render(cx);
@@ -519,10 +551,10 @@ describe("home and the chart under it", () => {
     expect([panel.isAskingPage(), panel.isSaveMenuOpen]).toEqual([false, false]);
   });
 
-  for (const [name, flag, open] of [
-    ["menu beside Update", "isDrawMenuOpen", (panel) => panel.openDrawMenu(true, cx)],
-    ["save menu", "isSaveMenuOpen", (panel) => panel.openSaveMenu(true, cx)],
-    ["model list", "isModelOpen", (panel) => panel.openModels(true, cx)],
+  for (const [name, flag, open, cursor] of [
+    ["menu beside Update", "isDrawMenuOpen", (panel) => panel.openDrawMenu(true, cx), "drawMenuCursor"],
+    ["save menu", "isSaveMenuOpen", (panel) => panel.openSaveMenu(true, cx), "saveMenuCursor"],
+    ["model list", "isModelOpen", (panel) => panel.openModels(true, cx), "modelCursor"],
   ]) {
     test(`the ${name}, left open, closes when another project comes in view, and the keys work there`, async () => {
       const panel = await ready();
@@ -616,7 +648,34 @@ describe("home and the chart under it", () => {
       panel.render(cx);
       expect([panel[flag], withKeys === terminal]).toEqual([false, true]);
     });
+
+    test(`the ${name} hears the keys again after the focus command, and the panel once it is closed`, async () => {
+      const { panel, hear } = await laidOut();
+      open(panel);
+      const before = panel[cursor];
+      withKeys = {};
+      type(panel, "down");
+      expect(panel[cursor]).toBe(before);
+      await hear("focus");
+      type(panel, "down");
+      expect([panel[flag], panel[cursor]]).toEqual([true, before + 1]);
+      type(panel, "p");
+      expect([panel[flag], panel.isPicking]).toEqual([true, false]);
+      type(panel, "escape");
+      type(panel, "p");
+      expect([panel[flag], panel.isPicking]).toEqual([false, true]);
+    });
   }
+
+  test("the focus command gives the panel the keys with no menu open", async () => {
+    const { panel, hear } = await laidOut();
+    withKeys = {};
+    type(panel, "p");
+    expect(panel.isPicking).toBe(false);
+    await hear("focus");
+    type(panel, "p");
+    expect(panel.isPicking).toBe(true);
+  });
 
   for (const [name, isElsewhere] of Object.entries({ "leaves the keyboard with a terminal that took it meanwhile": true, "takes the keyboard back when nothing else did": false })) {
     test(`a menu that closes on the way ${name}`, async () => {

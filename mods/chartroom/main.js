@@ -118,7 +118,7 @@ export default class Chartroom extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
-        if (command === "focus") this.handle.focus();
+        if (command === "focus") (this.openMenu() ?? this.handle).focus();
         else if (!hasButton()) this.heardReady(command);
         cx.notify();
       }
