@@ -57,12 +57,11 @@ describe("a band's label", () => {
 
   test("is clear of every line on every level of a chart, or leaves the line in sight", async () => {
     const focuses = [null, ...[...chart.nodes].filter(([, node]) => node.kind !== "external").map(([id]) => id)];
+    const shown = ["RIGHT", "DOWN"].flatMap((direction) => focuses.map((focus) => ({ key: `${focus}:${direction}`, level: levelOf(chart, focus), direction }))).filter(({ level }) => level.inside.length);
+    const layouts = await layOutLevels(shown.map(({ key, level, direction }) => elkLevel(key, level, direction)));
     let count = 0;
-    for (const direction of ["RIGHT", "DOWN"]) for (const focus of focuses) {
-      const level = levelOf(chart, focus);
-      if (!level.inside.length) continue;
-      const { k } = await layOutLevels([elkLevel("k", level, direction)]);
-      const laid = fromElk(level, { ...k, direction }, { insideLabel: "Parts" });
+    for (const { key, level, direction } of shown) {
+      const laid = fromElk(level, { ...layouts[key], direction }, { insideLabel: "Parts" });
       for (const one of laid.bands) {
         const [x0, x1] = [one.labelX, one.labelX + widthOf(`${one.label}  ${one.count}`, 11) + 12];
         const crossing = laid.lines.filter(({ points }) => points.some(([x, y], i) => {
