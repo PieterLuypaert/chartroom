@@ -121,6 +121,7 @@ export class Home {
     }
     const isKnown = isLoaded || isThis(this.views.get(context)?.folder, one.on);
     Object.assign(this, { homeAt: one.id, homeError: "", opening: context, drawFor: isDraw ? context : null });
+    this.closeMenus();
     this.handle.focus();
     this.refresh(cx);
     if (isKnown) this.leaveHome();

@@ -665,6 +665,17 @@ describe("home and the chart under it", () => {
       type(panel, "p");
       expect([panel[flag], panel.isPicking]).toEqual([false, true]);
     });
+
+    test(`the ${name} closes when a message opens the chart it is over, and the keys work there`, async () => {
+      const { panel } = await laidOut();
+      open(panel);
+      withKeys = {};
+      panel.openGoal({ kind: "explain", folder: "/code/tide", label: "Tide tables", card: "n:api", focus: null }, cx);
+      await settle();
+      expect([panel.chart.name, panel.selected, panel[flag]]).toEqual(["Tide tables", "n:api", false]);
+      type(panel, "p");
+      expect(panel.isPicking).toBe(true);
+    });
   }
 
   test("the focus command gives the panel the keys with no menu open", async () => {
