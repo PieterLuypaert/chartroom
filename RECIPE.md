@@ -140,7 +140,8 @@ not move, and it goes once asked. When it could not start it says **Try again**,
 the row. Once asked, an 8px box with a 6px accent dot,
 "Your Claude explains <card>" over the wait, then "Explained by your Claude · Sonnet" (the model it ran on), "N lit on the chart" and the Markdown text, its bold titles as headings. For a file: its path, line count and
 routes, each a row that lights under the pointer and opens the file at its line. Then "Uses  N" and "Used by  N", one 28px row per card: icon, name, what the link carries ("3
-links" when nothing is named). Then "Asked  N", at most 8 answer cards (8px radius, `t.background`, accent
+links" when nothing is named). A list of more than 60 is in a box that scrolls by itself, ten and a half rows high, or four and a half when the
+details are under 320px high, so that half a row shows there is more. Then "Asked  N", at most 8 answer cards (8px radius, `t.background`, accent
 frame while lit, at alpha `44` while waiting or replied to): the question in medium with the model it was asked on beside it in 11px `t.dim`
 ("Opus"), then the answer in Markdown, the wait, or "No answer: …" in `t.blocked`; a finished answer that
 names cards adds "3 on the chart: click to light them". The last answer has a framed **Reply** at its right, 22px
@@ -682,6 +683,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   over 150 show only their icon and name, and over 250 only the box, with the summary still in the tooltip
   (`MOST_WORDY` and `MOST_NAMED` in `chart.js`). In `herdr-app check` a level of 150 cards takes about 25 ms, and one of 600 with
   all of them in sight about 30 ms. In the window a draw of 600 cards and 1200 lines takes 1 to 8 ms while you zoom or drag.
+- A row of "Uses" or "Used by" takes about 0.03 ms to draw, so with 800 of them the draw after a pick took over 30 ms. A list of more
+  than 60 (`MOST_ROWS` in `ui-kit.js`) is a `v_virtual_list`, which draws only the rows in sight: with 800
+  that draw takes about 10 ms. Such a list needs a height of its own, so it cannot scroll along with the details; its box keeps the wheel to itself.
 - `exec` returns at most 8 MiB. A chart up to 7 MiB comes with `FIND_MAP`; a bigger one, in parts of 7 MiB
   (`READ_PART`, through `dd`), and only when its stamp (size and when it was written) changed since the last
   read. A part whose stamp is not the first part's means the chart was written again while it was read: it
