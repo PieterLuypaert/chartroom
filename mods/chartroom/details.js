@@ -6,7 +6,7 @@ import { changesSection } from "./changes-details.js";
 import { impactSection, affectedBy, impactButton, impactWords } from "./impact-details.js";
 
 export function detailsView({ t, details, level, chart, onPick, onOpen, ask, explain, impact = null, changes = null, onEdit = null }) {
-  const body = details ? cardDetails(t, details, onPick, onOpen, explain, impact, onEdit) : levelDetails(t, level, chart, changes);
+  const body = details ? cardDetails(t, details, { onPick, onOpen, explain, impact, onEdit, isLow: ask.isLow }) : levelDetails(t, level, chart, changes);
   return v_flex().size_full().min_h(0)
     .child(v_flex().id("details").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(ask.scroll).px(8).py(8)
       .child(v_flex().flex_none().gap(2).children(body))
@@ -28,8 +28,9 @@ function levelDetails(t, level, chart, changes) {
   ];
 }
 
-function cardDetails(t, { card, uses, usedBy }, onPick, onOpen, explain, impact, onEdit) {
+function cardDetails(t, { card, uses, usedBy }, { onPick, onOpen, explain, impact, onEdit, isLow }) {
   const isSource = Boolean(impact?.section);
+  const listed = (title, ends, side) => section(t, { title, ends, side, of: card.id, isLow, onPick });
   return [
     head(t, card.label, kindOf(card).word, card.isOpenable ? openButton(t, card, onOpen) : onEdit ? editButton(t, onEdit) : null),
     text(t, card.summary),
@@ -39,7 +40,7 @@ function cardDetails(t, { card, uses, usedBy }, onPick, onOpen, explain, impact,
     ...affectedBy(t, impact?.affected),
     ...explained(t, explain, card.label),
     ...(card.kind === "file" ? fileFacts(t, card, onEdit) : []),
-    ...(isSource ? [] : [...section(t, "Uses", uses, "to", onPick), ...section(t, "Used by", usedBy, "from", onPick)]),
+    ...(isSource ? [] : [...listed("Uses", uses, "to"), ...listed("Used by", usedBy, "from")]),
   ];
 }
 

@@ -1,5 +1,5 @@
 import { div, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, Scrollbar, v_flex, v_virtual_list } from "gpui-base";
 
 // Herdr draws no asset reached through the link install.sh makes.
 export const ICONS = "mods/workspace-chrome";
@@ -44,14 +44,31 @@ export function chainWords(chain) {
   return [...chain.slice(0, 2), `… ${chain.length - 4} more …`, ...chain.slice(-2)].join(" → ");
 }
 
-export function section(t, title, ends, side, onPick) {
+const MOST_ROWS = 60;
+const BOX_ROWS = 10.5;
+const LOW_BOX_ROWS = 4.5;
+
+export function section(t, { title, ends, side, of, isLow, onPick }) {
   if (!ends.length) return [];
-  return [
-    heading(t, `${title}  ${ends.length}`),
-    ...ends.map(({ card, line }) => h_flex().id(`${side}-${card.id}`).min_h(ROW_HEIGHT).flex_none().px(8).gap(8).items_center().rounded(7)
-      .cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => onPick(card, false, cx))
-      .child(svg(iconOf(card)).size(13).flex_none().text_color(t.muted))
-      .child(div().flex_none().max_w(170).truncate().child(card.label))
-      .child(div().flex_1().min_w(0).truncate().text_size(TYPE.label).text_color(t.dim).child(line.labels.join(" · ") || plural(line.weight, "link")))),
-  ];
+  const rows = ends.length > MOST_ROWS ? [rowsBox(t, { ends, side, of, isLow, onPick })]
+    : ends.map((end) => endRow(t, end, side).on_click((_e, cx) => onPick(end.card, false, cx)));
+  return [heading(t, `${title}  ${ends.length}`), ...rows];
+}
+
+const endRow = (t, { card, line }, side) => h_flex().id(`${side}-${card.id}`).min_h(ROW_HEIGHT).flex_none().px(8).gap(8).items_center().rounded(7)
+  .cursor_pointer().hover((s) => s.bg(t.hover))
+  .child(svg(iconOf(card)).size(13).flex_none().text_color(t.muted))
+  .child(div().flex_none().max_w(170).truncate().child(card.label))
+  .child(div().flex_1().min_w(0).truncate().text_size(TYPE.label).text_color(t.dim).child(line.labels.join(" · ") || plural(line.weight, "link")));
+
+function rowsBox(t, { ends, side, of, isLow, onPick }) {
+  const id = `${side}-rows-${of}`;
+  const rows = v_virtual_list(id, ends.length, ROW_HEIGHT, (index) => ends[index].card.id,
+    (range) => ends.slice(range.start, range.end).map((end) => endRow(t, end, side).w_full()))
+    .size_full()
+    .on_item_click((key, cx) => onPick(ends.find(({ card }) => card.id === key).card, false, cx));
+  return v_flex().id(`${side}-box`).relative().flex_none().h((isLow ? LOW_BOX_ROWS : BOX_ROWS) * ROW_HEIGHT)
+    .on_scroll_wheel((_e, cx) => cx.stop_propagation())
+    .child(rows)
+    .child(Scrollbar.vertical(id).absolute().inset_0());
 }
