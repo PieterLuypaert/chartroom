@@ -138,13 +138,14 @@ describe("a drawing that ends early", () => {
   }, 30000);
 
   test("while updating still says what is new since the last chart, once it is drawn", () => {
+    const changed = 2 * AT_ONCE * BATCH;
     expect(draw()).toBe(0);
-    for (let index = 0; index < 5 * BATCH; index += 1) writeFileSync(join(project, "api", `berth${index}.ts`), `export const berth = "${index}";\n`);
-    expect(draw(["--update"], { FAKE_CLAUDE_LIMIT_AFTER: "2" })).toBe(1);
+    for (let index = 0; index < changed; index += 1) writeFileSync(join(project, "api", `berth${index}.ts`), `export const berth = "${index}";\n`);
+    expect(draw(["--update"], { FAKE_CLAUDE_LIMIT_AFTER: String(AT_ONCE) })).toBe(1);
     expect(read("chart.json").changes).toBeUndefined();
     expect(draw(["--update"])).toBe(0);
-    expect(filesAsked().length).toBeLessThan(5 * BATCH);
-    expect(read("chart.json").changes.length).toBe(5 * BATCH);
+    expect(filesAsked().length).toBeLessThan(changed);
+    expect(read("chart.json").changes.length).toBe(changed);
     expect(read("chart.json").changes.every((one) => one.c === "changed")).toBe(true);
   }, 30000);
 
