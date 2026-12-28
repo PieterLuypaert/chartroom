@@ -29,6 +29,7 @@ import { Keys } from "./keys.js";
 import { keysStrip } from "./keys-view.js";
 import { HeaderView } from "./header-view.js";
 import { DetailsView } from "./details-view.js";
+import { boxRowsIn } from "./ui-kit.js";
 
 const READ_MS = 15000;
 const MAX_VIEWS = 8;
@@ -67,7 +68,7 @@ export default class Chartroom extends View {
     this.detailsFolded = stored(FOLDED_SETTING, false) === true;
     const size = (key) => (typeof stored(key, null) === "number" ? stored(key, null) : null);
     this.detailsDragged = { width: size(DETAILS_WIDTH_SETTING), height: size(DETAILS_HEIGHT_SETTING) };
-    Object.assign(this, { resizing: null, isOnEdge: false });
+    Object.assign(this, { resizing: null, isOnEdge: false, boxRows: boxRowsIn(Infinity) });
     this.question = TextareaState.new({ placeholder: "Ask your Claude about it" });
     this.fitQuestion();
     this.question.on("change", (_e, cx) => cx.notify());

@@ -25,6 +25,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A question that could not be asked, and a reply you began, are still there when you come back to a project. They were lost once you had looked at another one.
 - A saved picture with a line separator (U+2028) in a name or a description no longer crashes Safari.
 - A level with hundreds of cards opens, zooms and moves without "This view could not be re-rendered" in its place. With more than 150 cards in sight a card shows only its icon and name, and with more than 250 only its box; zoom in to read them.
+- Picking a card that hundreds of others use no longer puts "This view could not be re-rendered" in place of the panel. In the details a list of more than 60 cards under "Uses" or "Used by" now scrolls in a box of its own.
 
 ## [1.5.0] - 2026-12-24
 
