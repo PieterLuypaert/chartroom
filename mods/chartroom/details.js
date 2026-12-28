@@ -5,10 +5,10 @@ import { ICONS, TYPE, ROW_HEIGHT, plural, kindOf, section, thin } from "./ui-kit
 import { changesSection } from "./changes-details.js";
 import { impactSection, affectedBy, impactButton, impactWords } from "./impact-details.js";
 
-export function detailsView({ t, details, level, chart, onPick, onOpen, ask, explain, impact = null, changes = null, onEdit = null }) {
-  const body = details ? cardDetails(t, details, { onPick, onOpen, explain, impact, onEdit, isLow: ask.isLow }) : levelDetails(t, level, chart, changes);
+export function detailsView({ t, details, level, chart, onPick, onOpen, ask, explain, boxRows, onSized, impact = null, changes = null, onEdit = null }) {
+  const body = details ? cardDetails(t, details, { onPick, onOpen, explain, impact, onEdit, boxRows }) : levelDetails(t, level, chart, changes);
   return v_flex().size_full().min_h(0)
-    .child(v_flex().id("details").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(ask.scroll).px(8).py(8)
+    .child(v_flex().id("details").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(ask.scroll).on_size_change(onSized).px(8).py(8)
       .child(v_flex().flex_none().gap(2).children(body))
       .children(answers(t, ask)))
     .child(askBox(t, ask));
@@ -28,9 +28,9 @@ function levelDetails(t, level, chart, changes) {
   ];
 }
 
-function cardDetails(t, { card, uses, usedBy }, { onPick, onOpen, explain, impact, onEdit, isLow }) {
+function cardDetails(t, { card, uses, usedBy }, { onPick, onOpen, explain, impact, onEdit, boxRows }) {
   const isSource = Boolean(impact?.section);
-  const listed = (title, ends, side) => section(t, { title, ends, side, of: card.id, isLow, onPick });
+  const listed = (title, ends, side) => section(t, { title, ends, side, of: card.id, boxRows, onPick });
   return [
     head(t, card.label, kindOf(card).word, card.isOpenable ? openButton(t, card, onOpen) : onEdit ? editButton(t, onEdit) : null),
     text(t, card.summary),

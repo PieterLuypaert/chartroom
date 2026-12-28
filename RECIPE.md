@@ -140,8 +140,8 @@ not move, and it goes once asked. When it could not start it says **Try again**,
 the row. Once asked, an 8px box with a 6px accent dot,
 "Your Claude explains <card>" over the wait, then "Explained by your Claude · Sonnet" (the model it ran on), "N lit on the chart" and the Markdown text, its bold titles as headings. For a file: its path, line count and
 routes, each a row that lights under the pointer and opens the file at its line. Then "Uses  N" and "Used by  N", one 28px row per card: icon, name, what the link carries ("3
-links" when nothing is named). A list of more than 60 is in a box that scrolls by itself, ten and a half rows high, or four and a half when the
-details are under 320px high, so that half a row shows there is more. Then "Asked  N", at most 8 answer cards (8px radius, `t.background`, accent
+links" when nothing is named). A list of more than 60 is in a box that scrolls by itself, at most ten and a half rows high, so that half
+a row shows there is more, and lower in low details (`boxRowsIn` in `ui-kit.js`), so that there is always room beside it to scroll the details. Then "Asked  N", at most 8 answer cards (8px radius, `t.background`, accent
 frame while lit, at alpha `44` while waiting or replied to): the question in medium with the model it was asked on beside it in 11px `t.dim`
 ("Opus"), then the answer in Markdown, the wait, or "No answer: …" in `t.blocked`; a finished answer that
 names cards adds "3 on the chart: click to light them". The last answer has a framed **Reply** at its right, 22px

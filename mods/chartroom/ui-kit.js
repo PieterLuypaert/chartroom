@@ -45,12 +45,14 @@ export function chainWords(chain) {
 }
 
 const MOST_ROWS = 60;
-const BOX_ROWS = 10.5;
-const LOW_BOX_ROWS = 4.5;
+const BOX_ROWS = { least: 2.5, most: 10.5 };
+const BESIDE_BOX = 2 * ROW_HEIGHT;
 
-export function section(t, { title, ends, side, of, isLow, onPick }) {
+export const boxRowsIn = (height) => Math.min(BOX_ROWS.most, Math.max(BOX_ROWS.least, Math.floor((height - BESIDE_BOX) / ROW_HEIGHT - 0.5) + 0.5));
+
+export function section(t, { title, ends, side, of, boxRows, onPick }) {
   if (!ends.length) return [];
-  const rows = ends.length > MOST_ROWS ? [rowsBox(t, { ends, side, of, isLow, onPick })]
+  const rows = ends.length > MOST_ROWS ? [rowsBox(t, { ends, side, of, boxRows, onPick })]
     : ends.map((end) => endRow(t, end, side).on_click((_e, cx) => onPick(end.card, false, cx)));
   return [heading(t, `${title}  ${ends.length}`), ...rows];
 }
@@ -61,13 +63,13 @@ const endRow = (t, { card, line }, side) => h_flex().id(`${side}-${card.id}`).mi
   .child(div().flex_none().max_w(170).truncate().child(card.label))
   .child(div().flex_1().min_w(0).truncate().text_size(TYPE.label).text_color(t.dim).child(line.labels.join(" · ") || plural(line.weight, "link")));
 
-function rowsBox(t, { ends, side, of, isLow, onPick }) {
+function rowsBox(t, { ends, side, of, boxRows, onPick }) {
   const id = `${side}-rows-${of}`;
   const rows = v_virtual_list(id, ends.length, ROW_HEIGHT, (index) => ends[index].card.id,
     (range) => ends.slice(range.start, range.end).map((end) => endRow(t, end, side).w_full()))
     .size_full()
     .on_item_click((key, cx) => onPick(ends.find(({ card }) => card.id === key).card, false, cx));
-  return v_flex().id(`${side}-box`).relative().flex_none().h((isLow ? LOW_BOX_ROWS : BOX_ROWS) * ROW_HEIGHT)
+  return v_flex().id(`${side}-box`).relative().flex_none().h(boxRows * ROW_HEIGHT)
     .on_scroll_wheel((_e, cx) => cx.stop_propagation())
     .child(rows)
     .child(Scrollbar.vertical(id).absolute().inset_0());

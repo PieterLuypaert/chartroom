@@ -9,7 +9,7 @@ import { saveIcon } from "./save-icon.js";
 import { saveMenu } from "./saving-view.js";
 import { detailsView } from "./details.js";
 import { ICONS, ZOOM_STEP, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, isFar, store } from "./shared.js";
-import { kindOf, plural } from "./ui-kit.js";
+import { boxRowsIn, kindOf, plural } from "./ui-kit.js";
 
 const LOW_VIEW = 700;
 const LOW_DETAILS = 320;
@@ -30,7 +30,7 @@ export class DetailsView {
     const onPick = (card, isOpening, cx) => this.pick(card, isOpening, cx);
     const explain = { canExplain: Boolean(this.folder) && !isFar(this), record: this.explanation?.card === this.selected ? this.explanation : null, isArriving: Boolean(this.selected) && this.arriving?.key === this.selected, onExplain: (cx) => this.explainSoon(cx, true), onStop: (cx) => this.stopExplaining(cx) };
     const onEdit = details?.card.kind === "file" && this.editorPlace() ? (line, cx) => this.openFile(details.card, line, cx) : null;
-    const aside = detailsView({ t, details, level: view.level, chart: this.chart, onPick, onOpen: (card, cx) => this.open(card, cx), ask: this.askView(), explain, impact: details ? this.impactAsk(details.card, view.level) : null, changes: details ? null : this.changesAsk(view.level), onEdit });
+    const aside = detailsView({ t, details, level: view.level, chart: this.chart, onPick, onOpen: (card, cx) => this.open(card, cx), ask: this.askView(), explain, boxRows: this.boxRows, onSized: (size, cx) => this.detailsSized(size, cx), impact: details ? this.impactAsk(details.card, view.level) : null, changes: details ? null : this.changesAsk(view.level), onEdit });
     const body = isWide ? h_flex() : v_flex();
     const isDragging = Boolean(this.drag && this.didDrag);
     return body.flex_1().min_h(0).min_w(0)
@@ -56,6 +56,13 @@ export class DetailsView {
         .child(aside).child(this.edge(t, true))))
       .when(!isWide && !this.detailsFolded, (el) => el.child(div().flex_none().relative().h(this.detailsShown(false)).border_t(1).border_color(t.border)
         .child(aside).child(this.edge(t, false))));
+  }
+
+  detailsSized(size, cx) {
+    const boxRows = boxRowsIn(this.unzoomed(size).height);
+    if (boxRows === this.boxRows) return;
+    this.boxRows = boxRows;
+    cx.notify();
   }
 
   detailsShown(isWide, isLive = true) {
