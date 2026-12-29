@@ -348,6 +348,37 @@ describe("the impact of a part with parts inside it", () => {
   });
 });
 
+describe("the impact through a connection between two parts", () => {
+  const parts = [["web", null], ["api", null], ["api.queue", "api"], ["jobs", null], ["mail", null]].map(([id, parent]) => ({ id, parent, label: { web: "Website", api: "Server", "api.queue": "Queue", jobs: "Jobs", mail: "Mail" }[id] }));
+  const files = [["web/checkout.ts", "web"], ["web/page.ts", "web"], ["api/orders.ts", "api"], ["api/server.ts", "api"], ["api/queue.ts", "api.queue"], ["jobs/receipts.ts", "jobs"], ["mail/send.ts", "mail"]].map(([p, n]) => ({ p, n, name: p, d: "" }));
+  const uses = (a, b) => ({ a: `f:${a}`, b: `f:${b}`, k: "import", w: 1, labels: ["it"] });
+  const links = [uses("web/checkout.ts", "api/orders.ts"), uses("web/page.ts", "web/checkout.ts"), uses("api/server.ts", "api/orders.ts"), uses("api/orders.ts", "api/queue.ts"), uses("jobs/receipts.ts", "mail/send.ts"), { a: "n:api", b: "n:jobs", k: "link", w: 1, labels: ["receipts, on a queue"] }];
+  const shop = readChart(JSON.stringify({ schema: "chartroom/chart@1", nodes: parts, files, links }));
+  const level = levelOf(shop, null);
+  const lit = (ref, direction = "usedBy") => {
+    const impact = impactOf(shop, ref, { direction });
+    const on = impactOn(shop, level, impact);
+    return { cards: Object.fromEntries([...on.cards].map(([id, one]) => [id, one.steps])), counts: impact.counts, lines: [...on.lines].sort(), chain: (id) => impactChain(shop, impact, on.cards.get(id).ref) };
+  };
+
+  test("goes on to what depends on anything in the part it reaches", () => {
+    const { chain, ...rest } = lit("n:jobs");
+    expect(rest).toEqual({ cards: { "n:api": 1, "n:web": 2 }, counts: { parts: 2, files: 2 }, lines: ["n:api>n:jobs", "n:web>n:api"] });
+    expect(chain("n:web")).toEqual(["web/checkout.ts", "Server", "Jobs"]);
+  });
+
+  test("goes on from a file to what its part, or one around it, is connected to", () => {
+    const { chain, ...rest } = lit("n:web", "uses");
+    expect(rest).toEqual({ cards: { "n:api": 1, "n:jobs": 2, "n:mail": 3 }, counts: { parts: 4, files: 3 }, lines: ["n:api>n:jobs", "n:jobs>n:mail", "n:web>n:api"] });
+    expect(chain("n:jobs")).toEqual(["Jobs", "api/orders.ts", "web/checkout.ts"]);
+    expect(lit("n:api.queue", "uses").cards).toEqual({ "n:jobs": 1, "n:mail": 2 });
+  });
+
+  test("starts from one file as from its part, as the chart cannot tell which file is connected", () => {
+    expect([lit("f:jobs/receipts.ts").cards, lit("f:mail/send.ts").cards, lit("f:api/queue.ts", "uses").cards]).toEqual([{ "n:api": 1, "n:web": 2 }, { "n:jobs": 1, "n:api": 2, "n:web": 3 }, { "n:jobs": 1, "n:mail": 2 }]);
+  });
+});
+
 describe("impactOn", () => {
   const placed = (on) => Object.fromEntries([...on.cards].map(([id, one]) => [id, { steps: one.steps, files: one.files }]));
   test("shows each affected card on a level at its fewest steps, with its files, and the source's cards apart", () => {
