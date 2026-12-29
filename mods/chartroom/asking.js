@@ -1,11 +1,11 @@
 import { exec, notify } from "herdr";
 import { cardIdOn, isExplanationCurrent } from "./level-model.js";
 import { MODELS } from "./models.js";
-import { asksFor, asksFrom, END_ASK, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK, WHY_NOT_ASKED } from "./find.js";
+import { asksFor, asksFrom, CALL_OFF, END_ASK, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK, stopMark, WHY_NOT_ASKED } from "./find.js";
 import { ASK_MODEL, isFar, isOpen, store } from "./shared.js";
 import { suggestionsFor } from "./asking-view.js";
 import { conversationsOf } from "./conversations.js";
-import { waitFor } from "./lookout.js";
+import { stopWaiting, waitFor } from "./lookout.js";
 import { NOT_BEGUN, settled, START_MS } from "./ready.js";
 
 const ASK_POLL_MS = 1500;
@@ -111,8 +111,11 @@ export class Asking {
     this.detailsScroll.scroll_to_item(NEWEST_ANSWER + conversationsOf(this.asksHere())[0].asks.length - 1);
     cx.spawn(async (cx) => {
       try {
+        const script = await this.script("ask.js");
+        if (this.isCalledOff(id)) return;
         const since = Date.now();
-        const started = await exec("sh", ["-c", START_ASK, "ask", folder, await this.script("ask.js"), id, JSON.stringify(asked)]);
+        const started = await exec("sh", ["-c", START_ASK, "ask", folder, script, id, JSON.stringify(asked)]);
+        if (this.isCalledOff(id)) return;
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
         this.changeAsk(folder, id, { sentAt: since });
         tell(folder);
@@ -144,6 +147,7 @@ export class Asking {
   stopAsk(one, cx) {
     const folder = this.folder;
     cx.spawn(async (cx) => {
+      if (!one.pid) await this.callOff({ kind: "ask", folder, id: one.id }, one.id);
       const kept = one.pid ? one : (await asksIn(folder)).find((other) => other.id === one.id);
       const isStopped = await this.stopReading(kept?.pid, folder, `asks/${one.id}`);
       if (!isStopped && !kept) this.changeAsk(folder, one.id, { status: "stopped" });
@@ -155,6 +159,8 @@ export class Asking {
   stopExplaining(cx) {
     const { folder, explanation: one } = this;
     if (one?.status !== "asking") return;
+    const since = this.madeSince(folder, one.card);
+    if (!one.pid && since) return this.callOffExplaining(folder, one.card, since, cx);
     cx.spawn(async (cx) => {
       const isStopped = await this.stopReading(one.pid ?? (await explanationIn(folder, one.card))?.pid, folder, `explains/${explainKey(one.card)}`);
       if (!isStopped) return;
@@ -163,6 +169,35 @@ export class Asking {
       if (this.explanation?.card === one.card) this.explanation = { card: one.card, status: "none" };
       cx.notify();
     });
+  }
+
+  callOffExplaining(folder, card, since, cx) {
+    this.readingEnded(folder, card);
+    this.explanation = { card, status: "none" };
+    cx.notify();
+    const key = explainKey(card);
+    cx.spawn(async (cx) => {
+      await this.callOff({ kind: "explain", folder, card }, stopMark(key, since));
+      const record = await explanationIn(folder, card);
+      if (!(Date.parse(record?.startedAt) >= since) || this.madeSince(folder, card)) return;
+      if (record.status === "asking") await this.stopReading(record.pid, folder, `explains/${key}`);
+      else if (this.folder === folder && this.selected === card) this.explainSoon(cx);
+    });
+  }
+
+  isCalledOff(mark) {
+    return Boolean(this.calledOff?.has(mark));
+  }
+
+  async callOff(waited, mark) {
+    this.calledOff = (this.calledOff ?? new Set()).add(mark);
+    stopWaiting(waited);
+    try {
+      const marked = await exec("sh", ["-c", CALL_OFF, "off", waited.folder, mark]);
+      if (marked.code !== 0) throw new Error(marked.stderr.trim() || `it ended with ${marked.code}`);
+    } catch (error) {
+      console.log(`chartroom: a question in ${waited.folder} could not be called off: ${error.message ?? error}`);
+    }
   }
 
   async stopReading(pid, folder, record) {
@@ -273,9 +308,11 @@ export class Asking {
     const isMade = () => !isAsked && this.madeSince(folder, card) !== null;
     const isHere = () => this.folder === folder && this.chartOn === chartOn;
     const isShown = () => isHere() && this.selected === card && (isAsked || count === this.explainCount);
+    const made = Date.now();
+    const isOff = () => isAsked && this.isCalledOff(stopMark(explainKey(card), made));
     if (isAsked) {
       reading.delete(card);
-      this.explanationsMade().set(makingKey(folder, card), Date.now());
+      this.explanationsMade().set(makingKey(folder, card), made);
     }
     cx.spawn(async (cx) => {
       try {
@@ -298,12 +335,16 @@ export class Asking {
         }
         if (isShown()) this.explanation = { card, status: "asking" };
         cx.notify();
+        const script = await this.script("ask.js");
+        if (isOff()) return;
         const since = Date.now();
-        const started = await exec("sh", ["-c", START_ASK, "explain", folder, await this.script("ask.js"), explainKey(card), JSON.stringify({ explain: true, card, focus })]);
+        const started = await exec("sh", ["-c", START_ASK, "explain", folder, script, explainKey(card), JSON.stringify({ explain: true, card, focus, since: made })]);
+        if (isOff()) return;
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
         waitFor({ kind: "explain", folder, label: chart.name, card, focus, name, since });
         if (this.folder === folder) this.followExplaining(card, cx, since);
       } catch (error) {
+        if (isOff()) return;
         const words = error.message ?? String(error);
         if (isAsked) this.readingEnded(folder, card);
         if (isShown()) {
