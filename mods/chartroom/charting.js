@@ -7,7 +7,7 @@ import { cursorAfter, NO_ROW } from "./dropdown.js";
 import { isUnfinished } from "./drawing-model.js";
 import { waitFor } from "./lookout.js";
 import { levelsToCheck, NO_STEPS, stepsOn } from "./steps-model.js";
-import { MOD, baseName, isOpen, pauseOn } from "./shared.js";
+import { MOD, baseName, isOpen, pauseOn, placeInView } from "./shared.js";
 
 const WATCHED = /\/((chart|graph|progress)\.json|pid)$/;
 
@@ -270,10 +270,18 @@ export class Charting {
   stop(cx) {
     if (!this.isDrawing || !this.folder) return;
     const folder = this.folder;
+    const on = placeInView(this)?.on ?? null;
     cx.spawn(async (cx) => {
-      const stopped = await exec("sh", ["-c", STOP_DRAW, "stop", folder], { on: this.place?.on });
-      if (stopped.code !== 0) notify({ title: "Chartroom", body: `The drawing in ${folder} did not stop: ${stopped.stderr.trim() || "it may have ended already"}`, level: "warning" });
+      try {
+        const stopped = await exec("sh", ["-c", STOP_DRAW, "stop", folder], { on });
+        if (stopped.code !== 0) throw new Error(stopped.stderr.trim() || "it may have ended already");
+        // Its chart is not read again until the terminal is back on that machine.
+        if (this.folder === folder && placeInView(this) !== this.place) this.isDrawing = false;
+      } catch (error) {
+        notify({ title: "Chartroom", body: `The drawing in ${folder} did not stop: ${error.message ?? error}`, level: "warning" });
+      }
       this.refresh(cx);
+      cx.notify();
     });
   }
 

@@ -3189,6 +3189,54 @@ describe("a chart in view with the terminal on a machine that does not answer", 
     expect(ran.map(([name, { space, folder }]) => [name, space, folder])).toEqual([["tab.new", "s1", "/code/tide"]]);
     expect(panel.statusNote).toBe("");
   });
+
+  describe("and Stop", () => {
+    const draws = (folder) => Object.assign((disk[folder] ??= {}), { isDrawing: true, progress: { step: "describe", isUpdate: true, done: 1, total: 9, files: 9, kept: 1, startedAt: before(0) } });
+
+    test("ends the drawing on this computer, and the panel no longer says it draws", async () => {
+      draws("/code/tide");
+      const panel = await left({ focus: null });
+      expect(words(panel)).toContain("Stop");
+      press(panel, "s");
+      await settle();
+      expect([askedFor(STOP_DRAW), disk["/code/tide"].isDrawing, said]).toEqual([[["/code/tide", null]], false, []]);
+      expect([panel.isDrawing, words(panel).includes("Stop"), panel.chart.name]).toEqual([false, false, "Tide tables"]);
+    });
+
+    test("says so when it cannot reach the machine of the drawing", async () => {
+      herdr.spaces().push({ id: "s5", name: "beacon", folder: "/srv/beacon", machine: "laptop", active: false, tabs: [] });
+      disk["/srv/beacon"] = { chart: chartOf("Beacon", 3) };
+      draws("/srv/beacon");
+      const panel = await ready();
+      panel.pin({ folder: "/srv/beacon", on: "laptop", label: "beacon" }, cx);
+      await drawn(panel);
+      expect([panel.chartOn, panel.isDrawing]).toEqual(["laptop", true]);
+      const { exec } = herdr;
+      herdr.exec = (command, args, options) => (options?.on === "laptop" ? Promise.reject(new Error("no route to laptop")) : exec(command, args, options));
+      panel.stop(cx);
+      await settle();
+      expect(said).toEqual([{ title: "Chartroom", body: "The drawing in /srv/beacon did not stop: no route to laptop", level: "warning" }]);
+      expect(panel.isDrawing).toBe(true);
+    });
+
+    test("ends a first drawing here, also after a chart of another machine was in view", async () => {
+      disk["/srv/beacon"] = { chart: chartOf("Beacon", 3) };
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      panel.pin({ folder: "/srv/beacon", on: "laptop", label: "beacon" }, cx);
+      await drawn(panel);
+      expect([panel.chart.name, panel.chartOn]).toEqual(["Beacon", "laptop"]);
+      panel.pin({ folder: "/code/harbour", on: null, label: "harbour" }, cx);
+      await drawn(panel);
+      expect([panel.chart, panel.kind]).toEqual([null, "none"]);
+      panel.draw(cx);
+      for (let turn = 0; turn < 40 && !panel.isDrawing; turn += 1) await Promise.resolve();
+      expect([started, panel.isDrawing]).toEqual([["/code/harbour"], true]);
+      panel.stop(cx);
+      await settle();
+      expect(askedFor(STOP_DRAW)).toEqual([["/code/harbour", null]]);
+    });
+  });
 });
 
 describe("a chart that cannot be read", () => {
