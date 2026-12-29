@@ -11,19 +11,32 @@ function sharedParts(a, b) {
   return shared;
 }
 
+// An __init__.py that nothing imports as a package is only there, and the files beside it are scripts.
+function packagesUsed(python) {
+  const used = new Set();
+  for (const file of python) {
+    for (const { spec, names } of file.imports ?? []) {
+      if (spec.startsWith(".")) used.add(dirOf(file.path));
+      for (const name of [...spec.split("."), ...names]) used.add(`${file.repo}|${name}`);
+    }
+  }
+  return (dir, repo) => used.has(dir) || used.has(`${repo}|${partsOf(dir).at(-1)}`);
+}
+
 // Every ending of a path is a name it can be imported by, from the folder that ending starts in.
 export function pythonIndex(files) {
   const python = files.filter((file) => file.lang === "python");
   const paths = new Set(python.map((file) => file.path));
   const modules = new Map();
+  const isUsed = packagesUsed(python);
   for (const file of python) {
     const isPackage = /(^|\/)__init__\.py$/.test(file.path);
     const parts = partsOf(isPackage ? dirOf(file.path) : file.path.replace(/\.py$/, "")).slice(partsOf(file.repo ?? "").length);
     const rootAt = (start) => joinPath(file.repo, ...parts.slice(0, start));
     for (let start = 0; start < parts.length; start += 1) {
       const root = rootAt(start);
-      // A script imports what is beside it by its bare name, a module in a package does not.
-      if (parts.length - start === 1 && paths.has(joinPath(root, "__init__.py"))) continue;
+      // A script imports what is beside it by its bare name, a module in a package does not. The top of a repository is where scripts and tests run.
+      if (start > 0 && parts.length - start === 1 && paths.has(joinPath(root, "__init__.py")) && isUsed(root, file.repo)) continue;
       push(modules, `${file.repo}|${parts.slice(start).join(".")}`, { path: file.path, root });
     }
   }
