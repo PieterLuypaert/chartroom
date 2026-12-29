@@ -75,17 +75,22 @@ export class Levels {
     return `${this.chartVersion}:${focus ?? ""}:${direction}`;
   }
 
+  // A project without a chart, or one still being read, has the version of the chart before it.
+  isOnLevel(chart, key) {
+    return chart === this.chart && key === this.levelKey(this.focus, this.direction());
+  }
+
   lay(levels, cx) {
     const wanted = levels.filter((one) => !this.layouts.has(one.key) && !this.laying.has(one.key));
     if (!wanted.length) return;
     for (const one of wanted) this.laying.add(one.key);
-    const version = this.chartVersion;
+    const { chart, chartVersion: version } = this;
     cx.spawn(async (cx) => {
       try {
         const layouts = await this.laidByElk(wanted.map((one) => elkLevel(one.key, one.level, one.direction)));
         if (version !== this.chartVersion) return;
         for (const one of wanted) this.layouts.set(one.key, layouts[one.key] ?? { error: "ELK sent no layout for it" });
-        if (wanted.some((one) => one.key === this.levelKey(this.focus, this.direction()))) {
+        if (wanted.some((one) => this.isOnLevel(chart, one.key))) {
           this.enter(cx);
           this.reveal(this.selected);
           this.layAhead(cx);
