@@ -2,15 +2,15 @@ import { explainKey } from "./find.js";
 import { keyOf } from "./home-model.js";
 import { undescribedAfter, undescribedWords } from "./drawing-model.js";
 
-const START_MS = 20 * 1000;
+export const START_MS = 20 * 1000;
 const LONGEST_ANSWER_MS = 31 * 60 * 1000;
 const LONGEST_QUESTION = 80;
 const MOST_TARGETS = 20;
-const NOT_BEGUN = "It ended before it began.";
+export const NOT_BEGUN = "It ended before it began.";
 const NOT_DONE = "It ended before it was done.";
 
 export function settled(record, now = Date.now()) {
-  const isLost = record?.status === "asking" && now - Date.parse(record.startedAt) > LONGEST_ANSWER_MS;
+  const isLost = record?.status === "asking" && !record.isRunning && now - Date.parse(record.startedAt) > LONGEST_ANSWER_MS;
   return isLost ? { ...record, status: "failed", error: "it stopped before it was done" } : record;
 }
 

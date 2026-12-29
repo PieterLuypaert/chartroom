@@ -57,6 +57,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - The impact of a part covers the parts inside it, so it agrees with "Used by" and "Uses". It could say that nothing depends on it.
 - `a` unfolds the details before it puts the cursor in the question box. With the details folded, the keys stopped working.
 - A saved picture or web page only replaces the same view of the same chart. The answers to one question about two cards, and two projects with a chart of the same name, replaced each other's.
+- An answer that takes more than half an hour, because the computer slept meanwhile, is shown when it comes. The question said "it stopped before it was done" for good.
 
 ## [1.5.0] - 2026-12-24
 

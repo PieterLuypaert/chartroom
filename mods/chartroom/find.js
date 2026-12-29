@@ -3,6 +3,10 @@ const FUNCTIONS = [
   'charted() { up "$1" \'[ -f "$f/.chartroom/chart.json" ]\'; };',
   'nearest() { start=${1%/}; top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null); up "$1" \'[ -f "$f/.chartroom/chart.json" ] || { [ -d "$f/.chartroom" ] && { [ "$f" = "$start" ] || [ "$f" = "$top" ]; }; }\'; };',
   'drawing() { p=$(cat "$1/pid" 2>/dev/null) && kill -0 "$p" 2>/dev/null && ps -p "$p" -o command= 2>/dev/null | grep -q "draw/draw.js"; };',
+  'last() { if [ -f "$1" ]; then tail -n 4 "$1" | tr "\\n" " " | cut -c 1-400 | tr -d "\\n"; fi; };',
+  'asking() { r=; [ -f "$1" ] && r=$(tr -d "\\n" < "$1") && case "$r" in (*\\"status\\":\\"asking\\"*) ;; (*) false ;; esac; };',
+  'answering() { asking "$1" && p=$(printf "%s\\n" "$r" | sed -n "s/.*\\"pid\\":\\([0-9][0-9]*\\).*/\\1/p") && [ -n "$p" ] && ps -p "$p" -o command= 2>/dev/null | grep -q "draw/ask.js"; };',
+  'answer() { if answering "$1"; then printf "running "; fi; [ -z "$r" ] || printf "%s\\n" "$r"; };',
   'stamp() { stat -c "%s:%Y" "$1" 2>/dev/null || stat -f "%z:%m" "$1"; };',
 ].join(" ");
 
@@ -73,10 +77,9 @@ if [ -n "$r" ] && drawing "$c"; then echo running; else echo idle; fi;
 if [ -n "$r" ] && [ -f "$c/progress.json" ]; then tr -d "\\n" < "$c/progress.json"; fi; printf "\\n";
 if [ -n "$r" ] && [ -f "$c/chart.json" ]; then head -c ${ABOUT_BYTES} "$c/chart.json" | tr -d "\\n"; fi; printf "\\n"; done`;
 
-export const FIND_ENDED = `${FUNCTIONS} while [ "$#" -gt 1 ]; do c="$1/.chartroom";
-if [ ! -d "$1" ]; then echo gone; elif [ "$2" = progress.json ] && drawing "$c"; then echo running; else echo idle; fi;
-if [ -f "$c/$2" ]; then tr -d "\\n" < "$c/$2"; fi; printf "\\n";
-if [ "$2" = progress.json ] && [ -f "$c/draw.log" ]; then tail -n 4 "$c/draw.log" | tr "\\n" " " | cut -c 1-400 | tr -d "\\n"; fi; printf "\\n";
+export const FIND_ENDED = `${FUNCTIONS} while [ "$#" -gt 1 ]; do c="$1/.chartroom"; l="$c/asks/$(basename "$2" .json).log"; [ "$2" != progress.json ] || l="$c/draw.log";
+if [ ! -d "$1" ]; then echo gone; elif [ "$2" = progress.json ] && drawing "$c"; then echo running; elif answering "$c/$2"; then echo running; else echo idle; fi;
+if [ -f "$c/$2" ]; then tr -d "\\n" < "$c/$2"; fi; printf "\\n"; last "$l"; printf "\\n";
 if [ "$2" = progress.json ] && [ -f "$c/chart.json" ]; then head -c ${ABOUT_BYTES} "$c/chart.json" | tr -d "\\n"; fi; printf "\\n"; shift 2; done`;
 
 export const START_DRAW = `${FUNCTIONS} [ "\${1%/}" != "\${HOME%/}" ] || { echo "the home folder is not a project: pick one" >&2; exit 4; };
@@ -175,16 +178,25 @@ export const START_ASK = `command -v bun >/dev/null 2>&1 || { echo "bun is not o
 [ -f "$2" ] || { echo "there is no $2: run install.sh again" >&2; exit 4; };
 cd "$1" && mkdir -p .chartroom/asks && (nohup bun "$2" "$1" "$3" "$4" </dev/null >".chartroom/asks/$3.log" 2>&1 &) && echo started`;
 
-export const FIND_ASKS = 'ls -t "$1/.chartroom/asks" 2>/dev/null | grep -E "^[0-9]+\\.json$" | head -n 200 | while IFS= read -r n; do tr -d "\\n" < "$1/.chartroom/asks/$n"; printf "\\n"; done';
+export const FIND_ASKS = `${FUNCTIONS} ls -t "$1/.chartroom/asks" 2>/dev/null | grep -E "^[0-9]+\\.json$" | head -n 200 | while IFS= read -r n; do answer "$1/.chartroom/asks/$n"; done`;
 
 export const STOP_ASK = 'ps -p "$1" -o command= 2>/dev/null | grep -q "draw/ask.js" || { echo "that question is answered already" >&2; exit 1; }; kill "$1"';
+
+// A restart of the computer takes the process along, but not the record that says it still answers.
+export const END_ASK = `${FUNCTIONS} f="$1/.chartroom/$2.json"; ! answering "$f" && asking "$f" || exit 1;
+sed 's/"status":"asking"/"status":"stopped"/' "$f" > "$f.tmp" && mv "$f.tmp" "$f"`;
+
+export const WHY_NOT_ASKED = `${FUNCTIONS} last "$1/.chartroom/asks/$2.log"`;
+
+const RUNNING = "running ";
 
 export function asksFrom(stdout) {
   const asks = [];
   for (const line of stdout.split("\n")) {
     if (!line.trim()) continue;
+    const isRunning = line.startsWith(RUNNING);
     try {
-      asks.push(JSON.parse(line));
+      asks.push({ ...JSON.parse(isRunning ? line.slice(RUNNING.length) : line), ...(isRunning && { isRunning }) });
     } catch (error) {
       console.log(`chartroom: an answer was left out, as it is not JSON yet: ${error.message}`);
     }
@@ -220,4 +232,4 @@ export function explainKey(card) {
   return hash.toString(16).padStart(8, "0");
 }
 
-export const FIND_EXPLAIN = 'cat "$1/.chartroom/explains/$2.json" 2>/dev/null || true';
+export const FIND_EXPLAIN = `${FUNCTIONS} answer "$1/.chartroom/explains/$2.json"`;
