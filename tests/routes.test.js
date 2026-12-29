@@ -1,0 +1,37 @@
+import { describe, expect, test } from "bun:test";
+import { connect } from "../draw/connect.js";
+import { extract } from "../draw/extract.js";
+import { resolverFor } from "../draw/resolve.js";
+
+const read = (sources) => {
+  const files = Object.entries(sources).map(([path, text]) => ({ path, repo: "", ...extract(path, text) }));
+  const { routes, links } = connect(files, resolverFor(files));
+  return { routes: routes.map((route) => `${route.m} ${route.p}`), http: links.filter((link) => link.k === "http").map((link) => `${link.b} ${link.labels.join(", ")}`) };
+};
+const routesOf = (path, text) => extract(path, text).routes.map((route) => `${route.m} ${route.p}`);
+const requestsOf = (path, text) => extract(path, text).requests.map((request) => `${request.m} ${request.path}`);
+
+describe("what is commented out", () => {
+  const cases = {
+    "a.py": ["# @app.get('/orders/old')\n# client.get('/ports/old')\n", "@app.get('/orders')  # @app.get('/orders/old')\ndef all(): client.get('/ports')  # client.get('/ports/old')\n"],
+    "a.go": ['// r.GET("/orders/old", old)\n/* r.GET("/orders/older", old)\nhttp.Get("http://localhost/ports/old") */\n', 'r.GET("/orders", all) // r.GET("/orders/old", old)\nhttp.Get("http://localhost/ports")\n'],
+    "a.php": ["<?php\n// #[Route('/orders/old')]\n# #[Route('/orders/old')]\n/* #[Route('/orders/older')] */\n/** #[Route('/orders/oldest')] */\n", "#[Route('/orders', methods: ['GET'])]\n"],
+  };
+  for (const [path, [old, code]] of Object.entries(cases)) {
+    test(`gives no endpoint and no request in ${path.slice(2)}, and every line keeps its number`, () => {
+      expect([routesOf(path, old), requestsOf(path, old)]).toEqual([[], []]);
+      expect([routesOf(path, old + code), requestsOf(path, old + code)]).toEqual([["GET /orders"], path === "a.php" ? [] : ["GET /ports"]]);
+      expect(extract(path, old + code).routes[0].line).toBe(old.split("\n").length);
+    });
+  }
+
+  test("is told from a # or // inside a string", () => {
+    expect(requestsOf("a.py", `x = "# no comment"; client.get("http://localhost/ports#top"); s = '''\n# text "quoted"\n'''; client.get('/orders')\n`)).toEqual(["GET /ports", "GET /orders"]);
+    expect(routesOf("a.go", 'docs := "http://ports.test"; r.GET("/ports", all); raw := `// "`; r.GET("/orders", all); c := \'"\'; r.GET("/tides", all)\n')).toEqual(["GET /ports", "GET /orders", "GET /tides"]);
+    expect(routesOf("a.php", `<a href=http://ports.test>it's</a> <?php $a = 'http://x'; $b = "# \\" //"; $c = <<<SQL\n  it's # here\n  SQL; ?> don't // <?php\n// #[Route('/old')]\n#[Route('/orders', methods: ['GET'])] ?>\nit's <?php\n// #[Route('/old')]\n`)).toEqual(["GET /orders"]);
+  });
+
+  test("still holds Symfony's @Route in a doc comment", () => {
+    expect(routesOf("a.php", '<?php\n/**\n * Shows // one.\n * @Route("/orders/{id}", methods={"GET"})\n */\n')).toEqual(["GET /orders/:id"]);
+  });
+});

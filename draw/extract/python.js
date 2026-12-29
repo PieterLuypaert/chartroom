@@ -1,12 +1,14 @@
 import { addressAt, pythonStringAt } from "./address.js";
+import { withoutPythonComments } from "./comments.js";
 import { all, lineFinder, methodsIn, urlOf } from "./text.js";
 
-export function extractPython(_path, text) {
+export function extractPython(_path, source) {
+  const text = withoutPythonComments(source);
   const lineAt = lineFinder(text);
   const imports = [];
   // `from x import (a,\n b)` runs over lines, as Black and Ruff write long imports.
   for (const m of all(/^[ \t]*from\s+(\.*[\w.]*)\s+import\s+(\([^)]*\)|[^\n]*)/gm, text)) {
-    const names = m[2].replace(/[()\\]/g, " ").replace(/#.*$/gm, "").split(/[,\n]/).map((name) => name.trim().split(/\s+as\s+/)[0]).filter((name) => /^[\w*]+$/.test(name));
+    const names = m[2].replace(/[()\\]/g, " ").split(/[,\n]/).map((name) => name.trim().split(/\s+as\s+/)[0]).filter((name) => /^[\w*]+$/.test(name));
     imports.push({ spec: m[1], names });
   }
   for (const m of all(/^[ \t]*import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*)/gm, text)) {
