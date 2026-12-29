@@ -69,3 +69,27 @@ describe("PHP classes of one namespace", () => {
     expect((await read({ ...files, "app/Forum/User.php": php("App\\Forum", "use App\\Models;\nclass User extends Models\\Post { function a(): Mail\\Sent {} }") })).links).toEqual(["app/Forum/User.php > app/Forum/Mail/Sent.php", "app/Forum/User.php > app/Models/Post.php"]);
   });
 });
+
+describe("Go modules of one repository", () => {
+  const files = { "shared/money/money.go": "package money\n\nfunc Add() {}\n", "api/main.go": 'package main\n\nimport (\n\t"example.com/shop/shared/money"\n\t"github.com/gin-gonic/gin"\n)\n' };
+  const found = { links: ["api/main.go > shared/money/money.go"], packages: ["github.com/gin-gonic/gin"] };
+
+  test("lead to each other with a replace", async () => {
+    expect(await read({ ...files, "shared/go.mod": "module example.com/shop/shared\n", "api/go.mod": "module example.com/shop/api\n\nreplace example.com/shop/shared => ../shared\n" })).toEqual(found);
+    expect(await read({ ...files, "shared/go.mod": "module example.com/fork\n", "api/go.mod": "module example.com/shop/api\n\nreplace (\n\texample.com/other v1.2.0 => github.com/x/y v1.0.0\n\texample.com/shop/shared v0.0.0 => ../shared // ours\n)\n" })).toEqual(found);
+  });
+
+  test("stay a package when the replace leads out of the repository", async () => {
+    expect(await read({ "go.mod": "module shop\n\nreplace github.com/x/money => ../money\n", "main.go": 'package main\n\nimport "github.com/x/money/coins"\n' })).toEqual({ links: [], packages: ["github.com/x/money"] });
+  });
+
+  test("lead to the nearest of two with one name", async () => {
+    const app = (name) => ({ [`${name}/go.mod`]: "module example\n", [`${name}/main.go`]: 'package main\n\nimport "example/db"\n', [`${name}/db/db.go`]: "package db\n" });
+    expect((await read({ ...app("a"), ...app("b") })).links).toEqual(["a/main.go > a/db/db.go", "b/main.go > b/db/db.go"]);
+  });
+
+  test("lead to each other with a go.work, also when one lies in the other", async () => {
+    expect(await read({ ...files, "go.work": "go 1.22\n\nuse (\n\t./api\n\t./shared\n)\n", "shared/go.mod": "module example.com/shop/shared\n", "api/go.mod": "module example.com/shop/api\n" })).toEqual(found);
+    expect(await read({ ...files, "go.mod": "module example.com/shop\n", "shared/go.mod": "module example.com/shop/shared\n" })).toEqual(found);
+  });
+});

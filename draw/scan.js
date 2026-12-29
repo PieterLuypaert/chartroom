@@ -6,7 +6,7 @@ import { connect } from "./connect.js";
 import { resolverFor } from "./resolve.js";
 import { csprojOf } from "./resolve/csharp.js";
 import { dartPackageOf } from "./resolve/dart.js";
-import { goModuleOf } from "./resolve/go.js";
+import { goModulesOf } from "./resolve/go.js";
 import { aliasesOf } from "./resolve/js.js";
 import { dirOf } from "./resolve/paths.js";
 import { psr4Of } from "./resolve/php.js";
@@ -130,10 +130,8 @@ async function configsOf(root, paths) {
     if (read === null) continue;
     const text = withoutMark(read);
     const dir = dirOf(path);
-    if (path.endsWith("go.mod")) {
-      const module = goModuleOf(text, dir);
-      if (module) goModules.push(module);
-    } else if (path.endsWith("composer.json")) psr4.push(...psr4Of(text, dir));
+    if (path.endsWith("go.mod")) goModules.push(...goModulesOf(text, dir));
+    else if (path.endsWith("composer.json")) psr4.push(...psr4Of(text, dir));
     else if (path.endsWith("Cargo.toml")) {
       const crate = cargoCrateOf(text, dir);
       if (crate) crates.push(crate);
