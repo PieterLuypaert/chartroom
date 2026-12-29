@@ -1,4 +1,4 @@
-import { addressAt, jsStringAt } from "./address.js";
+import { addressAt, argumentsAfter, jsStringAt } from "./address.js";
 import { withoutJsComments } from "./js-comments.js";
 import { all, lineFinder, METHODS, urlOf } from "./text.js";
 
@@ -8,6 +8,7 @@ const MADE = new RegExp(String.raw`\b(?:const|let|var)\s+([\w$]+)\s*(?::[^=\n]+)
 const MOUNTED = new RegExp(String.raw`\.(?:use|route)\(\s*(['"\x60])(\/[^'"\x60]*)\1\s*,${ARGUMENTS}\)`, "g");
 const FETCHED = new RegExp(String.raw`\b(?:fetch|\$fetch|ofetch|useFetch)${TYPED}\(`, "g");
 const ASKED = new RegExp(String.raw`\b(axios|ky|got|api|apiClient|client|http|request|instance|\$api)\.(get|post|put|patch|delete)${TYPED}\(`, "g");
+const METHOD_NAMED = /(?<![\w$.])(['"]?)method\1\s*:\s*(['"`])(\w+)\2/g;
 
 export function extractJs(path, source) {
   const text = withoutJsComments(source);
@@ -82,9 +83,14 @@ function nextPath(folders) {
 }
 
 function methodOfFetch(text, end) {
-  const closes = text.indexOf(")", end);
-  const method = /method:\s*['"](\w+)['"]/.exec(text.slice(end, closes < 0 ? text.length : closes))?.[1]?.toUpperCase();
-  return METHODS.includes(method) ? method : "ANY";
+  const options = argumentsAfter(text, end);
+  if (!options) return "ANY";
+  const { all: whole, outer } = options;
+  const isWritten = /^\s*,\s*\{/.test(whole);
+  if (/^[\s,]*$/.test(whole) || (isWritten && !/\.\.\.|\bmethod\b/.test(outer))) return "GET";
+  const named = new Set(all(METHOD_NAMED, isWritten && /\bmethod\b/.test(outer) ? outer : whole).map((m) => m[3].toUpperCase()));
+  const [method] = named;
+  return named.size === 1 && METHODS.includes(method) ? method : "ANY";
 }
 
 function jsRequests(text, made) {

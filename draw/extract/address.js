@@ -65,3 +65,19 @@ export function pythonStringAt(text, start) {
   }
   return null;
 }
+
+// The rest of a call's arguments, and the same without what is inside a second pair of brackets.
+export function argumentsAfter(text, from) {
+  let outer = "";
+  let depth = 0;
+  for (let at = from; at < text.length; at += 1) {
+    const char = text[at];
+    if (char === ")" && !depth) return { all: text.slice(from, at), outer };
+    if (/[([{]/.test(char)) depth += 1;
+    const end = char === "`" ? endOfTemplate(text, at) : char === '"' || char === "'" ? endOfQuoted(text, at) : at + 1;
+    if (depth < 2) outer += text.slice(at, end);
+    if (/[)\]}]/.test(char)) depth -= 1;
+    at = end - 1;
+  }
+  return null;
+}

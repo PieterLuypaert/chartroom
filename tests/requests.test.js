@@ -11,9 +11,30 @@ const asks = (code, path = "web.ts") => extract(path, code).requests.map(({ m, h
 const SERVER = "app.post('/orders', create);\napp.get('/orders', all);\napp.get('/orders/:id', one);\napp.delete('/orders/:id', remove);\n";
 const answers = (code, path = "web.ts") => linked({ "server.ts": SERVER, [path]: code });
 
+describe("the method of a fetch", () => {
+  test("is GET when it names none, also when another method answers first or in another file", () => {
+    expect(answers("const orders = await fetch('/orders').then((r) => r.json());")).toEqual(["server.ts GET /orders"]);
+    expect(linked({ "a.ts": "app.post('/orders', create);", "b.ts": "app.get('/orders', all);", "web.ts": "fetch('/orders', { headers: { method: 'x' } });" })).toEqual(["b.ts GET /orders"]);
+    for (const call of ["fetch('/orders')", "fetch('/orders', { headers })", "fetch('/orders', { body: JSON.stringify({ method: 'POST' }) })", "$fetch('/orders', {})", "fetch('/orders',)"]) expect([call, asks(call)]).toEqual([call, ["GET /orders"]]);
+  });
+
+  test("is read wherever it stands in the options", () => {
+    expect(answers("await fetch(`/orders/${id}`, {\n  headers: { Authorization: `Bearer ${getToken()}` },\n  method: 'DELETE',\n});")).toEqual(["server.ts DELETE /orders/:id"]);
+    for (const call of ["fetch('/orders', { method: 'POST' })", "fetch('/orders', { body: f(')', a(b)), method: \"post\" })", "fetch('/orders', { 'method': `POST` })", "fetch('/orders', withToken({ method: 'POST' }))", "fetch('/orders', { ...base, method: 'POST' as const })"]) {
+      expect([call, asks(call)]).toEqual([call, ["POST /orders"]]);
+    }
+  });
+
+  test("counts as any when it is a variable or can come from one", () => {
+    for (const options of ["{ method }", "{ method: verb }", "{ method: isNew ? 'POST' : 'PUT' }", "options", "{ ...options }", "isNew ? { method: 'POST' } : { method: 'PUT' }", "{ method: 'HEAD' }"]) {
+      expect([options, asks(`fetch('/orders', ${options})`)]).toEqual([options, ["ANY /orders"]]);
+    }
+  });
+});
+
 describe("the address of a request", () => {
   test("holds a variable part with a quote in it", () => {
-    for (const [call, to] of [["axios.get(`/orders?page=${page ?? ''}`)", "GET /orders"], ["axios.get(`/orders/${params.get('id')}`)", "GET /orders/:id"], ['axios.get(`/orders/${id ? id : "new"}`)', "GET /orders/:id"], ["axios.get(`/orders/${`${a}-${b['x']}`}`)", "GET /orders/:id"]]) {
+    for (const [call, to] of [["fetch(`/orders?ids=${ids.join(',')}`)", "GET /orders"], ["axios.get(`/orders?page=${page ?? ''}`)", "GET /orders"], ["axios.get(`/orders/${params.get('id')}`)", "GET /orders/:id"], ['axios.get(`/orders/${id ? id : "new"}`)', "GET /orders/:id"], ["axios.get(`/orders/${`${a}-${b['x']}`}`)", "GET /orders/:id"]]) {
       expect([call, answers(call)]).toEqual([call, [`server.ts ${to}`]]);
     }
     for (const call of [`client.get(f"/orders/{order['id']}")`, `client.get(f"/orders/{order["id"]}")`, `requests.get(f'{BASE}/orders/{ids["a"]}?full={"yes"}')`]) expect([call, answers(call, "tests/test_orders.py")]).toEqual([call, ["server.ts GET /orders/:id"]]);
@@ -39,7 +60,7 @@ describe("the address of a request", () => {
   });
 
   test("ends where its quote does, whatever comes after", () => {
-    expect(asks("axios.get(`/orders/${id`);\naxios.get('/ports');")).toContain("GET /ports");
+    expect(asks("fetch(`/orders/${id`);\nfetch('/ports');")).toContain("GET /ports");
     expect(asks('client.get(f"/orders/{id")\nclient.get("/ports")\nclient.get("""/tides""")\n', "a.py")).toEqual(["GET /ports", "GET /tides"]);
   });
 });
