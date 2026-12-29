@@ -54,10 +54,12 @@ export function homeOf({ sources, found, here }) {
   const entries = new Map();
   let lastId = null;
   let isPending = false;
+  let isPendingHere = false;
   for (const source of sources) {
     const answer = found.get(keyOf(source));
     if (!answer && !source.known) {
       isPending = true;
+      isPendingHere ||= source.on === null;
       continue;
     }
     if (answer && !answer.error && !answer.root && !source.isOpenSpace) continue;
@@ -71,7 +73,7 @@ export function homeOf({ sources, found, here }) {
   const charts = all.filter((one) => one.hasChart || one.isDrawing).sort(newestFirst);
   for (const one of charts) one.isTwin = charts.some((other) => other !== one && other.label === one.label);
   const others = all.filter((one) => !one.hasChart && !one.isDrawing).sort((a, b) => Number(b.isHere) - Number(a.isHere));
-  return { charts, others, lastId, hereId: around?.id ?? null, isPending, items: [...charts.map((one) => one.id), ...others.map((one) => one.id), CHOOSE] };
+  return { charts, others, lastId, hereId: around?.id ?? null, isPending, isPendingHere, items: [...charts.map((one) => one.id), ...others.map((one) => one.id), CHOOSE] };
 }
 
 export const atOf = (home, at) => (home.items.includes(at) ? at : home.lastId ?? home.hereId ?? home.items[0]);

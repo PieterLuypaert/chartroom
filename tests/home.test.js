@@ -2821,3 +2821,269 @@ describe("the levels laid out ahead", () => {
     }
   });
 });
+
+describe("a machine that does not answer", () => {
+  let answer;
+  const hangOn = (script) => {
+    const { exec } = herdr;
+    herdr.exec = (command, args, options) => (options?.on === "laptop" && args[1] === script ? new Promise((resolve) => (answer = resolve)) : exec(command, args, options));
+  };
+  const go = async (panel, folder, on) => {
+    panel.pin({ folder, on, label: folder }, cx);
+    await settle();
+    panel.render(cx);
+    await settle();
+  };
+
+  test("holds up no chart of this computer, and what it answers later is dropped", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    hangOn(FIND_MAP);
+    await go(panel, "/code/lighthouse", "laptop");
+    expect(panel.isReading).toBe(true);
+    await go(panel, "/code/ferry", null);
+    expect([panel.chart.name, panel.folder, panel.isReading]).toEqual(["Ferry planner", "/code/ferry", false]);
+    const { chart } = disk["/code/lighthouse"];
+    answer({ code: 0, stderr: "", stdout: ["/code/lighthouse", "idle", "", "", `chartroom ${chart.length}:1`, chart].join("\n") });
+    await settle();
+    expect([panel.chart.name, panel.folder]).toEqual(["Ferry planner", "/code/ferry"]);
+  });
+
+  test("holds up no click on a card of this computer after one on its own", async () => {
+    memory.set("chartroom.charts", JSON.stringify([{ folder: "/srv/beacon", on: "laptop", name: "Beacon", summary: "", files: 9, drawnAt: before(3) }]));
+    disk["/srv/beacon"] = { chart: chartOf("Beacon", 3) };
+    hangOn(FIND_MAP);
+    const panel = await ready();
+    click(panel.render(cx), "home-laptop:/srv/beacon", cx);
+    await settle();
+    expect(panel.isHome).toBe(true);
+    await openCard(panel, "/code/ferry");
+    expect([panel.isHome, panel.chart.name]).toEqual([false, "Ferry planner"]);
+  });
+
+  test("is read again when you come back to it while it still has not answered", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    hangOn(FIND_MAP);
+    await go(panel, "/code/lighthouse", "laptop");
+    await go(panel, "/code/ferry", null);
+    await go(panel, "/code/lighthouse", "laptop");
+    expect(panel.isReading).toBe(true);
+    const { chart } = disk["/code/lighthouse"];
+    const found = { code: 0, stderr: "", stdout: ["/code/lighthouse", "idle", "", "", `chartroom ${chart.length}:1`, chart].join("\n") };
+    answer(found);
+    await settle();
+    answer(found);
+    await settle();
+    expect([panel.chart.name, panel.chartOn, panel.isReading]).toEqual(["Lighthouse", "laptop", false]);
+  });
+
+  test("leaves the projects of this computer and Choose a folder… on home", async () => {
+    disk = { "/code/tide": {}, "/code/ferry": {}, "/code/harbour": {} };
+    herdr.spaces().push({ id: "s4", name: "dock", folder: "/srv/dock", machine: "laptop", active: false, tabs: [] });
+    hangOn(FIND_HOME);
+    const panel = await ready();
+    expect(words(panel)).toEqual(expect.arrayContaining(["Looking for your charts…", "tide", "ferry", "harbour", "Choose a folder…"]));
+    expect(words(panel)).not.toContain("dock");
+  });
+});
+
+describe("the full-size tab", () => {
+  const withTab = (space, id = "ours") => {
+    herdr.spaces().find((one) => one.id === space).tabs.push({ id, active: false });
+    herdr.panes = () => [{ mod: "chartroom", tab: id }];
+  };
+  const heard = async (tab, props) => {
+    herdr.props = () => props;
+    tab.render(cx);
+    await settle();
+    tab.render(cx);
+    await settle();
+  };
+
+  test("of a project in another space is made once, and used again after that", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/ferry");
+    press(panel, "f");
+    expect(ran.map(([name, args]) => [name, args.space])).toEqual([["tab.new", "s2"]]);
+    withTab("s2");
+    ran.length = 0;
+    for (const _press of [1, 2]) press(panel, "f");
+    expect(ran).toEqual([["space.select", { id: "s2" }], ["tab.select", { id: "ours" }], ["space.select", { id: "s2" }], ["tab.select", { id: "ours" }]]);
+  });
+
+  test("that is open on another chart shows the chart, the level and the card of the side panel", async () => {
+    const tab = await ready({ ...TAB, isDirect: true });
+    expect([tab.isHome, tab.chart.name]).toEqual([false, "Tide tables"]);
+    const panel = await ready();
+    withTab("s1");
+    await openCard(panel, "/code/ferry");
+    Object.assign(panel, { focus: "api", selected: "n:api.routes" });
+    setSystemTime(NOW + 1000);
+    press(panel, "f");
+    expect(ran.at(-1)).toEqual(["tab.select", { id: "ours" }]);
+    tab.detailsFolded = true;
+    await heard(tab, TAB);
+    expect([tab.isHome, tab.chart.name, tab.focus, tab.selected, tab.detailsFolded]).toEqual([false, "Ferry planner", "api", "n:api.routes", true]);
+  });
+
+  test("that is on the same chart already goes to the level of the side panel, with a way back", async () => {
+    const tab = await ready({ ...TAB, isDirect: true });
+    tab.render(cx);
+    const panel = await ready();
+    withTab("s1");
+    await openCard(panel, "/code/tide");
+    panel.focus = "site";
+    setSystemTime(NOW + 1000);
+    press(panel, "f");
+    await heard(tab, TAB);
+    expect([tab.chart.name, tab.focus, tab.canTravel(-1)]).toEqual(["Tide tables", "site", true]);
+  });
+
+  const buttonIn = () => {
+    const button = new Chartroom();
+    herdr.props = () => ({ button: true });
+    button.init({}, cx);
+    const tipOf = () => called(withId(button.render(cx), "chartroom-button"), "tooltip")[0][0];
+    const show = (id) => {
+      for (const tab of herdr.spaces()[0].tabs) tab.active = tab.id === id;
+    };
+    return { button, tipOf, show };
+  };
+
+  test("leads back to the tab you came from, also when it was not the button that opened it", () => {
+    withTab("s1");
+    herdr.spaces()[0].tabs.push({ id: "second", active: false });
+    const { button, tipOf, show } = buttonIn();
+    show("second");
+    expect(tipOf()).toStartWith("Chartroom, full size");
+    show("ours");
+    expect(tipOf()).toBe("Back to the tab before (⌥⌘F)");
+    click(button.render(cx), "chartroom-button", cx);
+    expect(ran).toEqual([["tab.select", { id: "second" }]]);
+  });
+
+  test("promises no way back when there is none", () => {
+    withTab("s1");
+    const { button, tipOf, show } = buttonIn();
+    show("ours");
+    expect(tipOf()).toBe("Chartroom, full size");
+    click(button.render(cx), "chartroom-button", cx);
+    show("s1-terminal");
+    tipOf();
+    herdr.spaces()[0].tabs.splice(0, 1);
+    show("ours");
+    expect([tipOf(), ran]).toEqual(["Chartroom, full size", []]);
+  });
+});
+
+describe("a chart that cannot be read", () => {
+  test("is drawn by Draw on home when its file is empty", async () => {
+    disk["/code/harbour"] = { chart: "", progress: { step: "done" } };
+    const { exec } = herdr;
+    herdr.exec = async (command, args, options) => {
+      const result = await exec(command, args, options);
+      return args[1] === FIND_MAP && args[3] === "/code/harbour" ? { ...result, stdout: ["/code/harbour", "idle", "", "", "chartroom 0:1", ""].join("\n") } : result;
+    };
+    const panel = await ready();
+    click(panel.render(cx), "home-draw-:/code/harbour", cx);
+    await settle();
+    expect([started, panel.isHome]).toEqual([["/code/harbour"], false]);
+  });
+
+  test("leaves home with the reason and a way to draw it when its card is opened", async () => {
+    const panel = await ready();
+    disk["/code/ferry"].chart = disk["/code/ferry"].chart.slice(0, -100);
+    await openCard(panel, "/code/ferry");
+    expect([panel.isHome, started]).toEqual([false, []]);
+    expect(words(panel).some((one) => one.startsWith("The chart could not be read: the chart is not valid JSON"))).toBe(true);
+    click(panel.render(cx), "draw", cx);
+    await settle();
+    expect(started).toEqual(["/code/ferry"]);
+  });
+
+  test("keeps home with the reason when it is the machine that does not answer", async () => {
+    const panel = await ready();
+    disk["/code/ferry"].isBroken = true;
+    await openCard(panel, "/code/ferry");
+    expect(panel.isHome).toBe(true);
+    expect(words(panel)).toContain("The chart could not be read: permission denied");
+  });
+});
+
+describe("a project opened from home, seen from more than one folder", () => {
+  const terminalIn = (cwd) => {
+    herdr.spaces()[0].folder = cwd;
+  };
+  const moved = async (panel, cwd) => {
+    terminalIn(cwd);
+    panel.render(cx);
+    await settle();
+    panel.render(cx);
+    await settle();
+  };
+  const goTo = async (panel, focus) => {
+    panel.showLevel(focus, null, cx);
+    await settle();
+  };
+  const opened = async () => {
+    terminalIn("/code/tide/src");
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    return panel;
+  };
+
+  test("opens on the level you saw last, not on that of the first folder", async () => {
+    const panel = await opened();
+    await goTo(panel, "api");
+    await moved(panel, "/code/tide/lib");
+    await goTo(panel, "site");
+    press(panel, "h");
+    await moved(panel, "/code/ferry");
+    await openCard(panel, "/code/tide");
+    expect([panel.chart.name, panel.focus]).toEqual(["Tide tables", "site"]);
+  });
+
+  test("opens on the level you saw last when it was picked before and followed after", async () => {
+    const panel = await opened();
+    press(panel, "h");
+    await moved(panel, "/code/ferry");
+    await openCard(panel, "/code/tide");
+    expect(panel.pinned.folder).toBe("/code/tide");
+    await goTo(panel, "api");
+    panel.pin(null, cx);
+    await moved(panel, "/code/tide/lib");
+    await goTo(panel, "site");
+    press(panel, "h");
+    await moved(panel, "/code/ferry");
+    await openCard(panel, "/code/tide");
+    expect([panel.chart.name, panel.focus]).toEqual(["Tide tables", "site"]);
+  });
+
+  test("opens on the level you saw last when the terminal went through another folder of it while home was open", async () => {
+    const panel = await opened();
+    await goTo(panel, "api");
+    await moved(panel, "/code/tide/lib");
+    await goTo(panel, "site");
+    press(panel, "h");
+    await moved(panel, "/code/tide/src");
+    await openCard(panel, "/code/tide");
+    expect([panel.chart.name, panel.focus]).toEqual(["Tide tables", "site"]);
+    press(panel, "h");
+    await moved(panel, "/code/tide/src");
+    await moved(panel, "/code/ferry");
+    await openCard(panel, "/code/tide");
+    expect(panel.focus).toBe("site");
+  });
+
+  test("shows its newest chart on that level when it was updated meanwhile", async () => {
+    const panel = await opened();
+    await goTo(panel, "site");
+    press(panel, "h");
+    await moved(panel, "/code/ferry");
+    disk["/code/tide"].chart = chartOf("Tide tables, updated", 1);
+    await openCard(panel, "/code/tide");
+    await settle();
+    expect([panel.chart.name, panel.focus]).toEqual(["Tide tables, updated", "site"]);
+  });
+});

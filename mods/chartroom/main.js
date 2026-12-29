@@ -61,6 +61,7 @@ export default class Chartroom extends View {
     this.context = null;
     this.place = null;
     this.views = new Map();
+    Object.assign(this, { seen: new Map(), reads: new Map() });
     this.size = { width: 460, height: 600 };
     this.hasSize = false;
     Object.assign(this, { layouts: new Map(), laying: new Set(), chartVersion: 0, lastVersion: 0, zoom: null, hovered: null, aheadCount: 0 });
@@ -149,8 +150,8 @@ export default class Chartroom extends View {
     const shown = space.tabs.find((tab) => tab.active);
     const ours = this.fullSizeTab(space);
     if (ours && shown?.id === ours) {
-      const back = this.back.get(space.id);
-      if (back && space.tabs.some((tab) => tab.id === back)) run("tab.select", { id: back });
+      const back = this.tabBefore(space);
+      if (back) run("tab.select", { id: back });
       return;
     }
     if (shown) this.back.set(space.id, shown.id);
@@ -160,6 +161,11 @@ export default class Chartroom extends View {
     }
     const project = { folder: space.folder, on: space.machine ?? null, label: space.name };
     run("tab.new", { space: space.id, name: "Chartroom", mod: MOD, props: { tab: true, space: space.id, project } });
+  }
+
+  tabBefore(space) {
+    const back = this.back.get(space.id);
+    return space.tabs.some((tab) => tab.id === back) ? back : null;
   }
 
   fullSizeTab(space) {
@@ -200,11 +206,13 @@ export default class Chartroom extends View {
 
   moveTo(context, place) {
     this.endDive();
+    this.keepSeen();
     if (this.context) this.remember();
     const view = this.views.get(context);
     if (!this.isSameProject(place, view)) this.closeMenus();
     this.context = context;
     this.place = place;
+    this.noteReads();
     if (this.aim && ![context, this.opening, this.drawFor].includes(this.aim.context)) this.aim = null;
     this.error = "";
     this.isAskingAgain = false;
@@ -219,12 +227,16 @@ export default class Chartroom extends View {
     else Object.assign(this, { isChecked: Boolean(this.chart), isLeaving: true });
   }
 
-  remember() {
-    this.views.delete(this.context);
-    this.views.set(this.context, {
+  viewNow() {
+    return {
       folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps, isSeen: this.isSeen, chartOn: this.chartOn, isLeaving: this.isLeaving,
       chartVersion: this.chartVersion, layouts: this.layouts, plain: this.plain, zoom: this.zoom, pan: this.pan, changed: this.changed,
-    });
+    };
+  }
+
+  remember() {
+    this.views.delete(this.context);
+    this.views.set(this.context, this.viewNow());
     while (this.views.size > MAX_VIEWS) this.views.delete(this.views.keys().next().value);
   }
 
