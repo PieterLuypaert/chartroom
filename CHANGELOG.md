@@ -32,6 +32,8 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A request with a type, such as `axios.get<Order[]>("/orders")`, and a route with one draw their lines. Typed Angular and axios code looked unconnected to its server.
 - A request with a joined path, such as `axios.get("/orders/" + id)`, leads to the endpoint for one item. It led to the whole list.
 - A request for one item leads to the endpoint with a parameter when a fixed path is beside it: `/orders/${id}` to `/orders/:id`, not to `/orders/stats` or `/orders/new`. It named the wrong one, or drew no line.
+- Express, Hono and Fastify routers with a name of their own, such as `ordersRouter`, have their endpoints on the chart.
+- A router required where it is mounted, as in `app.use("/api/orders", require("./routes/orders"))`, or mounted after `auth("admin")`, keeps its path. Its endpoints stood there without it, and requests found none.
 
 ## [1.5.0] - 2026-12-24
 

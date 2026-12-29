@@ -575,7 +575,12 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   (`com.shop.billing.Invoice`), is looked up as Java does: a name one of its imports names is left to
   that import, then its own package, the packages of its wildcard imports, then in full; a wildcard
   import links only to the files whose types the file writes, or to every file of its package when it
-  writes none of them (a Kotlin file may import a package only for its functions); web requests matched to the endpoints that answer them,
+  writes none of them (a Kotlin file may import a package only for its functions); JS/TS is read without its comments
+  (`js-comments.js`, which leaves every line its number), save the `import("./types")` of a type in a doc comment; its
+  routers are `app`, `router` and the like, and whatever a file makes with `Router()`, `express()`, `fastify()` or
+  `new Hono()`, each under the path it is mounted at, by name or with `require` in place; what is joined to a path
+  (`"/orders/" + id`) counts as a variable part, as in a template; web requests matched to the endpoints that answer them,
+  a variable part to a parameter before a fixed part (`/orders/${id}` is `/orders/:id`, not `/orders/stats`),
   a Rails app's (a folder with `config/application.rb`) read from its `config/routes.rb`: verbs and `match ... via:` with
   `to:` or `=>`, `root`, `resources` (`index` to `destroy`, `update` as `PATCH` and `PUT`) and `resource` (no `index`,
   no `:id`) with `only:`, `except:`, `controller:`, `path:` and `param:`, nested under `/orders/:order_id`, with

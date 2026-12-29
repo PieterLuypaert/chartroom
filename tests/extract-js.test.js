@@ -82,3 +82,46 @@ describe("requests in JavaScript and TypeScript", () => {
     expect(linked({ "a.ts": one, "b.ts": one, "web.ts": "fetch(`/api/orders/${id}`);\n" }).http).toEqual([]);
   });
 });
+
+describe("routers in JavaScript and TypeScript", () => {
+  const WEB = "axios.get(`/api/orders/${id}`);\naxios.get('/api/orders');\n";
+  const ROUTER = "const router = express.Router();\nrouter.get('/', list);\nrouter.get('/:id', one);\nmodule.exports = router;\n";
+  const expected = { routes: ["GET /api/orders", "GET /api/orders/:id"], http: ["web.ts > routes/orders.js GET /api/orders/:id, GET /api/orders"] };
+  const mountedBy = (app) => {
+    const { routes, http } = linked({ "app.js": app, "routes/orders.js": ROUTER, "web.ts": WEB });
+    return { routes, http };
+  };
+
+  test("are known by how they are made, whatever their name", () => {
+    const { routes, http } = linked({ "app.js": "const { ordersRouter } = require('./routes/orders');\nimport { ordersRouter } from './routes/orders';\napp.use('/api/orders', ordersRouter);\n", "routes/orders.js": ROUTER.replaceAll("router", "ordersRouter"), "web.ts": WEB });
+    expect({ routes, http }).toEqual(expected);
+    for (const made of ["const shop$ = Router();", "let shop$ = new Hono<{ Bindings: Env }>();", "const shop$: Express = express();", "const shop$ = await Fastify({ logger: true });", "export const shop$ = new Router();"]) {
+      expect([made, extract("a.ts", `${made}\nshop$.get<{ Params: { id: string } }>('/orders/:id', one);`).routes]).toEqual([made, [{ m: "GET", p: "/orders/:id", line: 2 }]]);
+    }
+  });
+
+  test("are not taken from a cache or another call that gets", () => {
+    const found = extract("a.ts", "const cache = new Map();\nconst myRouter = useRouter();\ncache.get('/key');\nmyRouter.get('/key');\nordersRouter.get('/orders');\n");
+    expect(found.routes).toEqual([]);
+  });
+
+  test("named as a client is often named answer their paths and ask for none", () => {
+    const found = extract("a.ts", "const api = new Hono();\napi.get('/orders', list);\n");
+    expect([found.routes.map((route) => route.p), found.requests]).toEqual([["/orders"], []]);
+    expect(extract("a.ts", "const api = axios.create({ baseURL });\napi.get('/orders');\n").requests).toHaveLength(1);
+  });
+
+  test("required where they are mounted get their path, as with a name", () => {
+    for (const app of [
+      "const orders = require('./routes/orders');\napp.use('/api/orders', orders);\n",
+      "app.use('/api/orders', require('./routes/orders'));\n",
+      "app.use('/api/orders', auth, require(\"./routes/orders\"));\n",
+      "app.use(\n  '/api/orders',\n  cors({ origin: (from) => isOurs(from) }),\n  require('./routes/orders').router,\n);\n",
+      "const orders = require('./routes/orders');\napp.use('/api/orders', auth('admin'), express.json(), orders);\n",
+    ]) expect([app, mountedBy(app)]).toEqual([app, expected]);
+  });
+
+  test("are not mounted by a handler or a call beside a path", () => {
+    expect(extract("a.js", "app.use('/files', express.static('public'));\napp.use('/x', (req, res) => { res.send(ok); });\n").mounts.filter((one) => one.spec)).toEqual([]);
+  });
+});
