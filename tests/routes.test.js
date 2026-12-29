@@ -42,3 +42,12 @@ describe("Symfony's routes", () => {
     expect(routesOf("src/OrderController.php", code)).toEqual(["GET /orders/:id", "GET /orders/:id/refund", "POST /orders/:id/refund", "PUT /orders/:id/label", "DELETE /orders/:id", "ANY /orders/any"]);
   });
 });
+
+describe("Go's routes", () => {
+  test("stand under the path of their group, also of a group in a group", () => {
+    const server = ["func Orders(r *gin.Engine) {", '  orders := r.Group("/api/orders", auth())', '  orders.GET("", all)', '  orders.GET("/:id", one)', '  admin := orders.Group("/admin")', "  {", '    admin.POST("/refund", refund)', "  }", '  r.GET("/health", ok)', "}", "func Ports(e *echo.Echo) {", '  orders := e.Group("/api/ports")', '  orders.GET("", ports)', '  cache.Get("")', '  cache.Get("key")', "}", "func (s *Server) Setup() {", '  s.api = s.app.Group("/v1")', '  s.api.Get("/tides", tides)', "}"].join("\n");
+    const { routes, http } = read({ "main.go": server, "web.ts": "axios.get('/api/orders'); axios.get(`/api/orders/${id}`); axios.post('/api/orders/admin/refund');" });
+    expect(routes).toEqual(["GET /api/orders", "GET /api/orders/:id", "POST /api/orders/admin/refund", "GET /health", "GET /api/ports", "GET /v1/tides"]);
+    expect(http).toEqual(["main.go GET /api/orders, GET /api/orders/:id, POST /api/orders/admin/refund"]);
+  });
+});
