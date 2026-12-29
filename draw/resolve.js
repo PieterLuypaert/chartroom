@@ -2,7 +2,7 @@ import { csharpName, csharpScopes, resolveCsharp } from "./resolve/csharp.js";
 import { resolveDart } from "./resolve/dart.js";
 import { elixirName, resolveElixir } from "./resolve/elixir.js";
 import { resolveGo } from "./resolve/go.js";
-import { resolveJs } from "./resolve/js.js";
+import { appsIn, resolveJs } from "./resolve/js.js";
 import { jvmIndex, jvmName, jvmTypesOf, resolveJvm } from "./resolve/jvm.js";
 import { around, dirOf, lookUp, namesIndex, push } from "./resolve/paths.js";
 import { resolvePhp } from "./resolve/php.js";
@@ -13,7 +13,8 @@ import { resolveSwift, swiftModules, swiftName } from "./resolve/swift.js";
 
 const JS_EXTS = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "vue", "svelte", "astro"];
 
-export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], crates = [], dartPackages = [], csprojs = [] } = {}) {
+export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], crates = [], dartPackages = [], csprojs = [], packages = [] } = {}) {
+  const apps = appsIn(files, packages);
   const paths = new Set(files.map((file) => file.path));
   const pythonModules = pythonIndex(files);
   const jvm = jvmIndex(files);
@@ -39,7 +40,7 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
   const elixirRoots = new Set(files.filter((file) => file.lang === "elixir").flatMap((file) => (file.declares ?? []).map((name) => name.split(".")[0])));
   const csharp = csharpScopes(files, csprojs);
   const resolve = (file, spec, names = []) => {
-    if (file.lang === "js") return resolveJs(file, spec, jsFile, around(aliases, file.path));
+    if (file.lang === "js") return resolveJs(file, spec, jsFile, around(aliases, file.path), around(apps, file.path));
     if (file.lang === "python") return resolvePython(file, spec, pythonModules, names);
     if (file.lang === "go") return resolveGo(spec, goDirs, around(goModules, file.path)[0]);
     if (file.lang === "php") return resolvePhp(spec, paths, around(psr4, file.path));
