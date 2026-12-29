@@ -63,9 +63,15 @@ export class Impact {
     const ask = { isOn, counts: isOn ? live.result?.counts ?? null : null, onToggle: (cx) => (isOn ? this.hideImpact(cx) : this.showImpact(card.id, cx)) };
     if (!live?.result) return ask;
     if (isOn) {
+      const section = this.impactKept(level, "section", (result) => impactSection(this.chart, level, result, { directOnly: this.impactDirectOnly }));
       return {
         ...ask,
-        section: this.impactKept(level, "section", (result) => impactSection(this.chart, level, result, { directOnly: this.impactDirectOnly })),
+        section,
+        page: this.impactPaged?.section === section ? this.impactPaged.page : 0,
+        onPage: (page, cx) => {
+          this.impactPaged = { section, page };
+          cx.notify();
+        },
         isDirectOnly: this.impactDirectOnly,
         hovered: this.hovered,
         onDirection: (direction, cx) => this.turnImpact(direction, cx),

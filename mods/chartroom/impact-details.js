@@ -2,6 +2,8 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { ICONS, iconOf, keyHint, plural, TYPE, heading, chainWords, section, thin } from "./ui-kit.js";
 
+const PAGE_ROWS = 60;
+
 export function impactSection(t, impact) {
   const { section } = impact;
   const isUsedBy = section.direction !== "uses";
@@ -21,6 +23,14 @@ export function impactSection(t, impact) {
       .when(isPointed && chain.length > 1, (el) => el.child(div().pl(21).text_size(TYPE.small).line_height(TYPE.labelLine).text_color(t.muted).child(chainWords(chain))));
   };
   const words = (one) => (one.steps === 1 ? (one.carries.length ? one.carries.slice(0, 3).join(" · ") + (one.carries.length > 3 ? ` +${one.carries.length - 3}` : "") : "") : `through ${one.through}`);
+  const listed = section.groups.flatMap((group) => group.rows.map((one) => ({
+    title: `${group.label}  ${group.rows.length}`,
+    drawn: () => row(one.id, iconOf(one), one.label, one.files, words(one), one.chain, (cx) => impact.onRow(one, cx)),
+  })));
+  const elsewhere = section.elsewhere.map((one) => ({
+    title: `Elsewhere  ${section.elsewhere.length}`,
+    drawn: () => row(`elsewhere:${one.part}`, `${ICONS}/folder.svg`, one.where, one.files, one.steps === 1 ? "directly" : `${one.steps} steps`, one.chain, (cx) => impact.onElsewhere(one, cx)),
+  }));
   return [
     h_flex().px(8).pt(6).gap(8).items_center()
       .child(div().flex_1().min_w(0).truncate().font_semibold().child(section.title))
@@ -32,16 +42,28 @@ export function impactSection(t, impact) {
       .child(segment(t, "impact-steps", [["all", "All steps"], ["direct", "Direct only"]], impact.isDirectOnly ? "direct" : "all", (key, cx) => impact.onDirectOnly(key === "direct", cx))),
     div().px(8).pt(6).text_size(TYPE.label).line_height(TYPE.labelLine).text_color(t.foreground).child(counted),
     div().px(8).pb(2).text_size(TYPE.small).text_color(t.dim).child("From the imports and requests the scan found."),
-    ...section.groups.flatMap((group) => [
-      heading(t, `${group.label}  ${group.rows.length}`),
-      ...group.rows.map((one) => row(one.id, iconOf(one), one.label, one.files, words(one), one.chain, (cx) => impact.onRow(one, cx))),
-    ]),
-    ...(section.elsewhere.length ? [
-      heading(t, `Elsewhere  ${section.elsewhere.length}`),
-      ...section.elsewhere.map((one) => row(`elsewhere:${one.part}`, `${ICONS}/folder.svg`, one.where, one.files, one.steps === 1 ? "directly" : `${one.steps} steps`, one.chain, (cx) => impact.onElsewhere(one, cx))),
-    ] : []),
+    ...pageOf(t, [...listed, ...elsewhere], impact),
     ...(section.tests ? [heading(t, `Tests  ${plural(section.tests.files, "file")} in ${plural(section.tests.parts, "part")}`)] : []),
   ];
+}
+
+// Herdr limits how long a draw may take, and a list it scrolls by itself tells no row that the pointer is on it.
+function pageOf(t, rows, { page = 0, onPage }) {
+  const last = Math.max(0, Math.ceil(rows.length / PAGE_ROWS) - 1);
+  const at = Math.min(page, last);
+  const start = at * PAGE_ROWS;
+  const shown = rows.slice(start, start + PAGE_ROWS);
+  const turn = (id, icon, tip, to) => {
+    const isOff = to < 0 || to > last;
+    return div().id(id).size(22).flex().items_center().justify_center().rounded(6).text_color(isOff ? t.dim : t.muted).tooltip(tip)
+      .when(!isOff, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => onPage(to, cx)))
+      .child(svg(`${ICONS}/${icon}.svg`).size(12));
+  };
+  const pager = h_flex().id("impact-pages").flex_none().px(4).pt(4).gap(2).items_center()
+    .child(turn("impact-page-back", "chevron-left", "The rows before", at - 1))
+    .child(div().text_size(TYPE.small).text_color(t.muted).child(`${start + 1}–${start + shown.length} of ${rows.length}`))
+    .child(turn("impact-page-on", "chevron-right", "The next rows", at + 1));
+  return [...(last ? [pager] : []), ...shown.flatMap(({ title, drawn }, index) => [...(title === shown[index - 1]?.title ? [] : [heading(t, title)]), drawn()])];
 }
 
 function segment(t, id, options, value, onPick) {
