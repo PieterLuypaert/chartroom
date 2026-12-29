@@ -210,7 +210,8 @@ export function asksFor(asks, { focus = null, card = null }) {
 }
 
 // A line for each file that is gone, as only the chart knows whether it had it, and then the commits and the files changed since.
-export const CHANGED = `root=$1; chart=$2; shift 2; commits=0; files=0; export LC_ALL=C;
+// Without optional locks, as git status takes index.lock to save what it saw, and a commit or rebase meanwhile fails.
+export const CHANGED = `root=$1; chart=$2; shift 2; commits=0; files=0; export LC_ALL=C GIT_OPTIONAL_LOCKS=0;
 while [ $# -ge 2 ]; do d="$root\${1:+/$1}"; at="\${1:+$1/}"; h=$2; shift 2;
   n=$(git -C "$d" rev-list --count "$h..HEAD" -- . 2>/dev/null) || n=1;
   if [ "$n" = 0 ] && ! git -C "$d" diff --quiet "$h" HEAD -- . 2>/dev/null; then n=$(git -C "$d" rev-list --count "HEAD..$h" -- .); [ "$n" != 0 ] || n=1; fi;

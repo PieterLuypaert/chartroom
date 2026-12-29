@@ -360,6 +360,26 @@ describe("CHANGED, one change at a time", () => {
     expect(changed()).toEqual({ commits: 1, files: 0 });
   });
 
+  test("leaves git's index as it is, so a commit or rebase of yours never finds it locked", () => {
+    started();
+    const changed = charted();
+    const index = join(repo, ".git", "index");
+    for (const path of FILES) Bun.spawnSync(["touch", join(repo, path)]);
+    const before = readFileSync(index);
+    changed();
+    expect(readFileSync(index).equals(before)).toBe(true);
+    git("status");
+    expect(readFileSync(index).equals(before)).toBe(false);
+  });
+
+  test("tells what changed while another git holds the lock", () => {
+    started();
+    const changed = charted();
+    edit("plain.ts");
+    write(join(repo, ".git", "index.lock"), "");
+    expect(changed()).toEqual({ commits: 0, files: 1 });
+  });
+
   test("does not count what changed or went before the chart was written", () => {
     started();
     edit("app/a.ts", 2020);
