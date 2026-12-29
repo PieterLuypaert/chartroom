@@ -1,7 +1,7 @@
 import { csharpName, csharpScopes, resolveCsharp } from "./resolve/csharp.js";
 import { resolveDart } from "./resolve/dart.js";
 import { elixirName, resolveElixir } from "./resolve/elixir.js";
-import { resolveGo } from "./resolve/go.js";
+import { goName, goPackages, resolveGo } from "./resolve/go.js";
 import { appsIn, resolveJs } from "./resolve/js.js";
 import { jvmIndex, jvmName, jvmTypesOf, resolveJvm } from "./resolve/jvm.js";
 import { around, dirOf, lookUp, namesIndex, push } from "./resolve/paths.js";
@@ -41,6 +41,7 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
   const elixirRoots = new Set(files.filter((file) => file.lang === "elixir").flatMap((file) => (file.declares ?? []).map((name) => name.split(".")[0])));
   const csharp = csharpScopes(files, csprojs);
   const php = phpClasses(files);
+  const go = goPackages(files);
   const resolve = (file, spec, names = []) => {
     if (file.lang === "js") return resolveJs(file, spec, jsFile, around(aliases, file.path), around(apps, file.path));
     if (file.lang === "python") return resolvePython(file, spec, pythonModules, names);
@@ -60,6 +61,7 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
     if (file.lang === "ruby") return ruby.appOf(file) === null ? [] : lookUp(index, file, name, [...(file.opens ?? []), ""], "::");
     if (file.lang === "elixir") return elixirName(file, name, index);
     if (file.lang === "swift") return swiftName(file, name, index, swift);
+    if (file.lang === "go") return goName(file, name, go);
     if (file.lang === "php") return phpName(file, name, php);
     if (file.lang === "jvm") return jvmName(file, name, index);
     return [];

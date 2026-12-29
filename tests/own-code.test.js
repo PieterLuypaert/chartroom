@@ -70,6 +70,28 @@ describe("PHP classes of one namespace", () => {
   });
 });
 
+describe("Go files of one package", () => {
+  const STORE = "package orders\n\ntype Store struct {\n\tName string\n}\n\ntype cart struct{}\n\nfunc NewStore() *Store { return nil }\n\nfunc total(a int) int { return a }\n\nconst (\n\tMaxOrders = 5\n\tdefaultPort = 80\n)\n\nvar logger = 1\n";
+
+  test("draw a line where one uses what another declares", async () => {
+    for (const code of ["type Handler struct {\n\tstore *Store\n}", "func Make() { NewStore() }", "func sum() int { return total(5) }", "func isFull(n int) bool { return n > MaxOrders }", "func port() int { return defaultPort }", "type Page struct {\n\tcart *cart\n}", "var all []cart", "func Get() Store { return Store{} }", "type Wide struct {\n\tStore\n}"]) {
+      expect([code, (await read({ "go.mod": "module shop\n", "orders/store.go": STORE, "orders/handler.go": `package orders\n\n${code}\n` })).links]).toEqual([code, ["orders/handler.go > orders/store.go"]]);
+    }
+  });
+
+  test("draw none for a name in a string or a comment, a field, a method or a name of its own", async () => {
+    for (const code of ['const x = "Store"', "// NewStore makes one.\n/* total( */", "func f(x db.Conn) { x.Store() ; db.NewStore() }", "func f() { logger := 2; use(logger) }", "func f(logger int) { use(logger) }", "type Page struct {\n\tStore string\n\ttotal int\n}", "func f() { g(Page{Store: 1}) }", "func f() { total, err := g(); use(total, err) }"]) {
+      expect([code, (await read({ "go.mod": "module shop\n", "orders/store.go": STORE, "orders/handler.go": `package orders\n\n${code}\n` })).links]).toEqual([code, []]);
+    }
+    expect((await read({ "go.mod": "module shop\n", "orders/store.go": STORE, "ports/handler.go": "package ports\n\nvar x = NewStore()\n" })).links).toEqual([]);
+  });
+
+  test("do not count its tests as what it uses, though these use it", async () => {
+    const { links } = await read({ "go.mod": "module shop\n", "orders/store.go": STORE, "orders/handler.go": "package orders\n\nfunc Make() { fake() }\n", "orders/store_test.go": "package orders\n\nfunc fake() {}\nfunc TestStore(t *testing.T) { NewStore() }\n", "orders/more_test.go": "package orders_test\n\nfunc TestMore(t *testing.T) { NewStore(); fake() }\n" });
+    expect(links).toEqual(["orders/store_test.go > orders/store.go"]);
+  });
+});
+
 describe("Go modules of one repository", () => {
   const files = { "shared/money/money.go": "package money\n\nfunc Add() {}\n", "api/main.go": 'package main\n\nimport (\n\t"example.com/shop/shared/money"\n\t"github.com/gin-gonic/gin"\n)\n' };
   const found = { links: ["api/main.go > shared/money/money.go"], packages: ["github.com/gin-gonic/gin"] };

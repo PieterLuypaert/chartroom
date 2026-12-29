@@ -9,9 +9,11 @@ const blank = (comment) => ` ${"\n".repeat(comment.split("\n").length - 1)}`;
 
 export const withoutPythonComments = (text) => text.replace(PYTHON, (whole, comment) => (comment ? blank(comment) : whole));
 export const withoutGoComments = (text) => text.replace(GO, (whole, comment) => (comment ? blank(comment) : whole));
+// The code alone, for the names it writes. A string leaves an empty one.
+export const goCode = (text) => text.replace(GO, (_whole, comment) => (comment ? blank(comment) : '""'));
 
 // Symfony reads @Route in a doc comment, but no attribute there.
 export const withoutPhpComments = (text) => text.replace(PHP, (whole, _quote, _name, comment) => (comment ? blank(comment) : whole.startsWith("/**") ? whole.replaceAll("#[", "  ") : whole));
 
-// The code alone, without the page around it, for the names it writes. A string leaves an empty one.
+// The same for PHP, without the page around it.
 export const phpCode = (text) => text.replace(PHP, (whole) => (/^(?:["']|<<<)/.test(whole) ? "''" : " "));
