@@ -153,6 +153,39 @@ describe("saving the level in view", () => {
     expect(files()).toEqual(named(saved, `${saved}-2`));
   });
 
+  test("keeps two answers to the same words on one card apart, and each replaces its own", async () => {
+    const ask = (id) => ({ id, card: "n:api", question: "And why?" });
+    Object.assign(panel, { selected: "n:api", asks: [ask("1"), ask("2")] });
+    for (const shownAnswer of ["1", "2", "1", "2"]) {
+      panel.shownAnswer = shownAnswer;
+      await save();
+    }
+    expect(files()).toEqual(named("tide-tables-whole-app-answer-and-why", "tide-tables-whole-app-answer-and-why-2"));
+  });
+
+  test("keeps an impact with Direct only apart from one with all steps, says so, and each replaces its own", async () => {
+    panel.selected = "n:db";
+    for (const direction of ["usedBy", "uses"]) {
+      panel.impactResult = impactOf(chart, "n:db", { direction });
+      for (const isDirectOnly of [false, true, false, true]) {
+        panel.impactDirectOnly = isDirectOnly;
+        await save();
+      }
+    }
+    const [impact, uses] = ["tide-tables-whole-app-impact-database", "tide-tables-whole-app-uses-database"];
+    expect(files()).toEqual(named(impact, `${impact}-direct-only`, uses, `${uses}-direct-only`));
+    const titleOf = (name) => /<title>(.*?)<\/title>/.exec(readFileSync(join(folder, `${name}.svg`), "utf8"))[1];
+    expect([titleOf(impact), titleOf(`${impact}-direct-only`)]).toEqual([expect.stringContaining("Impact of Database"), expect.stringContaining("Impact of Database, direct only")]);
+    expect(titleOf(impact)).not.toContain("direct only");
+    expect(titleOf(`${uses}-direct-only`)).toContain("What Database relies on, direct only");
+  });
+
+  test("marks a picture without an answer or Direct only as it always did, so an older one is still replaced", async () => {
+    await save();
+    const svg = readFileSync(join(folder, "tide-tables-whole-app.svg"), "utf8");
+    expect(svg).toContain(markFor([":", "Tide Tables", "Tide Tables", ""]));
+  });
+
   test("keeps the pictures of two projects with a chart of the same name apart, also on two machines", async () => {
     for (const [at, on] of [["/code/tide", null], ["/code/tide-fix", null], ["/code/tide", "laptop"], ["/code/tide", null]]) {
       Object.assign(panel, { folder: at, chartOn: on });
