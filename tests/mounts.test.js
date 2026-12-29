@@ -1,0 +1,117 @@
+import { describe, expect, test } from "bun:test";
+import { connect } from "../draw/connect.js";
+import { extract } from "../draw/extract.js";
+import { resolverFor } from "../draw/resolve.js";
+
+const read = (sources) => {
+  const files = Object.entries(sources).map(([path, text]) => ({ path, repo: "", ...extract(path, text) }));
+  const { routes, links } = connect(files, resolverFor(files));
+  return { routes: routes.map((route) => `${route.m} ${route.p}`), http: links.filter((link) => link.k === "http").map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`) };
+};
+const WEB = "axios.get('/api/orders');\naxios.get(`/api/orders/${id}`);\n";
+const FOUND = { routes: ["GET /api/orders", "GET /api/orders/:id"], http: ["web.ts > routes/orders.ts GET /api/orders, GET /api/orders/:id"] };
+const router = (name, exported) => `const ${name} = Router();\n${name}.get('/', all);\n${name}.get('/:id', one);\n${exported}\n`;
+
+describe("a router renamed where it is mounted", () => {
+  test("keeps its path in Express, with import and with require", () => {
+    const cases = [
+      ["import { router as ordersRouter } from './routes/orders';\napp.use('/api/orders', ordersRouter);", router("router", "export { router };")],
+      ["import { router as ordersRouter } from './routes/orders';\napp.use('/api/orders', ordersRouter);", router("orders", "export { orders as router };")],
+      ["import ordersRouter from './routes/orders';\napp.use('/api/orders', ordersRouter);", router("router", "export default router;")],
+      ["import * as orders from './routes/orders';\napp.use('/api/orders', orders.router);", router("router", "export { router };")],
+      ["const { ordersRouter } = require('./routes/orders');\napp.use('/api/orders', ordersRouter);", router("ordersRouter", "module.exports = { ordersRouter };")],
+      ["const { router: ordersRouter, other } = require('./routes/orders');\napp.use('/api/orders', ordersRouter);", router("orders", "module.exports.router = orders;")],
+      ["const orders = require('./routes/orders').router;\napp.use('/api/orders', orders);", router("router", "exports.router = router;")],
+    ];
+    for (const [app, orders] of cases) expect([app, read({ "app.ts": app, "routes/orders.ts": orders, "web.ts": WEB })]).toEqual([app, FOUND]);
+  });
+
+  test("keeps its path in FastAPI and in Flask", () => {
+    const web = "axios.get(`/orders/${id}`);\naxios.post('/auth/login');\n";
+    const found = read({
+      "app/main.py": "from app.routers.orders import router as orders_router\nfrom .auth import auth as auth_bp\napp.include_router(orders_router, dependencies=[Depends(user)], prefix='/orders')\napp.register_blueprint(auth_bp, url_prefix='/auth')\n",
+      "app/routers/orders.py": "router = APIRouter()\n@router.get('/{id}')\ndef one(id): ...\n",
+      "app/auth.py": "auth = Blueprint('auth', __name__)\n@auth.route('/login', methods=['POST'])\ndef login(): ...\n",
+      "web.ts": web,
+    });
+    expect(found).toEqual({ routes: ["GET /orders/:id", "POST /auth/login"], http: ["web.ts > app/routers/orders.py GET /orders/:id", "web.ts > app/auth.py POST /auth/login"] });
+  });
+});
+
+describe("a router passed on by an index file", () => {
+  const app = "import { ordersRouter } from './routes';\napp.use('/api/orders', ordersRouter);";
+  test("has the path the index file is mounted with", () => {
+    const cases = [
+      ["export { ordersRouter } from './orders';", router("ordersRouter", "export { ordersRouter };")],
+      ["export { default as ordersRouter } from './orders';", router("router", "export default router;")],
+      ["export * from './users';\nexport * from './orders';", router("ordersRouter", "export { ordersRouter };")],
+      ["import orders from './orders';\nexport { orders as ordersRouter };", router("router", "export default router;")],
+      ["module.exports = { users: require('./users'), ordersRouter: require('./orders') };", router("router", "module.exports = router;")],
+      ["exports.ordersRouter = require('./orders').router;", router("router", "module.exports = { router };")],
+    ];
+    for (const [index, orders] of cases) expect([index, read({ "app.ts": app, "routes/index.ts": index, "routes/orders.ts": orders, "routes/users.ts": "export const users = 1;\n", "web.ts": WEB })]).toEqual([index, FOUND]);
+  });
+
+  test("has it in Python too, through an __init__.py", () => {
+    const { routes } = read({
+      "app/main.py": "from app.routers import orders_router\napp.include_router(orders_router, prefix='/orders')\n",
+      "app/routers/__init__.py": "from .orders import router as orders_router\n",
+      "app/routers/orders.py": "router = APIRouter()\n@router.get('/{id}')\ndef one(id): ...\n",
+    });
+    expect(routes).toEqual(["GET /orders/:id"]);
+  });
+
+  test("ends where two files pass it to each other", () => {
+    expect(read({ "app.ts": app, "routes/index.ts": "export * from './more';\nexport { ordersRouter } from './more';\n", "routes/more.ts": "export * from './index';\nexport { ordersRouter } from './index';\nrouter.get('/x', x);\n" }).routes).toHaveLength(1);
+  });
+});
+
+describe("a router mounted at two paths", () => {
+  test("answers at both, and a request to either draws its line", () => {
+    const orders = router("orders", "export default orders;").replace("orders.get('/:id', one);\n", "");
+    const { routes, http } = read({ "app.ts": "import orders from './routes/orders';\nimport web from './routes/orders';\napp.use('/api/v1/orders', orders);\napp.use('/api/v2/orders', web);\napp.use('/api/v1/orders', orders);\n", "routes/orders.ts": orders, "web.ts": "fetch('/api/v1/orders');\n", "mobile.ts": "fetch('/api/v2/orders');\n" });
+    expect(routes).toEqual(["GET /api/v1/orders", "GET /api/v2/orders"]);
+    expect(http).toEqual(["web.ts > routes/orders.ts GET /api/v1/orders", "mobile.ts > routes/orders.ts GET /api/v2/orders"]);
+  });
+
+  test("counts where the app mounts it before where a test does", () => {
+    const orders = router("orders", "export default orders;");
+    const inTest = "import orders from '../routes/orders';\nconst app = express();\napp.use('/', orders);\napp.use('/orders', orders);\ntest('lists', () => {});\n";
+    expect(read({ "app.ts": "import orders from './routes/orders';\napp.use('/api/orders', orders);\n", "tests/orders.test.ts": inTest, "routes/orders.ts": orders }).routes).toEqual(["GET /api/orders", "GET /api/orders/:id"]);
+    expect(read({ "tests/orders.test.ts": inTest.replace("app.use('/', orders);\n", ""), "routes/orders.ts": orders }).routes).toEqual(["GET /orders", "GET /orders/:id"]);
+  });
+});
+
+describe("two routers in one file", () => {
+  test("have each their own path in FastAPI, with their own prefix", () => {
+    const { routes, http } = read({
+      "app/main.py": "from app.routers import orders\napp.include_router(orders.router, prefix=\"/orders\")\napp.include_router(orders.admin, prefix=\"/admin\")\n",
+      "app/routers/orders.py": "router = APIRouter()\nadmin = APIRouter(tags=['a'], prefix='/v1')\n@router.get('/open')\ndef open(): ...\n@admin.get('/refunds')\ndef refunds(): ...\n",
+      "web.ts": "axios.get('/orders/open');\naxios.get('/admin/v1/refunds');\n",
+    });
+    expect(routes).toEqual(["GET /orders/open", "GET /admin/v1/refunds"]);
+    expect(http).toEqual(["web.ts > app/routers/orders.py GET /orders/open, GET /admin/v1/refunds"]);
+  });
+
+  test("have each their own path in Express", () => {
+    const orders = "const open = Router();\nconst admin = Router();\nopen.get('/all', all);\nadmin.route('/refunds').get(refunds);\nmodule.exports = { open, secret: admin };\n";
+    expect(read({ "app.js": "const { open, secret } = require('./orders');\napp.use('/orders', open);\napp.use('/admin', secret);\n", "orders.js": orders }).routes).toEqual(["GET /orders/all", "GET /admin/refunds"]);
+    expect(read({ "app.js": "const orders = require('./orders');\napp.use('/orders', orders.open);\napp.use('/admin', orders.secret);\n", "orders.js": orders }).routes).toEqual(["GET /orders/all", "GET /admin/refunds"]);
+  });
+
+  test("have the path of the one they are mounted on, in the same file and in the next", () => {
+    const api = "import orders from './orders';\nconst app = express();\nconst api = Router();\napp.get('/health', ok);\napi.get('/me', me);\napi.use('/orders', orders);\napp.use('/api', api);\n";
+    expect(read({ "app.ts": api, "orders.ts": router("orders", "export default orders;") }).routes).toEqual(["GET /health", "GET /api/me", "GET /api/orders", "GET /api/orders/:id"]);
+    expect(read({ "main.py": "from orders import router as orders\napp = FastAPI()\napi = APIRouter(prefix='/api')\napi.include_router(orders, prefix='/orders')\napp.include_router(api)\n@app.get('/health')\ndef ok(): ...\n@api.get('/me')\ndef me(): ...\n", "orders.py": "router = APIRouter()\n@router.get('/{id}')\ndef one(): ...\n" }).routes).toEqual(["GET /health", "GET /api/me", "GET /api/orders/:id"]);
+  });
+
+  test("of one name, each made in its own test, are not taken for each other", () => {
+    expect(read({ "test_app.py": "def test_a():\n  app = Flask()\n  bp = Blueprint('a', url_prefix='/a')\n  @bp.route('/x')\n  def x(): ...\n  app.register_blueprint(bp)\ndef test_b():\n  app = Flask()\n  bp = Blueprint('b')\n  @bp.route('/y')\n  def y(): ...\n  app.register_blueprint(bp, url_prefix='/b')\n" }).routes).toEqual(["GET /a/x", "GET /b/y"]);
+    expect(read({ "app.test.js": "it('a', () => {\n  const app = express();\n  const api = Router();\n  api.get('/x', x);\n  app.use('/a', api);\n});\nit('b', () => {\n  const app = express();\n  const api = Router();\n  api.get('/y', y);\n  app.use('/b', api);\n});\n" }).routes).toEqual(["GET /a/x", "GET /b/y"]);
+  });
+
+  test("have both paths when it cannot be told which one is mounted", () => {
+    const orders = "const open = Router();\nconst admin = Router();\nopen.get('/all', all);\nadmin.get('/refunds', refunds);\nexport default both(open, admin);\n";
+    expect(read({ "app.js": "import orders from './orders';\napp.use('/orders', orders);\n", "orders.js": orders }).routes).toEqual(["GET /orders/all", "GET /orders/refunds"]);
+  });
+});
