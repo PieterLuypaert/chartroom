@@ -35,3 +35,10 @@ describe("what is commented out", () => {
     expect(routesOf("a.php", '<?php\n/**\n * Shows // one.\n * @Route("/orders/{id}", methods={"GET"})\n */\n')).toEqual(["GET /orders/:id"]);
   });
 });
+
+describe("Symfony's routes", () => {
+  test("have their methods wherever these stand", () => {
+    const code = ["<?php", "#[Route('/orders')]", "class OrderController {", "  #[Route('/{id}', name: 'order_show', requirements: ['id' => '\\d+)'], methods: ['GET'])]", "  public function show() {}", "  #[Route(", "    '/{id}/refund',", "    name: 'order_refund',", "    methods: ['GET', 'POST'],", "  )]", "  public function refund() {}", "  /**", '   * @Route("/{id}/label",', '   *   requirements={"id"="\\d+"},', '   *   methods={"PUT"}', "   * )", "   */", "  public function label() {}", "  #[Route('/{id}', methods: 'DELETE')]", "  public function remove() {}", "  #[Route('/any', requirements: ['methods' => 'x'])]", "  public function any() {}", "}"].join("\n");
+    expect(routesOf("src/OrderController.php", code)).toEqual(["GET /orders/:id", "GET /orders/:id/refund", "POST /orders/:id/refund", "PUT /orders/:id/label", "DELETE /orders/:id", "ANY /orders/any"]);
+  });
+});

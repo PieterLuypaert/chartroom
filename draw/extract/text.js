@@ -19,8 +19,10 @@ export function lineFinder(text) {
 }
 export const all = (pattern, text) => [...text.matchAll(pattern)];
 
+export const joinUrl = (...parts) => `/${parts.join("/").split("/").filter(Boolean).join("/")}`;
+
 export function methodsIn(options, otherwise) {
-  const listed = /\bmethods\s*[:=]\s*[[{(]([^\]})]*)/.exec(options)?.[1] ?? "";
+  const listed = /\bmethods\s*[:=]\s*(?:[[{(]([^\]})]*)|(['"]\w+['"]))/.exec(options)?.slice(1).join("") ?? "";
   const methods = all(/['"](\w+)['"]/g, listed).map((m) => m[1].toUpperCase());
   return methods.length ? [...new Set(methods)] : [otherwise];
 }
