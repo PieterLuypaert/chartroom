@@ -356,7 +356,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
     - **The groups:** "Directly", "Through one more", "Through 2 more", each with its rows. A row has the
       card's icon and name, its affected files, and what carries it: one step away, the import's names or
       the endpoint (at most three, "+2"); further, "through" the card one step nearer, or that file's name
-      where no other card on the level holds it.
+      where no other card on the level holds it. A list of more than 60 rows, with those of Elsewhere, is drawn a page at a time,
+      as Herdr limits what one draw may take: `‹` "61–120 of 800" `›` over the rows (11px `t.muted`).
     - **Elsewhere:** what is reached with no card on this level, by where it is ("Server › Requests").
     - **Tests:** apart, last, as "Tests  6 files in 2 parts".
 
