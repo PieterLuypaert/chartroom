@@ -595,7 +595,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   else to the package; JS/TS is read without its comments
   (`js-comments.js`, which leaves every line its number), save the `import("./types")` of a type in a doc comment; its
   routers are `app`, `router` and the like, and whatever a file makes with `Router()`, `express()`, `fastify()` or
-  `new Hono()`, each under the path it is mounted at, by name or with `require` in place, and their calls are followed along a chain
+  `new Hono()`, each under every path it is mounted at (`mounts.js`), by the name it has there (`import { router as orders }`,
+  `const { orders } = require(…)`, `orders.router`), through the files that pass it on, or with `require` in place, on a router that is
+  mounted itself too, in FastAPI and Flask as well; a mount in a test counts only when there is no other; their calls are followed along a chain
   (`router.route("/").get(all).post(create)`, `new Hono().get(…).post(…)`, `js-routers.js`); Python, Go and PHP are read without their
   comments too (`comments.js`), save Symfony's `@Route` in a doc comment; a Go route stands under the `Group("/orders")` it is made on,
   within one function or on a field such as `s.api`; what is joined to a path
