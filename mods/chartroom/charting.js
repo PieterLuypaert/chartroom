@@ -161,7 +161,7 @@ export class Charting {
     const file = `${folder}/.chartroom/chart.json`;
     cx.spawn(async (cx) => {
       try {
-        const result = await exec("sh", ["-c", CHANGED, "changed", folder, file, ...repos.flatMap((repo) => [repo.path ?? "", repo.head])], { on: this.place?.on });
+        const result = await exec("sh", ["-c", CHANGED, "changed", folder, file, ...repos.flatMap((repo) => [repo.path ?? "", repo.head])], { on: placeInView(this)?.on ?? null });
         if (result.code !== 0 || this.chart !== chart) return;
         this.changed = changedFrom(result.stdout, chart);
       } catch (error) {

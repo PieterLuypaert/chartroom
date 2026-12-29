@@ -3190,6 +3190,15 @@ describe("a chart in view with the terminal on a machine that does not answer", 
     expect(panel.statusNote).toBe("");
   });
 
+  test("is compared with the code on its own machine", async () => {
+    const chart = JSON.parse(disk["/code/tide"].chart);
+    disk["/code/tide"].chart = JSON.stringify({ ...chart, meta: { ...chart.meta, repos: [{ path: "", head: "0123456789abcdef0123456789abcdef01234567" }] } });
+    const panel = await left();
+    panel.checkChanged(cx);
+    await settle();
+    expect(askedFor(CHANGED)).toEqual([["/code/tide", null]]);
+  });
+
   describe("and Stop", () => {
     const draws = (folder) => Object.assign((disk[folder] ??= {}), { isDrawing: true, progress: { step: "describe", isUpdate: true, done: 1, total: 9, files: 9, kept: 1, startedAt: before(0) } });
 
