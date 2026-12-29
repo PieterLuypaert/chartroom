@@ -83,6 +83,11 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - PHP classes of one namespace draw their lines to each other without a `use`, such as a model to the model it has many of and a controller to its base class.
 - Go files of one package draw their lines to each other, such as a handler to the store it works with. A package looked like loose files.
 - A Go import of another module in the same repository leads to that module's files, by a `replace`, a `go.work` or its name. It counted as an outside package.
+- Impact goes on through a queue, a webhook or another connection between two parts, to everything behind it. It stopped there and said a change reaches less than it does.
+- With Herdr zoomed in or out, the chart follows the pointer when you drag it, and zooms around the spot under it. At 150% it moved one and a half times as far.
+- A card found with `/` on the level you are on keeps the zoom and the place, and moves nothing when it is in view. The level opened anew.
+- A double-click on a card with the details folded goes inside that card. The first click unfolded the details, and the second one missed it or opened another.
+- Folding the details or another size keeps a big level that is laid out plainly in view, and a project you come back to after that. The chart could be empty until you scrolled or pressed `0`.
 
 ## [1.5.0] - 2026-12-24
 

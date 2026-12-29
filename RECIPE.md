@@ -294,8 +294,10 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   whose part or card is gone, as it does a picked card that is no longer on the level, and a level opens with nothing picked when the card no longer stands around it. Each project
   keeps its own last 50, until the panel or tab closes. A press that moves 4px drags the chart (the release is no
   click on the chart); it moves freely as long as 120px stays in view, and a zoom, a fold or another size keeps that much too: the same cards
-  stay on top, and a level that now runs the other way starts over with the picked card in view. A card found with `/`, picked with the arrow keys, a
-  row in the details or a message comes in view, by no more than it takes; one that is in view, or clicked on the chart, moves nothing. The wheel or two fingers zoom around the pointer (60% to 160%, and further out, to 25%, on a
+  stay on top, and a level that now runs the other way starts over with the picked card in view, one laid out plainly keeps about its place with
+  that card in view, and so does a project you come back to after a fold or another size on another one. A card found with `/`, picked with the arrow keys, a
+  row in the details or a message comes in view, by no more than it takes; one that is in view, or clicked on the chart, moves nothing. With the details folded a click
+  picks at once and unfolds them 350 ms later, so that a double-click finds the card where it was; a slower second click goes inside the card of the first. The wheel or two fingers zoom around the pointer (60% to 160%, and further out, to 25%, on a
   level that needs it to be in view as a whole); with shift or ⌘ they
   pan. `−`/`+` zoom by 1.2×. A level opens at its width (at most 100%, at least 75%, so a wide
   chart then scrolls sideways). `0` or a click on the % goes from there to the whole level, heading included, in the middle of the
@@ -461,7 +463,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   `impactOf(chart, ref, { direction })` walks those backwards ("usedBy") or forwards ("uses") from a file, a
   part (its files and those of the parts inside it) or a node, ring by ring: each file or node reached with
   its fewest `steps`, the end it was reached `from` and the link `via`; links in a circle end, and the source is
-  not among those reached. It gathers what it reaches by part (`groups`), as a file shows on any level as its
+  not among those reached. A connection your Claude added joins two parts, and the chart cannot tell which files it is
+  about: a file goes on through those of its part and the parts around it, and a part reached that way goes on from all
+  it holds, which counts as one part and no files. It gathers what it reaches by part (`groups`), as a file shows on any level as its
   part's card except inside that part, so `impactOn(chart, level, impact)` goes through parts, not files: the
   cards with their fewest steps and affected files, the source's cards, the lines towards the source, what has
   no card on the level by part (`elsewhere`), and `counts` (parts at the deepest, and files). On 20,000 files,
@@ -704,7 +708,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - Herdr reads and writes a file whole, reads at most 1 MiB, and replaces one only when handed what it holds. A web page can be
   larger, so it goes in parts to a folder of its own under the temporary one, and `PUT_PAGE` puts it in place in one move.
 - WebKit crashes on U+2028 or U+2029 in the text of an SVG, so `clean` in `picture.js` takes them out of pictures and pages.
-- `on_size_change` sizes are in app-zoomed units: divide by `settings().zoom`.
+- `on_size_change` sizes, the pointer's `position` and `local_position`, and the wheel's `delta` are in app-zoomed units: divide by
+  `settings().zoom` (`unzoomed`, `unzoomedPoint`).
 - Herdr runs mods on QuickJS and interrupts a render that takes longer than about 50 ms ("This view could not
   be re-rendered"), and any script that runs on for some hundreds of milliseconds (a module's top level or
   `init` between 400 and 800 ms). So the work a chart's size drives runs in slices (`model.js`: a generator
