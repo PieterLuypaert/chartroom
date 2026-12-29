@@ -1,7 +1,9 @@
+import { withoutPhpComments } from "./comments.js";
 import { all, lineFinder, methodsIn } from "./text.js";
 
 // Symfony: a class's own #[Route] or @Route is the prefix of its methods' routes.
-export function extractPhp(_path, text) {
+export function extractPhp(_path, source) {
+  const text = withoutPhpComments(source);
   const lineAt = lineFinder(text);
   const imports = all(/^use\s+([\w\\]+)(?:\s+as\s+\w+)?\s*;/gm, text).map((m) => ({ spec: m[1], names: [m[1].split("\\").pop()] }));
   for (const m of all(/^use\s+([\w\\]+\\)\s*\{([^}]*)\}\s*;/gm, text)) imports.push(...groupedUses(m[1], m[2]));

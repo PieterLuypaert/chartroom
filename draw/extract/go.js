@@ -1,6 +1,8 @@
+import { withoutGoComments } from "./comments.js";
 import { all, lineFinder, METHODS, urlOf } from "./text.js";
 
-export function extractGo(_path, text) {
+export function extractGo(_path, source) {
+  const text = withoutGoComments(source);
   const lineAt = lineFinder(text);
   const imports = [];
   for (const m of all(/^import\s+(?:\w+\s+)?"([^"]+)"/gm, text)) imports.push({ spec: m[1], names: [] });
