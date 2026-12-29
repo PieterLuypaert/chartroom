@@ -115,6 +115,8 @@ export class Home {
   openProject(one, cx, { isDraw = false } = {}) {
     const isThis = (folder, on) => Boolean(folder) && keyOf({ folder, on }) === keyOf(one);
     const isLoaded = this.isChecked && !this.error && isThis(this.folder, this.place?.on);
+    // A message, or f in the side panel, opens a project over the chart in view, which is then the one seen last.
+    this.keepSeen();
     if (!isThis(this.pinned?.folder, this.pinned?.on)) {
       const isElsewhere = this.context === JSON.stringify(location()) && !this.isLeaving && Boolean(this.folder) && !leadsTo(this.folder, one);
       this.pinned = one.isHere && !isElsewhere && !isTab() ? null : { folder: one.folder, on: one.on, label: one.label };
