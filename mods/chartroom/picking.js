@@ -59,7 +59,7 @@ export class Picking {
   }
 
   pin(project, cx) {
-    this.pinned = project;
+    Object.assign(this, { pinned: project, aim: null });
     store(PINNED, project);
     this.isPicking = false;
     this.refresh(cx);

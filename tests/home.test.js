@@ -1972,6 +1972,97 @@ describe("opening from home", () => {
     }
   });
 
+  const terminalIn = (cwd) => (herdr.focused = () => ({ pane: "p1", cwd }));
+  const spaceAt = (folder) => {
+    herdr.spaces().find((one) => one.active).folder = folder;
+  };
+  const goTo = async (panel, cwd) => {
+    terminalIn(cwd);
+    panel.render(cx);
+    await settle();
+  };
+  const nowOn = (panel) => [panel.isHome, panel.pinned?.folder ?? null, panel.chart?.name ?? words(panel).find((one) => /^(No chart|Drawing the chart) of/.test(one))];
+
+  const roots = (...repos) => {
+    const { exec } = herdr;
+    const rootOf = (folder) => repos.find((one) => `${folder}/`.startsWith(`${one}/`));
+    herdr.exec = async (command, args, options) => {
+      if (command !== "git") return exec(command, args, options);
+      const root = rootOf(options.cwd);
+      return root ? { code: 0, stdout: `${root}\n`, stderr: "" } : { code: 128, stdout: "", stderr: "fatal: not a git repository" };
+    };
+  };
+
+  describe("with the terminal in another chart inside the project", () => {
+    beforeEach(() => {
+      disk["/code/tide/tools/buoys"] = { chart: chartOf("Buoys", 1) };
+      terminalIn("/code/tide/tools/buoys");
+    });
+
+    test("a card opens its own chart and pins it", async () => {
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      expect(nowOn(panel)).toEqual([false, "/code/tide", "Tide tables"]);
+      expect(panel.opening).toBeNull();
+      expect(localStorage.getItem("pinned")).toContain("/code/tide");
+    });
+
+    test("it stays when the terminal moves, until you follow the focused space", async () => {
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      await goTo(panel, "/code/ferry");
+      await goTo(panel, "/code/tide/tools/buoys");
+      expect(nowOn(panel)).toEqual([false, "/code/tide", "Tide tables"]);
+      panel.pin(null, cx);
+      await settle();
+      expect(nowOn(panel)).toEqual([false, null, "Buoys"]);
+    });
+
+    test("a click while the disk does not answer says so, and is over once you go home", async () => {
+      terminalIn("/code/ferry");
+      const panel = await ready();
+      disk["/code/tide/tools/buoys"].isBroken = true;
+      terminalIn("/code/tide/tools/buoys");
+      await openCard(panel, "/code/tide");
+      expect([panel.isHome, panel.pinned, panel.homeError]).toEqual([true, null, expect.stringContaining("permission denied")]);
+      delete disk["/code/tide/tools/buoys"].isBroken;
+      press(panel, "h");
+      panel.refresh(cx);
+      await settle();
+      expect([panel.isHome, panel.pinned]).toEqual([true, null]);
+      await openCard(panel, "/code/tide");
+      expect(nowOn(panel)).toEqual([false, "/code/tide", "Tide tables"]);
+    });
+
+    for (const [what, repos] of [["", []], [", also in one repository", ["/code/tide"]]]) {
+      test(`a click before the terminal's chart is read opens it too${what}`, async () => {
+        roots(...repos);
+        terminalIn("/code/ferry");
+        const panel = await ready();
+        terminalIn("/code/tide/tools/buoys");
+        click(panel.render(cx), "home-:/code/tide", cx);
+        await settle();
+        expect(nowOn(panel)).toEqual([false, "/code/tide", "Tide tables"]);
+        expect(localStorage.getItem("pinned")).toContain("/code/tide");
+      });
+    }
+
+    test("a click just after the terminal left the project opens it, and just after it came in follows", async () => {
+      for (const [from, to, pinned] of [["/code/tide/src", "/code/ferry", "/code/tide"], ["/code/ferry", "/code/tide/src", null]]) {
+        terminalIn("/code/tide/src");
+        const panel = await ready();
+        const one = panel.homeNow().charts.find((card) => card.folder === "/code/tide");
+        expect(one.isHere).toBe(true);
+        await goTo(panel, from);
+        terminalIn(to);
+        panel.openProject(one, cx);
+        await settle();
+        expect(nowOn(panel)).toEqual([false, pinned, "Tide tables"]);
+        panel.pin(null, cx);
+      }
+    });
+  });
+
   test("a project without a chart opens on its own screen, and Draw starts the drawing", async () => {
     const panel = await ready();
     await openCard(panel, "/code/harbour");

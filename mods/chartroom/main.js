@@ -202,6 +202,7 @@ export default class Chartroom extends View {
     if (!this.isSameProject(place, view)) this.closeMenus();
     this.context = context;
     this.place = place;
+    if (this.aim?.context !== context) this.aim = null;
     this.error = "";
     this.isAskingAgain = false;
     this.pageAsked = null;

@@ -1,6 +1,6 @@
 import { exec, home, props, setShared, shared } from "herdr";
-import { FIND_HOME, homeFrom } from "./find.js";
-import { atOf, CHOOSE, homeOf, homeSources, keyOf, movedAt, rowOf, withOpened } from "./home-model.js";
+import { FIND_HOME, homeFrom, mapFrom } from "./find.js";
+import { atOf, CHOOSE, homeOf, homeSources, isIn, keyOf, movedAt, rowOf, withOpened } from "./home-model.js";
 import { homeRoom, homeScreen } from "./home-view.js";
 import { belongsTo } from "./lookout.js";
 import { PINNED, isOpen, isTab, location, store } from "./shared.js";
@@ -38,7 +38,7 @@ export class Home {
   // Also called while rendering, where a notify would loop.
   goHome(cx) {
     this.endDive();
-    Object.assign(this, { isHome: true, homeAt: null, homeError: "", opening: null, drawFor: null, isPicking: false, isSearching: false, isKeysOpen: false, isModelOpen: false, isDrawMenuOpen: false, isSaveMenuOpen: false });
+    Object.assign(this, { isHome: true, homeAt: null, homeError: "", opening: null, drawFor: null, aim: null, isPicking: false, isSearching: false, isKeysOpen: false, isModelOpen: false, isDrawMenuOpen: false, isSaveMenuOpen: false });
     this.homeScroll.scroll_to_item(0);
     this.checkHome(cx);
     cx.spawn(async () => this.handle.focus());
@@ -109,7 +109,8 @@ export class Home {
     const isThis = (folder, on) => Boolean(folder) && keyOf({ folder, on }) === keyOf(one);
     const isLoaded = this.isChecked && !this.error && isThis(this.folder, this.place?.on);
     if (!isThis(this.pinned?.folder, this.pinned?.on)) {
-      this.pinned = one.isHere && !isTab() ? null : { folder: one.folder, on: one.on, label: one.label };
+      const isElsewhere = this.context === JSON.stringify(location()) && !this.isLeaving && Boolean(this.folder) && !isIn(one.folder, this.folder);
+      this.pinned = one.isHere && !isElsewhere && !isTab() ? null : { folder: one.folder, on: one.on, label: one.label };
       store(PINNED, this.pinned);
     }
     const place = this.where();
@@ -120,12 +121,28 @@ export class Home {
       if (seen) this.views.set(context, seen[1]);
     }
     const isKnown = isLoaded || isThis(this.views.get(context)?.folder, one.on);
-    Object.assign(this, { homeAt: one.id, homeError: "", opening: context, drawFor: isDraw ? context : null });
+    Object.assign(this, { homeAt: one.id, homeError: "", opening: context, drawFor: isDraw ? context : null, aim: this.pinned ? null : { context, one } });
     this.closeMenus();
     this.handle.focus();
     this.refresh(cx);
     if (isKnown) this.leaveHome();
     cx.notify();
+  }
+
+  pinAimed(place, { code, stdout }) {
+    if (code !== 0 && code !== 3) return false;
+    const { one, context } = this.aim;
+    const isThere = isIn(one.folder, code === 0 ? mapFrom(stdout).folder : one.folder);
+    if (isThere) {
+      this.aim = null;
+      return false;
+    }
+    this.pinned = { folder: one.folder, on: one.on, label: one.label };
+    store(PINNED, this.pinned);
+    const pinned = JSON.stringify(this.where());
+    if (this.opening === context) this.opening = pinned;
+    this.isStale = true;
+    return true;
   }
 
   leaveHome() {
@@ -145,7 +162,7 @@ export class Home {
   wasNotRead(context) {
     if (this.chart && !this.isHome) this.isSeen = true;
     if (this.opening !== context) return;
-    Object.assign(this, { opening: null, drawFor: null, homeError: this.error });
+    Object.assign(this, { opening: null, drawFor: null, aim: null, homeError: this.error });
   }
 
   homeBody(t) {

@@ -12,7 +12,7 @@ const ROWS_ABOVE = 2;
 // macOS hands out the same folder with its accents composed or decomposed.
 const pathOf = (folder) => folder.normalize("NFC").replace(/(.)\/$/, "$1");
 export const keyOf = ({ folder, on }) => `${on ?? ""}:${pathOf(folder)}`;
-const isIn = (folder, root) => pathOf(folder) === pathOf(root) || pathOf(folder).startsWith(`${pathOf(root)}/`);
+export const isIn = (folder, root) => pathOf(folder) === pathOf(root) || pathOf(folder).startsWith(`${pathOf(root)}/`);
 const isSame = (a, b) => KEPT_FIELDS.every((field) => (a[field] ?? null) === (b[field] ?? null));
 
 export function withOpened(kept, one) {
