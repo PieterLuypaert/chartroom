@@ -193,6 +193,18 @@ describe("the picked card comes in view", () => {
     expect(isWhole(LAST)).toBe(true);
   });
 
+  test("laid out plainly, but not once its project is left", async () => {
+    for (const isLeft of [false, true]) {
+      opened({ width: 460, height: 300 }, { selected: LAST });
+      panel.layouts.set(panel.levelKey("api", "DOWN"), { error: "too big" });
+      const works = [];
+      panel.view({ ...cx, spawn: (work) => works.push(work(cx)) });
+      if (isLeft) panel.chart = null;
+      await Promise.all(works);
+      expect([works.length, panel.plain.size, panel.pan.y > 0]).toEqual([1, 1, !isLeft]);
+    }
+  });
+
   test("still, when the chart turns out lower or its heading taller once drawn, but not after it was moved by hand", () => {
     opened(NARROW, { focus: null, detailsFolded: true });
     panel.jumpTo({ focus: "api", ref: LAST }, cx);

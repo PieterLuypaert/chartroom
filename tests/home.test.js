@@ -2822,6 +2822,69 @@ describe("the levels laid out ahead", () => {
   });
 });
 
+describe("a project left while its level is laid out", () => {
+  let answers;
+  const answerElk = async () => {
+    answers.splice(0).forEach((answer) => answer());
+    await settle();
+  };
+  const goTo = async (panel, id) => {
+    for (const space of herdr.spaces()) space.active = space.id === id;
+    panel.render(cx);
+    await settle();
+    panel.render(cx);
+    await settle();
+  };
+  const leftWhileLaidOut = async (id) => {
+    const { exec } = herdr;
+    answers = [];
+    herdr.exec = (command, args, options) => {
+      if (command !== "bun") return exec(command, args, options);
+      return new Promise((resolve) => answers.push(() => resolve({ code: 0, stdout: JSON.stringify(inColumn(JSON.parse(args[1]))), stderr: "" })));
+    };
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    panel.render(cx);
+    await settle();
+    expect([panel.chart.name, answers.length]).toEqual(["Tide tables", 1]);
+    await goTo(panel, id);
+    return panel;
+  };
+  const isLaidOut = (panel) => [panel.chart.name, panel.view(null).note, Boolean(withId(panel.render(cx), "save-picture"))];
+
+  test("has it laid out by ELK when you come back from a folder without a chart", async () => {
+    const panel = await leftWhileLaidOut("s3");
+    expect(panel.chart).toBeNull();
+    await answerElk();
+    expect(answers).toEqual([]);
+    await goTo(panel, "s1");
+    expect(isLaidOut(panel)).toEqual(["Tide tables", "", true]);
+  });
+
+  test("has it laid out by ELK when you come back from another chart", async () => {
+    const panel = await leftWhileLaidOut("s2");
+    expect(panel.chart.name).toBe("Ferry planner");
+    await answerElk();
+    expect(isLaidOut(panel)).toEqual(["Ferry planner", "", true]);
+    await goTo(panel, "s1");
+    await answerElk();
+    expect(isLaidOut(panel)).toEqual(["Tide tables", "", true]);
+  });
+
+  test("has it laid out by ELK when that answers just before the other chart is there", async () => {
+    const panel = await leftWhileLaidOut("s1");
+    for (const space of herdr.spaces()) space.active = space.id === "s2";
+    panel.render(cx);
+    for (let turn = 0; turn < 200 && panel.chart; turn += 1) await Promise.resolve();
+    expect([panel.folder, panel.chart]).toEqual(["/code/ferry", null]);
+    await answerElk();
+    await answerElk();
+    await goTo(panel, "s1");
+    await answerElk();
+    expect(isLaidOut(panel)).toEqual(["Tide tables", "", true]);
+  });
+});
+
 describe("a machine that does not answer", () => {
   let answer;
   const hangOn = (script) => {
