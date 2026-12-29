@@ -92,6 +92,15 @@ describe("Python's routes", () => {
   });
 });
 
+test("PHP's grouped uses are an import each, also renamed and over several lines", () => {
+  const psr4 = psr4Of('{"autoload": {"psr-4": {"App\\\\": "src/"}}}', "");
+  const classes = { "src/Entity/Order.php": "<?php\nclass Order {}\n", "src/Entity/User.php": "<?php\nclass User {}\n", "src/Entity/Shop/Item.php": "<?php\nclass Item {}\n" };
+  const usedBy = (use) => linked({ ...classes, "src/Page.php": `<?php\n${use}\nclass Page {}\n` }, { psr4 });
+  expect(usedBy("use App\\Entity\\{Order, User};").imports).toEqual(["src/Page.php > src/Entity/Order.php", "src/Page.php > src/Entity/User.php"]);
+  expect(usedBy("use App\\Entity\\{\n    Order as Purchase, // what was bought\n    Shop\\Item,\n    User,\n};").imports.sort()).toEqual(["src/Page.php > src/Entity/Order.php", "src/Page.php > src/Entity/Shop/Item.php", "src/Page.php > src/Entity/User.php"]);
+  expect(usedBy("use Stripe\\{StripeClient, Webhook};").packages["src/Page.php"]).toEqual(["Stripe"]);
+});
+
 describe("a byte order mark at the start of a file", () => {
   const work = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-mark-")));
   afterAll(() => rmSync(work, { recursive: true, force: true }));

@@ -40,6 +40,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - FastAPI routers imported on one line each keep their own path. They all got the path of the last one.
 - FastAPI routes at the router's own path, `@router.get("")`, have their endpoint and lines.
 - A Flask or Symfony route with several methods has an endpoint for each, so the request that posts a form finds it.
+- `use App\Entity\{Order, User};` in PHP draws a line to each class.
 
 ## [1.5.0] - 2026-12-24
 
