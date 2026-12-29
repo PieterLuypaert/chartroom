@@ -2951,6 +2951,85 @@ describe("a machine that does not answer", () => {
   });
 });
 
+describe("a card of a machine that fell asleep", () => {
+  let isAsleep;
+  let answer;
+  beforeEach(() => {
+    [isAsleep, answer] = [false, () => Promise.reject(new Error("no route to laptop"))];
+    const { exec } = herdr;
+    herdr.exec = (command, args, options) => (options?.on === "laptop" && isAsleep ? answer() : exec(command, args, options));
+  });
+  const laptopAt = (folder) => herdr.spaces().push({ id: "s4", name: "laptop", folder, machine: "laptop", active: false, tabs: [{ id: "s4-terminal", active: true }] });
+  const goTo = async (panel, id) => {
+    for (const space of herdr.spaces()) space.active = space.id === id;
+    for (let turn = 0; turn < 2; turn += 1) {
+      panel.render(cx);
+      await settle();
+    }
+  };
+  const goHome = async (panel) => {
+    press(panel, "h");
+    await settle();
+  };
+  const clickOn = async (panel, id) => {
+    click(panel.render(cx), id, cx);
+    await settle();
+  };
+  const listed = (panel) => panel.homeNow().charts.map((one) => [one.on, one.folder, one.label]).filter(([on]) => on);
+
+  test("opens its project as you left it, with the reason above it, and home lists only what is there", async () => {
+    disk["/srv/beacon"] = { chart: chartOf("Beacon", 3) };
+    laptopAt("/srv/beacon");
+    const panel = await ready();
+    await clickOn(panel, "home-laptop:/srv/beacon");
+    panel.showLevel("api", null, cx);
+    await settle();
+    panel.pin(null, cx);
+    await goTo(panel, "s1");
+    expect(panel.chart.name).toBe("Tide tables");
+    isAsleep = true;
+    await goTo(panel, "s4");
+    await goHome(panel);
+    await clickOn(panel, "home-laptop:/srv/beacon");
+    expect([panel.isHome, panel.chart.name, panel.chartOn, panel.focus, panel.error]).toEqual([false, "Beacon", "laptop", "api", "The chart could not be read: no route to laptop"]);
+    expect(words(panel)).toContain("The chart could not be read: no route to laptop");
+    await goHome(panel);
+    expect(listed(panel)).toEqual([["laptop", "/srv/beacon", "Beacon"]]);
+    await clickOn(panel, "home-:/code/tide");
+    expect([panel.isHome, panel.chart.name, panel.chartOn, panel.error]).toEqual([false, "Tide tables", null, ""]);
+  });
+
+  for (const [name, silent] of [["does not answer", false], ["says nothing at all", true]]) {
+    test(`leaves home as it is while a machine with the same folder ${name}`, async () => {
+      laptopAt("/code/tide");
+      memory.set("chartroom.charts", JSON.stringify([{ folder: "/code/tide", on: "laptop", name: "Tide on the laptop", summary: "", files: 9, drawnAt: before(3) }]));
+      isAsleep = true;
+      if (silent) answer = () => new Promise(() => {});
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      for (const id of ["s4", "s1", "s4"]) {
+        await goTo(panel, id);
+        await goHome(panel);
+        await clickOn(panel, "home-laptop:/code/tide");
+        expect([id, panel.isHome, panel.homeError]).toEqual([id, true, silent ? "" : "The chart could not be read: no route to laptop"]);
+        expect(listed(panel)).toEqual([["laptop", "/code/tide", "Tide on the laptop"]]);
+        await clickOn(panel, "home-:/code/tide");
+        expect([id, panel.isHome, panel.chart.name, panel.chartOn]).toEqual([id, false, "Tide tables", null]);
+      }
+    });
+  }
+
+  test("keeps a chart that stays in view under the machine it came from", async () => {
+    laptopAt("/srv/dock");
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    isAsleep = true;
+    await goTo(panel, "s4");
+    panel.keep();
+    expect(JSON.parse(memory.get("chartroom.charts")).map((one) => [one.on, one.folder])).toEqual([[null, "/code/tide"]]);
+  });
+});
+
 describe("the full-size tab", () => {
   const withTab = (space, id = "ours") => {
     herdr.spaces().find((one) => one.id === space).tabs.push({ id, active: false });

@@ -23,7 +23,7 @@ export class Home {
     const { chart } = this;
     const kept = this.kept();
     const next = withOpened(kept, {
-      folder: this.folder, on: this.place?.on ?? null, name: chart?.name ?? null, summary: chart?.summary ?? null, files: chart?.files.size ?? null, drawnAt: chart?.meta?.generatedAt ?? null,
+      folder: this.folder, on: this.chartOn ?? null, name: chart?.name ?? null, summary: chart?.summary ?? null, files: chart?.files.size ?? null, drawnAt: chart?.meta?.generatedAt ?? null,
     });
     if (next !== kept) setShared(KEPT, next);
   }
@@ -114,7 +114,7 @@ export class Home {
 
   openProject(one, cx, { isDraw = false } = {}) {
     const isThis = (folder, on) => Boolean(folder) && keyOf({ folder, on }) === keyOf(one);
-    const isLoaded = this.isChecked && !this.error && isThis(this.folder, this.place?.on);
+    const isLoaded = this.isChecked && !this.error && isThis(this.folder, this.chartOn);
     // A message, or f in the side panel, opens a project over the chart in view, which is then the one seen last.
     this.keepSeen();
     if (!isThis(this.pinned?.folder, this.pinned?.on)) {
@@ -128,7 +128,10 @@ export class Home {
       Object.assign(this, { context, place });
       this.backToSeen(one, cx);
     } else this.takeView(context, one);
-    const isKnown = isLoaded || isThis(this.views.get(context)?.folder, one.on);
+    const view = this.views.get(context);
+    const isKnown = isLoaded || isThis(view?.folder, view?.chartOn);
+    // The terminal is there already, with another chart still in view.
+    if (isKnown && !isLoaded && context === this.context) this.context = null;
     Object.assign(this, { homeAt: one.id, homeError: "", opening: context, drawFor: isDraw ? context : null, aim: this.pinned ? null : { context, one } });
     this.closeMenus();
     this.handle.focus();
@@ -147,8 +150,8 @@ export class Home {
   }
 
   takeView(context, one) {
-    const isOf = ([key, view]) => view.folder && keyOf({ folder: view.folder, on: JSON.parse(key).on }) === keyOf(one);
-    const seen = this.seen.get(keyOf(one)) ?? this.views.get(context) ?? [...this.views].find(isOf)?.[1];
+    const isOf = (view) => view?.folder && keyOf({ folder: view.folder, on: view.chartOn }) === keyOf(one);
+    const seen = this.seen.get(keyOf(one)) ?? [this.views.get(context), ...this.views.values()].find(isOf);
     if (seen) this.views.set(context, seen);
   }
 

@@ -255,7 +255,7 @@ export class Charting {
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
         waitFor({ kind: "chart", folder, label: label ?? baseName(folder), since });
         if (this.context === context) {
-          Object.assign(this, { folder, big: null, isDrawing: true, progress: { step: "scan", isUpdate, isFresh, done: 0, total: 0 } });
+          Object.assign(this, { folder, chartOn: null, big: null, isDrawing: true, progress: { step: "scan", isUpdate, isFresh, done: 0, total: 0 } });
           this.watch(place, cx);
         }
       } catch (error) {
