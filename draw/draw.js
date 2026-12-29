@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { askClaude, stopAll } from "./claude.js";
@@ -20,8 +20,9 @@ const isCount = process.argv.includes("--count");
 const out = join(folder ?? ".", ".chartroom");
 const progress = { pid: process.pid, step: "scan", isUpdate, isFresh, startedAt: new Date().toISOString(), done: 0, total: 0, note: "", error: null };
 
-async function writeWhole(path, text) {
+async function writeWhole(path, text, date = null) {
   await writeFile(`${path}.tmp`, text);
+  if (date) await utimes(`${path}.tmp`, date, date);
   await rename(`${path}.tmp`, path);
 }
 
@@ -183,6 +184,7 @@ async function draw() {
   working = null;
   const finished = { parts, files: described.files, endpoints: described.endpoints };
   await saveState({ ...finished, drawn });
+  await writeWhole(join(out, "uncommitted"), found.uncommitted, found.readAt);
   await writeWhole(join(out, "chart.json"), chartText(chart));
   await saveState({ ...finished, drawn: hashesOf(scanned.files) });
   await report({ step: "done", done: progress.total });

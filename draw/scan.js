@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { extract, langOf } from "./extract.js";
 import { connect } from "./connect.js";
+import { git } from "./git.js";
 import { resolverFor } from "./resolve.js";
 import { csprojOf } from "./resolve/csharp.js";
 import { dartPackageOf } from "./resolve/dart.js";
@@ -11,16 +12,11 @@ import { aliasesOf } from "./resolve/js.js";
 import { dirOf } from "./resolve/paths.js";
 import { psr4Of } from "./resolve/php.js";
 import { cargoCrateOf } from "./resolve/rust.js";
+import { uncommittedIn } from "./uncommitted.js";
 
 const SKIPPED = new Set(["node_modules", "vendor", "dist", ".next", ".nuxt", ".svelte-kit", "__pycache__", ".chartroom", ".git"]);
 const SKIPPED_WITHOUT_GIT = new Set(["build", "out", "target", "coverage", ".turbo", ".cache", ".venv", "venv"]);
 const READ_AT_ONCE = 64;
-
-async function git(dir, args) {
-  const run = Bun.spawn(["git", "-C", dir, ...args], { stdout: "pipe", stderr: "pipe" });
-  const [out, err, code] = await Promise.all([new Response(run.stdout).text(), new Response(run.stderr).text(), run.exited]);
-  return { ok: code === 0, out: out.trim(), err: err.trim() };
-}
 
 const isSkipped = (path, isPlain) => path.split("/").some((part) => SKIPPED.has(part) || (isPlain && SKIPPED_WITHOUT_GIT.has(part))) || /\.(min\.js|map)$/.test(path) || /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/.test(path);
 
@@ -109,7 +105,10 @@ export const countFiles = async (folder) => (await listedIn(await realpath(folde
 
 export async function scan(folder, { onFile = () => {} } = {}) {
   const root = await realpath(folder);
+  const readAt = new Date();
   const { repos, listed, configs } = await listedIn(root);
+  // Before the code is read: a change made meanwhile then counts as one since.
+  const [facts, uncommitted] = await Promise.all([repoFacts(repos), uncommittedIn(repos)]);
   listed.sort((a, b) => a.path.localeCompare(b.path));
   let read = 0;
   const files = (await inBatches(listed, async (file) => {
@@ -119,7 +118,7 @@ export async function scan(folder, { onFile = () => {} } = {}) {
     return { ...file, ...extract(file.path, withoutMark(text)), loc: text.split("\n").length, hash: Bun.hash(text).toString(16) };
   })).filter(Boolean);
   const resolve = resolverFor(files, await configsOf(root, configs));
-  return { root, name: basename(root), repos: await repoFacts(repos), ...connect(files, resolve) };
+  return { root, name: basename(root), repos: facts, readAt, uncommitted, ...connect(files, resolve) };
 }
 
 async function configsOf(root, paths) {
@@ -157,6 +156,6 @@ async function repoFacts(repos) {
   return Promise.all(repos.map(async (repo) => {
     if (repo.isPlain) return { path: repo.path, name: basename(repo.dir), branch: null, head: null };
     const [branch, head] = await Promise.all([git(repo.dir, ["rev-parse", "--abbrev-ref", "HEAD"]), git(repo.dir, ["rev-parse", "HEAD"])]);
-    return { path: repo.path, name: basename(repo.dir), branch: branch.ok ? branch.out : null, head: head.ok ? head.out : null };
+    return { path: repo.path, name: basename(repo.dir), branch: branch.ok ? branch.out : null, head: head.ok ? head.out : null, ...(!head.ok && { isUnborn: true }) };
   }));
 }

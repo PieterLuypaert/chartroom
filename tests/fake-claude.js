@@ -1,4 +1,5 @@
-import { appendFileSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 const args = process.argv.slice(2);
 const schema = JSON.parse(args[args.indexOf("--json-schema") + 1]);
@@ -34,6 +35,13 @@ if (isPast(process.env.FAKE_CLAUDE_HANG_AFTER) || (process.env.FAKE_CLAUDE_HANG_
 function parts() {
   log("parts");
   for (const [from, to] of Object.entries(JSON.parse(process.env.FAKE_CLAUDE_MOVES ?? "{}"))) to ? renameSync(from, to) : rmSync(from);
+  const writes = Object.entries(JSON.parse(process.env.FAKE_CLAUDE_WRITES ?? "{}"));
+  // sh compares the dates of files in whole seconds on a Mac.
+  if (writes.length) Bun.sleepSync(1100);
+  for (const [path, text] of writes) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
   const pathsOf = JSON.parse(process.env.FAKE_CLAUDE_PATHS ?? "{}");
   const tops = [...prompt.matchAll(/^(\w[\w-]*)\/ {2}\d+ files/gm)].map((m) => m[1]);
   return {

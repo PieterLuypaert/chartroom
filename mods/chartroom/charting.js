@@ -1,7 +1,7 @@
 import { appHome, exec, home, notify, watchFolder } from "herdr";
 import { isLevelReady, levelInSlices } from "./level-model.js";
 import { readChartInSlices } from "./model.js";
-import { BIG_FILES, CHANGED, changedFrom, chartInParts, COUNT_FILES, FIND_MAP, mapFrom, START_DRAW, STOP_DRAW } from "./find.js";
+import { BIG_FILES, CHANGED, changedFrom, chartInParts, comparedRepos, COUNT_FILES, FIND_MAP, mapFrom, START_DRAW, STOP_DRAW } from "./find.js";
 import { DRAW_WAYS } from "./drawing.js";
 import { cursorAfter, NO_ROW } from "./dropdown.js";
 import { isUnfinished } from "./drawing-model.js";
@@ -156,12 +156,12 @@ export class Charting {
   checkChanged(cx) {
     const chart = this.chart;
     const folder = this.folder;
-    const repos = (chart?.meta?.repos ?? []).filter((repo) => repo.head);
+    const repos = comparedRepos(chart);
     if (!chart || !folder || this.isDrawing || !repos.length) return;
     const file = `${folder}/.chartroom/chart.json`;
     cx.spawn(async (cx) => {
       try {
-        const result = await exec("sh", ["-c", CHANGED, "changed", folder, file, ...repos.flatMap((repo) => [repo.path ?? "", repo.head])], { on: placeInView(this)?.on ?? null });
+        const result = await exec("sh", ["-c", CHANGED, "changed", folder, file, ...repos], { on: placeInView(this)?.on ?? null });
         if (result.code !== 0 || this.chart !== chart) return;
         this.changed = changedFrom(result.stdout, chart);
       } catch (error) {
