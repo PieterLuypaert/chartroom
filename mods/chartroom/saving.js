@@ -44,10 +44,11 @@ export class Saving {
     const live = this.liveImpact();
     if (live?.result) {
       const label = labelOf(live.source) ?? this.chart.nodes.get(live.source.slice(2))?.label ?? baseName(live.source);
-      return live.result.direction === "uses" ? { about: `What ${label} relies on`, words: ["uses", label], card: live.source } : { about: `Impact of ${label}`, words: ["impact", label], card: live.source };
+      const [about, way] = live.result.direction === "uses" ? [`What ${label} relies on`, "uses"] : [`Impact of ${label}`, "impact"];
+      return this.impactDirectOnly ? { about: `${about}, direct only`, words: [way, label, "direct only"], card: live.source } : { about, words: [way, label], card: live.source };
     }
     const answer = this.asksHere().find((ask) => ask.id === this.shownAnswer);
-    if (answer) return { about: answer.question, words: ["answer", answer.question], card: answer.card };
+    if (answer) return { about: answer.question, words: ["answer", answer.question], card: answer.card, answer: answer.id };
     return { about: "", words: this.selected ? [labelOf(this.selected) ?? ""] : [], card: this.selected };
   }
 
@@ -63,7 +64,7 @@ export class Saving {
       t: { ...theme() }, level, elk, direction: this.direction(), name: part?.label ?? this.chart.name, part, summary: part?.summary ?? this.chart.summary ?? "", ...about,
       selected: this.selected, lighted: this.lighted(), changes, impact: this.impactHere(level),
       file: pictureName([this.chart.name, ...place, ...words]),
-      mark: markFor([projectKeyOf(this), this.chart.name, ...trailOf(this.chart, level.focus).map((one) => one.label), ...words, lit.card ?? ""]),
+      mark: markFor([projectKeyOf(this), this.chart.name, ...trailOf(this.chart, level.focus).map((one) => one.label), ...words, lit.card ?? "", ...(lit.answer ? [lit.answer] : [])]),
     };
   }
 
