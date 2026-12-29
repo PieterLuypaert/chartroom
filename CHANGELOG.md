@@ -70,6 +70,9 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - The impact of a card that hundreds of others depend on no longer puts "This view could not be re-rendered" in place of the panel. A list of more than 60 rows goes a page at a time.
 - Your own commits and rebases, and those of your agents, no longer fail with "index.lock: File exists" because the panel looks whether the code moved on at that moment.
 - With the terminal on a machine that is asleep or out of reach, `f`, `o` and **Stop** work on the chart in view. `f` opened a tab without a chart, `o` looked for the file on that machine, and **Stop** left the drawing running without a word.
+- A `fetch` without a method leads to the endpoint that reads, and one with its method after its headers to the right one. A page that only read the orders was said to create them.
+- A request with a quote inside its variable part, such as `` `/orders?ids=${ids.join(",")}` `` or `f"/orders/{order['id']}"`, draws its line.
+- A request that starts with a base address in a variable, such as `API_URL + "/orders"`, draws its line, also in Python.
 
 ## [1.5.0] - 2026-12-24
 
