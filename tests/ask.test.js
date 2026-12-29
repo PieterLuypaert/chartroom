@@ -240,6 +240,23 @@ describe("draw/ask.js explaining a card", () => {
   });
 });
 
+describe("draw/ask.js stopped while Claude reads", () => {
+  test("ends as stopped, not as failed by the stop, however soon claude is gone", async () => {
+    const claude = join(work, "quick-claude");
+    const begun = join(work, "begun");
+    mkdirSync(begun);
+    writeFileSync(claude, `#!/bin/sh\n: >"${begun}/$$"\nexec sleep 30\n`);
+    chmodSync(claude, 0o755);
+    const ids = Array.from({ length: 6 }, (_, at) => String(910000 + at));
+    const asked = ids.map((id) => Bun.spawn(["bun", join(import.meta.dir, "..", "draw", "ask.js"), project, id, JSON.stringify({ question: "Why?", focus: `level-${id}` })], { env: { ...process.env, CHARTROOM_CLAUDE: claude }, stdout: "ignore", stderr: "ignore" }));
+    while (readdirSync(begun).length < ids.length) await Bun.sleep(10);
+    for (const one of asked) one.kill();
+    await Promise.all(asked.map((one) => one.exited));
+    const ends = ids.map((id) => JSON.parse(readFileSync(join(project, ".chartroom", "asks", `${id}.json`), "utf8"))).map(({ status, error }) => [status, error]);
+    expect(ends).toEqual(ids.map(() => ["stopped", undefined]));
+  });
+});
+
 describe("draw/ask.js called off before it began", () => {
   const logged = () => (existsSync(claudeLog) ? readFileSync(claudeLog, "utf8") : "");
   const callOff = (mark) => Bun.spawnSync(["sh", "-c", CALL_OFF, "off", project, mark]).exitCode;
