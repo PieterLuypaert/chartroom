@@ -3177,6 +3177,18 @@ describe("a chart in view with the terminal on a machine that does not answer", 
     press(panel, "f");
     expect(ran.at(-1)[1].props.project).toEqual(TIDE);
   });
+
+  test("opens its files with o on its own machine, in a tab of its project", async () => {
+    const panel = await left();
+    const { level } = panel.view(cx);
+    const card = [...level.inside, ...level.outside].find((one) => one.kind === "file");
+    panel.selected = card.id;
+    press(panel, "o");
+    await settle();
+    expect(askedFor(FIND_EDITOR)).toEqual([[`/code/tide/${card.path}`, null]]);
+    expect(ran.map(([name, { space, folder }]) => [name, space, folder])).toEqual([["tab.new", "s1", "/code/tide"]]);
+    expect(panel.statusNote).toBe("");
+  });
 });
 
 describe("a chart that cannot be read", () => {
