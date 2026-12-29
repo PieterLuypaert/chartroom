@@ -596,7 +596,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   (`js-comments.js`, which leaves every line its number), save the `import("./types")` of a type in a doc comment; its
   routers are `app`, `router` and the like, and whatever a file makes with `Router()`, `express()`, `fastify()` or
   `new Hono()`, each under the path it is mounted at, by name or with `require` in place; what is joined to a path
-  (`"/orders/" + id`) counts as a variable part, as in a template; web requests matched to the endpoints that answer them,
+  (`"/orders/" + id`) counts as a variable part, as in a template, and in Python as in JS/TS (`address.js`); a base before the path
+  (`API_URL + "/orders"`) and a variable right after a name (`/orders${query}`) are left out; a `fetch` that names no method is a
+  GET, and one whose method can come from a variable any; web requests matched to the endpoints that answer them,
   a variable part to a parameter before a fixed part (`/orders/${id}` is `/orders/:id`, not `/orders/stats`),
   a Rails app's (a folder with `config/application.rb`) read from its `config/routes.rb`: verbs and `match ... via:` with
   `to:` or `=>`, `root`, `resources` (`index` to `destroy`, `update` as `PATCH` and `PUT`) and `resource` (no `index`,
