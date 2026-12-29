@@ -420,6 +420,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - **Remote project** (a space on another machine): the chart is read there every 15s (no folder watch) and
   the changed check runs there too. Drawing, asking and explaining are off ("Drawing a chart needs the
   project on this computer.", "Asking about a chart needs the project on this computer.").
+- **A machine that does not answer** leaves the chart you had in view, under the reason. What you do with that chart goes
+  to the machine it is from, not to the terminal's (`placeInView`): `f`, `o`, **Stop** and the changed check. When **Stop**
+  cannot reach it, a message says so.
 - The last 8 places shown come back at the level and card they were left on. The same folder on another machine
   is another place (`chartOn` is the machine the chart was read from, `asksOn` the one the questions are for). Each
   place gets its own questions and the explanation of its card again, and what still comes in for the one before is
