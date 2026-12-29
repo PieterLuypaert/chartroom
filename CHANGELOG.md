@@ -63,6 +63,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A question asked in the side panel, and its answer, show in the full-size tab on the same chart too, and the other way round.
 - A machine that is asleep or out of reach only holds up its own projects. The charts of this computer waited for it, and home hid its projects and "Choose a folder…".
 - A project whose chart cannot be read opens with the reason and **Draw the chart**, and **Draw** on home draws it. It was stuck on home.
+- A project opened from home opens on the level and the card you saw last. It could open on an older level when you had looked at it from two folders.
 
 ## [1.5.0] - 2026-12-24
 

@@ -2921,3 +2921,80 @@ describe("a chart that cannot be read", () => {
     expect(words(panel)).toContain("The chart could not be read: permission denied");
   });
 });
+
+describe("a project opened from home, seen from more than one folder", () => {
+  const terminalIn = (cwd) => {
+    herdr.spaces()[0].folder = cwd;
+  };
+  const moved = async (panel, cwd) => {
+    terminalIn(cwd);
+    panel.render(cx);
+    await settle();
+    panel.render(cx);
+    await settle();
+  };
+  const goTo = async (panel, focus) => {
+    panel.showLevel(focus, null, cx);
+    await settle();
+  };
+  const opened = async () => {
+    terminalIn("/code/tide/src");
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    return panel;
+  };
+
+  test("opens on the level you saw last, not on that of the first folder", async () => {
+    const panel = await opened();
+    await goTo(panel, "api");
+    await moved(panel, "/code/tide/lib");
+    await goTo(panel, "site");
+    press(panel, "h");
+    await moved(panel, "/code/ferry");
+    await openCard(panel, "/code/tide");
+    expect([panel.chart.name, panel.focus]).toEqual(["Tide tables", "site"]);
+  });
+
+  test("opens on the level you saw last when it was picked before and followed after", async () => {
+    const panel = await opened();
+    press(panel, "h");
+    await moved(panel, "/code/ferry");
+    await openCard(panel, "/code/tide");
+    expect(panel.pinned.folder).toBe("/code/tide");
+    await goTo(panel, "api");
+    panel.pin(null, cx);
+    await moved(panel, "/code/tide/lib");
+    await goTo(panel, "site");
+    press(panel, "h");
+    await moved(panel, "/code/ferry");
+    await openCard(panel, "/code/tide");
+    expect([panel.chart.name, panel.focus]).toEqual(["Tide tables", "site"]);
+  });
+
+  test("opens on the level you saw last when the terminal went through another folder of it while home was open", async () => {
+    const panel = await opened();
+    await goTo(panel, "api");
+    await moved(panel, "/code/tide/lib");
+    await goTo(panel, "site");
+    press(panel, "h");
+    await moved(panel, "/code/tide/src");
+    await openCard(panel, "/code/tide");
+    expect([panel.chart.name, panel.focus]).toEqual(["Tide tables", "site"]);
+    press(panel, "h");
+    await moved(panel, "/code/tide/src");
+    await moved(panel, "/code/ferry");
+    await openCard(panel, "/code/tide");
+    expect(panel.focus).toBe("site");
+  });
+
+  test("shows its newest chart on that level when it was updated meanwhile", async () => {
+    const panel = await opened();
+    await goTo(panel, "site");
+    press(panel, "h");
+    await moved(panel, "/code/ferry");
+    disk["/code/tide"].chart = chartOf("Tide tables, updated", 1);
+    await openCard(panel, "/code/tide");
+    await settle();
+    expect([panel.chart.name, panel.focus]).toEqual(["Tide tables, updated", "site"]);
+  });
+});

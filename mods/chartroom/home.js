@@ -7,6 +7,7 @@ import { PINNED, isOpen, isTab, location, store } from "./shared.js";
 
 const KEPT = "chartroom.charts";
 const OPENED = "chartroom.opened";
+const MOST_SEEN = 8;
 
 export const tellOpened = (space, project = null) => setShared(OPENED, { at: Date.now(), space: space.id, folder: space.folder, on: space.machine ?? null, project });
 export const lastTold = () => shared(OPENED)?.at ?? null;
@@ -38,6 +39,7 @@ export class Home {
   // Also called while rendering, where a notify would loop.
   goHome(cx) {
     this.endDive();
+    this.keepSeen();
     Object.assign(this, { isHome: true, homeAt: null, homeError: "", opening: null, drawFor: null, aim: null, isPicking: false, isSearching: false, isKeysOpen: false, isModelOpen: false, isDrawMenuOpen: false, isSaveMenuOpen: false });
     this.homeScroll.scroll_to_item(0);
     this.checkHome(cx);
@@ -115,8 +117,10 @@ export class Home {
     }
     const place = this.where();
     const context = JSON.stringify(place);
-    if (isLoaded) Object.assign(this, { context, place });
-    else this.takeView(context, one);
+    if (isLoaded) {
+      Object.assign(this, { context, place });
+      this.backToSeen(one, cx);
+    } else this.takeView(context, one);
     const isKnown = isLoaded || isThis(this.views.get(context)?.folder, one.on);
     Object.assign(this, { homeAt: one.id, homeError: "", opening: context, drawFor: isDraw ? context : null, aim: this.pinned ? null : { context, one } });
     this.closeMenus();
@@ -126,10 +130,27 @@ export class Home {
     cx.notify();
   }
 
+  // The terminal can pass through a folder of a project while home is open, which leaves a level nobody looked at.
+  keepSeen() {
+    if (this.isHome || !this.folder || !this.chart || this.isLeaving) return;
+    const key = keyOf({ folder: this.folder, on: this.chartOn });
+    this.seen.delete(key);
+    this.seen.set(key, this.viewNow());
+    while (this.seen.size > MOST_SEEN) this.seen.delete(this.seen.keys().next().value);
+  }
+
   takeView(context, one) {
-    if (this.views.has(context)) return;
-    const seen = [...this.views].find(([key, view]) => view.folder && keyOf({ folder: view.folder, on: JSON.parse(key).on }) === keyOf(one));
-    if (seen) this.views.set(context, seen[1]);
+    const isOf = ([key, view]) => view.folder && keyOf({ folder: view.folder, on: JSON.parse(key).on }) === keyOf(one);
+    const seen = this.seen.get(keyOf(one)) ?? this.views.get(context) ?? [...this.views].find(isOf)?.[1];
+    if (seen) this.views.set(context, seen);
+  }
+
+  backToSeen(one, cx) {
+    const seen = this.seen.get(keyOf(one));
+    if (!seen || (seen.chartVersion === this.chartVersion && seen.focus === this.focus && seen.selected === this.selected)) return;
+    const { focus, selected, steps, isSeen, zoom, pan, layouts, plain } = seen;
+    Object.assign(this, seen.chartVersion === this.chartVersion ? { focus, selected, steps, isSeen, zoom, pan, layouts, plain } : seen);
+    this.explainSoon(cx);
   }
 
   async pinAimed(place, { code, stdout }) {

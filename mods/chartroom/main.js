@@ -61,7 +61,7 @@ export default class Chartroom extends View {
     this.context = null;
     this.place = null;
     this.views = new Map();
-    Object.assign(this, { reads: new Map() });
+    Object.assign(this, { seen: new Map(), reads: new Map() });
     this.size = { width: 460, height: 600 };
     this.hasSize = false;
     Object.assign(this, { layouts: new Map(), laying: new Set(), chartVersion: 0, lastVersion: 0, zoom: null, hovered: null, aheadCount: 0 });
@@ -201,6 +201,7 @@ export default class Chartroom extends View {
 
   moveTo(context, place) {
     this.endDive();
+    this.keepSeen();
     if (this.context) this.remember();
     const view = this.views.get(context);
     if (!this.isSameProject(place, view)) this.closeMenus();
@@ -221,12 +222,16 @@ export default class Chartroom extends View {
     else Object.assign(this, { isChecked: Boolean(this.chart), isLeaving: true });
   }
 
-  remember() {
-    this.views.delete(this.context);
-    this.views.set(this.context, {
+  viewNow() {
+    return {
       folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps, isSeen: this.isSeen, chartOn: this.chartOn, isLeaving: this.isLeaving,
       chartVersion: this.chartVersion, layouts: this.layouts, plain: this.plain, zoom: this.zoom, pan: this.pan, changed: this.changed,
-    });
+    };
+  }
+
+  remember() {
+    this.views.delete(this.context);
+    this.views.set(this.context, this.viewNow());
     while (this.views.size > MAX_VIEWS) this.views.delete(this.views.keys().next().value);
   }
 
