@@ -305,7 +305,9 @@ Bun v1.4.2 (macOS arm64)
     const pier = project("pier", { ".chartroom/asks/9.log": "" });
     const script = join(pier, "ask.js");
     write(script, 'import { mkdir } from "node:fs/promises";\nasync function main() {\n  await mkdir("/dev/null/asks");\n}\nawait main();\n');
-    write(join(pier, ".chartroom/asks/9.log"), Bun.spawnSync(["bun", script]).stderr.toString());
+    // On GitHub Actions Bun adds a line of its own for the page of the run.
+    const { GITHUB_ACTIONS, ...env } = process.env;
+    write(join(pier, ".chartroom/asks/9.log"), Bun.spawnSync(["bun", script], { env }).stderr.toString());
     expect(sh(WHY_NOT_ASKED, pier, "9").stdout.trim()).toMatch(/^E[A-Z]+: .*'\/dev\/null\/asks'$/);
   });
 
