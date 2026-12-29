@@ -3,7 +3,7 @@ import { levelOf } from "../mods/chartroom/level-model.js";
 import { readChart } from "../mods/chartroom/model.js";
 import { panToShow } from "../mods/chartroom/fit.js";
 import "./fake-gpui.js";
-import "./fake-herdr.js";
+import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const mixins = await Promise.all(["viewport", "levels", "dive", "finding", "details-view", "impact", "changes"].map((file) => import(`../mods/chartroom/${file}.js`)));
 const { NO_STEPS } = await import("../mods/chartroom/steps-model.js");
@@ -34,7 +34,7 @@ afterAll(() => {
 
 let panel;
 let timers;
-const cx = { notify() {}, spawn() {}, timer: { after: (_ms, work) => timers.push(work) } };
+const cx = { notify() {}, stop_propagation() {}, spawn() {}, timer: { after: (_ms, work) => timers.push(work) } };
 
 const gridOf = (level, columns, height) => {
   const cards = Object.fromEntries([...level.inside, ...level.outside].map((card, at) => [card.id, [20 + 260 * (at % columns), 40 + 100 * Math.floor(at / columns)]]));
@@ -273,5 +273,40 @@ describe("the click that ends a drag", () => {
     panel.clickedChart(cx);
     panel.pick(cardOn("f:api/file01.ts"), false, cx);
     expect(panel.selected).toBe("f:api/file01.ts");
+  });
+});
+
+describe("with Herdr zoomed in", () => {
+  beforeAll(() => {
+    herdr.settings = () => ({ zoom: 1.5 });
+  });
+  afterAll(resetHerdr);
+
+  test("a drag moves the chart as far as the pointer goes, as it does the edge of the details", () => {
+    opened(WIDE, { detailsFolded: false });
+    panel.panTo(0, 500);
+    panel.pressed({ position: { x: 300, y: 300 } });
+    panel.dragged({ position: { x: 300, y: 240 } }, cx);
+    panel.released(cx);
+    expect((panel.pan.y - 500) * 1.5).toBeCloseTo(60, 6);
+    const before = panel.detailsShown(true);
+    panel.resizeStarted({ position: { x: 900, y: 10 } }, true, cx);
+    panel.resizeMoved({ position: { x: 840, y: 10 } }, cx);
+    expect((panel.resizing.size - before) * 1.5).toBeCloseTo(60, 6);
+  });
+
+  test("two fingers move it as far as they go, and the wheel zooms around the pointer", () => {
+    opened(WIDE);
+    layOutAll({ RIGHT: [5, 4398], DOWN: [1, 2500] });
+    draw();
+    panel.panTo(100, 1000);
+    const wheel = (more) => panel.wheel({ delta: { x: 0, y: -90 }, modifiers: {}, ...more }, cx);
+    wheel({ modifiers: { shift: true } });
+    expect(panel.pan.y).toBeCloseTo(1060, 6);
+    const pointer = { x: 600, y: 450 };
+    const under = () => (panel.pan.y + pointer.y / 1.5) / panel.zoomNow();
+    const before = under();
+    wheel({ local_position: pointer });
+    expect(under()).toBeCloseTo(before, 6);
   });
 });
