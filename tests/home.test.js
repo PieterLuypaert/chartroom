@@ -3023,6 +3023,66 @@ describe("the full-size tab", () => {
     expect([tab.chart.name, tab.focus, tab.canTravel(-1)]).toEqual(["Tide tables", "site", true]);
   });
 
+  describe("that was home before", () => {
+    const at = (tab) => [tab.isHome, tab.chart.name, tab.focus, tab.selected];
+    const goTo = async (tab, focus, card = null) => {
+      tab.showLevel(focus, card, cx);
+      await settle();
+    };
+    const homeAndOn = async () => {
+      const tab = await ready({ ...TAB, isDirect: true });
+      await goTo(tab, "api");
+      press(tab, "h");
+      await settle();
+      await openCard(tab, "/code/tide");
+      expect(at(tab)).toEqual([false, "Tide tables", "api", null]);
+      await goTo(tab, "site", "n:site.pages");
+      return tab;
+    };
+
+    test("stays on its level and card for a message about its chart", async () => {
+      const tab = await homeAndOn();
+      tab.openGoal({ kind: "chart", folder: "/code/tide", label: "Tide tables", focus: null, card: null }, cx);
+      expect(at(tab)).toEqual([false, "Tide tables", "site", "n:site.pages"]);
+      await heard(tab, TAB);
+      expect(at(tab)).toEqual([false, "Tide tables", "site", "n:site.pages"]);
+    });
+
+    test("stays there for a message that its chart is up to date, and never shows the old one", async () => {
+      const tab = await homeAndOn();
+      disk["/code/tide"].chart = chartOf("Tide tables, updated", 0);
+      tab.refresh(cx);
+      await settle();
+      tab.openGoal({ kind: "chart", folder: "/code/tide", label: "Tide tables, updated", focus: null, card: null }, cx);
+      expect(at(tab)).toEqual([false, "Tide tables, updated", "site", "n:site.pages"]);
+      await heard(tab, TAB);
+      expect(at(tab)).toEqual([false, "Tide tables, updated", "site", "n:site.pages"]);
+    });
+
+    test("goes to the level of the side panel for f, and back with b to the one it was on", async () => {
+      const tab = await homeAndOn();
+      const panel = await ready();
+      withTab("s1");
+      await openCard(panel, "/code/tide");
+      Object.assign(panel, { focus: null, selected: "n:api" });
+      setSystemTime(NOW + 1000);
+      press(panel, "f");
+      await heard(tab, TAB);
+      expect(at(tab)).toEqual([false, "Tide tables", null, "n:api"]);
+      press(tab, "b");
+      await settle();
+      expect(at(tab)).toEqual([false, "Tide tables", "site", "n:site.pages"]);
+    });
+
+    test("still goes from home to the level it was on last", async () => {
+      const tab = await homeAndOn();
+      press(tab, "h");
+      await settle();
+      await openCard(tab, "/code/tide");
+      expect(at(tab)).toEqual([false, "Tide tables", "site", "n:site.pages"]);
+    });
+  });
+
   const buttonIn = () => {
     const button = new Chartroom();
     herdr.props = () => ({ button: true });
