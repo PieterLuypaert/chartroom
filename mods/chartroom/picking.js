@@ -92,15 +92,16 @@ export class Picking {
   openFullSize() {
     const place = this.place;
     if (!place?.cwd) return;
-    const space = spaces().find((one) => one.active);
+    const at = this.spaceFor(place);
+    const space = [spaces().find((one) => one.active), spaces().find((one) => one.id === at)].find((one) => one && this.fullSizeTab(one));
     const ours = space ? this.fullSizeTab(space) : null;
     const folder = this.folder ?? place.cwd;
     if (ours) {
-      tellOpened(space, { folder, on: place.on ?? null, label: this.chart?.name ?? baseName(folder) });
+      tellOpened(space, { folder, on: place.on ?? null, label: this.chart?.name ?? baseName(folder) }, { focus: this.focus, selected: this.selected });
+      if (!space.active) run("space.select", { id: space.id });
       return run("tab.select", { id: ours });
     }
     const project = this.pinned ?? { folder, on: place.on, label: this.chart?.name ?? baseName(folder) };
-    const at = this.spaceFor(place);
     run("tab.new", { space: at, name: "Chartroom", mod: MOD, props: { tab: true, space: at, isDirect: true, project, focus: this.focus, selected: this.selected } });
   }
 

@@ -2888,6 +2888,95 @@ describe("a machine that does not answer", () => {
   });
 });
 
+describe("the full-size tab", () => {
+  const withTab = (space, id = "ours") => {
+    herdr.spaces().find((one) => one.id === space).tabs.push({ id, active: false });
+    herdr.panes = () => [{ mod: "chartroom", tab: id }];
+  };
+  const heard = async (tab, props) => {
+    herdr.props = () => props;
+    tab.render(cx);
+    await settle();
+    tab.render(cx);
+    await settle();
+  };
+
+  test("of a project in another space is made once, and used again after that", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/ferry");
+    press(panel, "f");
+    expect(ran.map(([name, args]) => [name, args.space])).toEqual([["tab.new", "s2"]]);
+    withTab("s2");
+    ran.length = 0;
+    for (const _press of [1, 2]) press(panel, "f");
+    expect(ran).toEqual([["space.select", { id: "s2" }], ["tab.select", { id: "ours" }], ["space.select", { id: "s2" }], ["tab.select", { id: "ours" }]]);
+  });
+
+  test("that is open on another chart shows the chart, the level and the card of the side panel", async () => {
+    const tab = await ready({ ...TAB, isDirect: true });
+    expect([tab.isHome, tab.chart.name]).toEqual([false, "Tide tables"]);
+    const panel = await ready();
+    withTab("s1");
+    await openCard(panel, "/code/ferry");
+    Object.assign(panel, { focus: "api", selected: "n:api.routes" });
+    setSystemTime(NOW + 1000);
+    press(panel, "f");
+    expect(ran.at(-1)).toEqual(["tab.select", { id: "ours" }]);
+    tab.detailsFolded = true;
+    await heard(tab, TAB);
+    expect([tab.isHome, tab.chart.name, tab.focus, tab.selected, tab.detailsFolded]).toEqual([false, "Ferry planner", "api", "n:api.routes", true]);
+  });
+
+  test("that is on the same chart already goes to the level of the side panel, with a way back", async () => {
+    const tab = await ready({ ...TAB, isDirect: true });
+    tab.render(cx);
+    const panel = await ready();
+    withTab("s1");
+    await openCard(panel, "/code/tide");
+    panel.focus = "site";
+    setSystemTime(NOW + 1000);
+    press(panel, "f");
+    await heard(tab, TAB);
+    expect([tab.chart.name, tab.focus, tab.canTravel(-1)]).toEqual(["Tide tables", "site", true]);
+  });
+
+  const buttonIn = () => {
+    const button = new Chartroom();
+    herdr.props = () => ({ button: true });
+    button.init({}, cx);
+    const tipOf = () => called(withId(button.render(cx), "chartroom-button"), "tooltip")[0][0];
+    const show = (id) => {
+      for (const tab of herdr.spaces()[0].tabs) tab.active = tab.id === id;
+    };
+    return { button, tipOf, show };
+  };
+
+  test("leads back to the tab you came from, also when it was not the button that opened it", () => {
+    withTab("s1");
+    herdr.spaces()[0].tabs.push({ id: "second", active: false });
+    const { button, tipOf, show } = buttonIn();
+    show("second");
+    expect(tipOf()).toStartWith("Chartroom, full size");
+    show("ours");
+    expect(tipOf()).toBe("Back to the tab before (⌥⌘F)");
+    click(button.render(cx), "chartroom-button", cx);
+    expect(ran).toEqual([["tab.select", { id: "second" }]]);
+  });
+
+  test("promises no way back when there is none", () => {
+    withTab("s1");
+    const { button, tipOf, show } = buttonIn();
+    show("ours");
+    expect(tipOf()).toBe("Chartroom, full size");
+    click(button.render(cx), "chartroom-button", cx);
+    show("s1-terminal");
+    tipOf();
+    herdr.spaces()[0].tabs.splice(0, 1);
+    show("ours");
+    expect([tipOf(), ran]).toEqual(["Chartroom, full size", []]);
+  });
+});
+
 describe("a chart that cannot be read", () => {
   test("is drawn by Draw on home when its file is empty", async () => {
     disk["/code/harbour"] = { chart: "", progress: { step: "done" } };

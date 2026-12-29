@@ -9,7 +9,7 @@ const KEPT = "chartroom.charts";
 const OPENED = "chartroom.opened";
 const MOST_SEEN = 8;
 
-export const tellOpened = (space, project = null) => setShared(OPENED, { at: Date.now(), space: space.id, folder: space.folder, on: space.machine ?? null, project });
+export const tellOpened = (space, project = null, place = {}) => setShared(OPENED, { at: Date.now(), space: space.id, folder: space.folder, on: space.machine ?? null, project, ...place });
 export const lastTold = () => shared(OPENED)?.at ?? null;
 
 export class Home {
@@ -52,10 +52,15 @@ export class Home {
       this.toldAt = told.at;
       if (belongsTo(props(), told)) {
         if (!told.project) this.goHome(cx);
-        else if (this.isHome) cx.timer.after(0, (cx) => this.openProject({ ...told.project, id: keyOf(told.project) }, cx));
+        else cx.timer.after(0, (cx) => this.openAsTold(told, cx));
       }
     }
     if (this.isHome && isOpen() && this.homeKey !== JSON.stringify(this.homeSources())) this.checkHome(cx);
+  }
+
+  openAsTold({ project, focus = null, selected = null }, cx) {
+    this.goal = { kind: "place", folder: project.folder, on: project.on, focus, card: selected };
+    this.openProject({ ...project, id: keyOf(project) }, cx);
   }
 
   checkHome(cx) {

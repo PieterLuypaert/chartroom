@@ -42,11 +42,12 @@ export class HeaderView {
     const space = spaces().find((one) => one.active);
     const shown = space?.tabs.find((tab) => tab.active)?.id;
     const isOn = Boolean(space && shown && this.fullSizeTab(space) === shown);
+    if (shown && !isOn) this.back.set(space.id, shown);
     const isLast = find(layout(), "tabs-row")?.children?.at(-1)?.id === BUTTON;
     return h_flex().size_full().pr(isLast ? 10 : 3).items_center().justify_end().bg(t.chrome).border_b(1).border_color(t.border)
       .child(h_flex().id(BUTTON).h(26).px(8).gap(5).flex_none().items_center().rounded(6).text_size(12)
         .bg(isOn ? t.selected : t.chrome).text_color(isOn ? t.foreground : t.muted).hover((s) => s.bg(t.hover)).cursor_pointer()
-        .tooltip(isOn ? "Back to the tab before (⌥⌘F)" : `Chartroom, full size (⌥⌘F)${panel() ? " · beside the terminals: ⌥⇧⌘F" : ""}`)
+        .tooltip(isOn ? (this.tabBefore(space) ? "Back to the tab before (⌥⌘F)" : "Chartroom, full size") : `Chartroom, full size (⌥⌘F)${panel() ? " · beside the terminals: ⌥⇧⌘F" : ""}`)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => this.toggleFullSize())
         .child(image(ICON).w(16).h(16).flex_none()).child("Chartroom"));

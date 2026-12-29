@@ -150,8 +150,8 @@ export default class Chartroom extends View {
     const shown = space.tabs.find((tab) => tab.active);
     const ours = this.fullSizeTab(space);
     if (ours && shown?.id === ours) {
-      const back = this.back.get(space.id);
-      if (back && space.tabs.some((tab) => tab.id === back)) run("tab.select", { id: back });
+      const back = this.tabBefore(space);
+      if (back) run("tab.select", { id: back });
       return;
     }
     if (shown) this.back.set(space.id, shown.id);
@@ -161,6 +161,11 @@ export default class Chartroom extends View {
     }
     const project = { folder: space.folder, on: space.machine ?? null, label: space.name };
     run("tab.new", { space: space.id, name: "Chartroom", mod: MOD, props: { tab: true, space: space.id, project } });
+  }
+
+  tabBefore(space) {
+    const back = this.back.get(space.id);
+    return space.tabs.some((tab) => tab.id === back) ? back : null;
   }
 
   fullSizeTab(space) {

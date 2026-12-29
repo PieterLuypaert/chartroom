@@ -166,7 +166,7 @@ export class Lookout {
   reachGoal(cx) {
     const { goal, chart, isSeen } = this;
     this.goal = null;
-    if (!goal || goal.kind === "chart" || !chart || !isSameFolder(this.folder, goal.folder)) return;
+    if (!goal || goal.kind === "chart" || !chart || !isSameFolder(this.folder, goal.folder) || (goal.on ?? null) !== (this.chartOn ?? null)) return;
     const isThere = (ref) => (ref?.startsWith("f:") ? chart.files.has(ref.slice(2)) : chart.nodes.has(ref?.slice(2)));
     const [focus, selected] = [chart.nodes.has(goal.focus) ? goal.focus : null, isThere(goal.card) ? goal.card : null];
     const leave = () => {
@@ -179,7 +179,7 @@ export class Lookout {
         this.shownAnswer = goal.ask;
         this.loadAsks(cx);
       }
-      if (this.detailsFolded) this.foldDetails(false, cx);
+      if (this.detailsFolded && goal.kind !== "place") this.foldDetails(false, cx);
     }, leave);
   }
 }

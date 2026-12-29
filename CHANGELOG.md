@@ -64,6 +64,8 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A machine that is asleep or out of reach only holds up its own projects. The charts of this computer waited for it, and home hid its projects and "Choose a folder…".
 - A project whose chart cannot be read opens with the reason and **Draw the chart**, and **Draw** on home draws it. It was stuck on home.
 - A project opened from home opens on the level and the card you saw last. It could open on an older level when you had looked at it from two folders.
+- `f` uses the Chartroom tab that is open, also one on another chart or in the project's own space, and shows the chart, the level and the card of the side panel there. It could leave the tab on another chart, or open one more each time.
+- The Chartroom button goes back to the tab you came from however the full-size tab was opened, and only says so when there is one.
 
 ## [1.5.0] - 2026-12-24
 

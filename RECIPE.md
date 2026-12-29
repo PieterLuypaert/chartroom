@@ -15,7 +15,8 @@ opens it.
 Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` rules. Top to bottom:
 
 - **Home.** The Chartroom opens on it each time: when the side panel is shown, and when the tab bar button or ⌥⌘F
-  opens or selects its tab. Going to another tab and back leaves a tab as it was, and **Full size** from the side
+  opens or selects its tab. A click opens a project on the level and the card you last saw it on; one whose chart cannot be read opens with the reason
+  and **Draw the chart**, and **Draw** on home draws it. Going to another tab and back leaves a tab as it was, and **Full size** from the side
   panel goes straight to its chart. In the side panel a header holds "Chartroom" and the close button; a tab has none,
   since Herdr names it above. Below, in a scrolling column of at most 860px: "Your charts" (22px, 18px under 480px
   wide) over "Pick up where you were, or draw a new one.", then "Latest charts", newest first, one being drawn before
@@ -181,8 +182,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 
 - **Opening.** The button or ⌥⌘F opens the space's Chartroom tab full size: it selects the tab when there
   is one, else opens a new "Chartroom" tab on the space's project. Pressed again from that tab, it goes back
-  to the tab you came from. ⌥⇧⌘F shows or hides the side panel. In the panel, `f` opens full size on the
-  same level and card; × (or `esc` at the top level) closes it and gives the keyboard back to the pane
+  to the tab you came from, whatever opened it (after a restart it knows none, and its tooltip promises none). ⌥⇧⌘F shows or hides the side panel. In the panel, `f` opens full size on the
+  same level and card: in the Chartroom tab of this space or of the project's own when there is one, which then goes there, else in a new one; × (or `esc` at the top level) closes it and gives the keyboard back to the pane
   that had it.
 - **Which project.** It follows the focused pane's folder in the active space. The project button or `p`
   opens a dropdown under the button, over the chart, which stays (the search dropdown's frame: as wide as
@@ -436,7 +437,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   (`isDirect`: made by **Full size**, so it starts on the chart). No props is the side panel (block id `chartroom`).
 - `home.js`: home, and going there and back; `home-view.js`: how it looks; `home-model.js`: which projects are cards and
   which are rows, where the arrows go, "2 h ago". What it knows comes from `FIND_HOME` in `find.js`, which reads the
-  start of each project's `chart.json` and its `progress.json`, one call per machine: on opening home, when a project or
+  start of each project's `chart.json` and its `progress.json`, one call per machine, as a chart is read too, so a machine that does not answer holds up only its own: on opening home, when a project or
   a chart joins, and every 5s on a machine that draws. The list goes by folder with accents composed, since macOS hands
   out both forms.
 - `model.js` reads `.chartroom/chart.json`, schema `chartroom/chart@1`: `meta` {generatedAt, root, repos
