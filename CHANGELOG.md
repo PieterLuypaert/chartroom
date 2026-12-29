@@ -35,6 +35,8 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - Express, Hono and Fastify routers with a name of their own, such as `ordersRouter`, have their endpoints on the chart.
 - A router required where it is mounted, as in `app.use("/api/orders", require("./routes/orders"))`, or mounted after `auth("admin")`, keeps its path. Its endpoints stood there without it, and requests found none.
 - Files saved with a byte order mark, as Visual Studio saves C#, are read from their first line, and so is a `tsconfig.json` with one. Lines between C# files went missing.
+- `from app import models` in Python draws its line to the module, as `from . import models` does, and the project's own package is no longer listed as an outside one.
+- An import in a repository with several Python services stays in its own service, and a file named after a package, such as `clients/redis.py`, no longer hides that package.
 
 ## [1.5.0] - 2026-12-24
 

@@ -24,6 +24,44 @@ const leads = (code, from, others) => {
   return { to: imports.map((line) => line.split(" > ")[1]), packages: packages[from] };
 };
 
+describe("Python's imports", () => {
+  test("lead to a module by the full name of its package, as by its relative one", () => {
+    for (const inits of [[], ["app/__init__.py", "app/routers/__init__.py"]]) {
+      const others = ["app/models.py", "app/routers/orders.py", ...inits];
+      for (const [code, to] of [["from app import models", "app/models.py"], ["from . import models", "app/models.py"], ["from app.routers import orders", "app/routers/orders.py"], ["from .routers import orders", "app/routers/orders.py"]]) {
+        expect([code, leads(code, "app/main.py", others)]).toEqual([code, { to: [to], packages: [] }]);
+      }
+    }
+  });
+
+  test("lead to the package itself for a name in it that is no module", () => {
+    const others = ["app/__init__.py", "app/models.py", "tests/__init__.py"];
+    expect(leads("from app import create_app", "manage.py", others)).toEqual({ to: ["app/__init__.py"], packages: [] });
+    expect(leads("import app", "tests/test_app.py", others)).toEqual({ to: ["app/__init__.py"], packages: [] });
+    for (const code of ["from app import create_app, models", "from . import create_app, models"]) expect(leads(code, "app/main.py", others).to.sort()).toEqual(["app/__init__.py", "app/models.py"]);
+  });
+
+  test("stay within their own service when another has a file of the same name", () => {
+    const services = ["services/billing/app/__init__.py", "services/billing/app/models.py", "services/orders/app/__init__.py", "services/orders/app/models.py"];
+    expect(leads("from app.models import Order", "services/orders/app/main.py", services).to).toEqual(["services/orders/app/models.py"]);
+    expect(leads("from app.models import Order", "services/orders/tests/test_models.py", services).to).toEqual(["services/orders/app/models.py"]);
+    expect(leads("from app import models", "services/orders/app/main.py", services).to).toEqual(["services/orders/app/models.py"]);
+    expect(leads("from utils import x", "lambdas/ship/handler.py", ["lambdas/pay/utils.py", "lambdas/ship/utils.py"]).to).toEqual(["lambdas/ship/utils.py"]);
+    expect(leads("from .models import Order", "app/main.py", ["admin/app/models.py", "app/models.py"]).to).toEqual(["app/models.py"]);
+    expect(leads("from .models import Order", "app/main.py", ["admin/app/models.py"])).toEqual({ to: [], packages: [] });
+  });
+
+  test("by a bare name count in and below the folder of that file only, so no file hides a package", () => {
+    expect(leads("import redis", "app/jobs.py", ["app/clients/redis.py"])).toEqual({ to: [], packages: ["redis"] });
+    expect(leads("import redis", "app/clients/redis.py", [])).toEqual({ to: [], packages: ["redis"] });
+    expect(leads("from app.jobs import run", "app/jobs.py", [])).toEqual({ to: [], packages: [] });
+    expect(leads("from alembic import op", "app/alembic/versions/first.py", ["app/__init__.py", "app/alembic/env.py"])).toEqual({ to: [], packages: ["alembic"] });
+    expect(leads("import helpers", "scripts/run.py", ["scripts/helpers.py"]).to).toEqual(["scripts/helpers.py"]);
+    expect(leads("import config", "jobs/nightly/run.py", ["config.py"]).to).toEqual(["config.py"]);
+    expect(leads("import shop", "tests/test_shop.py", ["src/shop.py"]).to).toEqual(["src/shop.py"]);
+  });
+});
+
 describe("a byte order mark at the start of a file", () => {
   const work = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-mark-")));
   afterAll(() => rmSync(work, { recursive: true, force: true }));
