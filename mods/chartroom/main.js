@@ -223,14 +223,17 @@ export default class Chartroom extends View {
     this.shownCard = null;
     this.watchCount = (this.watchCount ?? 0) + 1;
     this.watched = null;
-    if (view) Object.assign(this, view, { isChecked: true });
-    else Object.assign(this, { isChecked: Boolean(this.chart), isLeaving: true });
+    if (view) {
+      const { room, ...rest } = view;
+      Object.assign(this, rest, { isChecked: true });
+      this.backInRoom(view);
+    } else Object.assign(this, { isChecked: Boolean(this.chart), isLeaving: true });
   }
 
   viewNow() {
     return {
       folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps, isSeen: this.isSeen, chartOn: this.chartOn, isLeaving: this.isLeaving,
-      chartVersion: this.chartVersion, layouts: this.layouts, plain: this.plain, zoom: this.zoom, pan: this.pan, changed: this.changed,
+      chartVersion: this.chartVersion, layouts: this.layouts, plain: this.plain, zoom: this.zoom, pan: this.pan, room: this.roomNow(), changed: this.changed,
     };
   }
 
