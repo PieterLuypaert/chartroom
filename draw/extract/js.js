@@ -1,47 +1,37 @@
 import { addressAt, argumentsAfter, jsStringAt } from "./address.js";
 import { withoutJsComments } from "./js-comments.js";
-import { jsImports } from "./js-names.js";
-import { routersMade, routesOn, TYPED } from "./js-routers.js";
+import { jsExports, jsImports } from "./js-names.js";
+import { jsMounts, routersMade, routesOn, TYPED } from "./js-routers.js";
 import { all, lineFinder, METHODS, urlOf } from "./text.js";
 
-const ARGUMENTS = String.raw`((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*)`;
-const MOUNTED = new RegExp(String.raw`\.(?:use|route)\(\s*(['"\x60])(\/[^'"\x60]*)\1\s*,${ARGUMENTS}\)`, "g");
 const FETCHED = new RegExp(String.raw`\b(?:fetch|\$fetch|ofetch|useFetch)${TYPED}\(`, "g");
 const ASKED = new RegExp(String.raw`\b(axios|ky|got|api|apiClient|client|http|request|instance|\$api)\.(get|post|put|patch|delete)${TYPED}\(`, "g");
 const METHOD_NAMED = /(?<![\w$.])(['"]?)method\1\s*:\s*(['"`])(\w+)\2/g;
 
 export function extractJs(path, source) {
   const text = withoutJsComments(source);
-  const made = routersMade(text);
-  const { imports } = jsImports(text);
+  const { made, idAt } = routersMade(text);
+  const { imports, bindings } = jsImports(text);
   for (const spec of typesInDocs(source)) if (!imports.some((one) => one.spec === spec)) imports.push({ spec, names: [] });
   const defs = all(/(?:^|\n)\s*export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|interface|type|enum)\s+([\w$]+)/g, text).map((m) => m[1]);
-  return { imports, defs: [...new Set(defs)], routes: jsRoutes(path, text, made), requests: jsRequests(text, made), mounts: jsMounts(text) };
+  const { routes, owners } = routesOn(text, { made, idAt });
+  return {
+    imports, bindings, ...jsExports(text), defs: [...new Set(defs)], routes: [...lined(routes, text), ...nextRoutes(path, text)], requests: jsRequests(text, new Set(made.map((one) => one.name))),
+    mounts: jsMounts(text, owners, idAt), routers: new Map(made.map((one) => [one.id, ""])),
+  };
 }
 
 // TypeScript reads `@type {import("./types").Order}` in a doc comment as an import.
 const typesInDocs = (source) => all(/^\s*(?:\/\*)?\*.*@\w+\s*\{.*\bimport\(.*$/gm, source).flatMap(([line]) => all(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g, line).map((m) => m[1]));
 
-function jsMounts(text) {
-  const mounts = [];
-  const add = (prefix, name) => name && mounts.push({ prefix, name: name.split(".")[0] });
-  for (const m of all(MOUNTED, text)) {
-    const required = /(?:^|,)\s*require\(\s*(['"])([^'"]+)\1\s*\)(?:\.[\w$]+)*\s*,?\s*$/.exec(m[3]);
-    if (required) mounts.push({ prefix: m[2], spec: required[2] });
-    else add(m[2], withoutCalls(m[3]).split(",").map((one) => one.trim()).filter((one) => /^[\w$.]+$/.test(one)).at(-1));
-  }
-  for (const m of all(/\.register\(\s*([\w$.]+)\s*,\s*\{[^}]*prefix\s*:\s*(['"`])(\/[^'"`]*)\2/g, text)) add(m[3], m[1]);
-  return mounts;
-}
-
-function withoutCalls(args) {
-  const outer = args.replace(/\([^()]*\)/g, "#");
-  return outer === args ? args : withoutCalls(outer);
-}
-
-function jsRoutes(path, text, made) {
+function lined(routes, text) {
   const lineAt = lineFinder(text);
-  const routes = routesOn(text, made).map(({ index, ...route }) => ({ ...route, line: lineAt(index) }));
+  return routes.map(({ index, ...route }) => ({ ...route, line: lineAt(index) }));
+}
+
+function nextRoutes(path, text) {
+  const lineAt = lineFinder(text);
+  const routes = [];
   const appRoute = /(?:^|\/)app\/(.*?)\/?route\.[cm]?[jt]sx?$/.exec(path);
   if (appRoute) {
     const url = nextPath(appRoute[1]);

@@ -1,24 +1,31 @@
-import { addressAt, pythonStringAt } from "./address.js";
+import { addressAt, argumentsAfter, pythonStringAt } from "./address.js";
 import { withoutPythonComments } from "./comments.js";
-import { all, lineFinder, methodsIn, urlOf } from "./text.js";
+import { all, lineFinder, madeIn, methodsIn, urlOf } from "./text.js";
 
 export function extractPython(_path, source) {
   const text = withoutPythonComments(source);
   const lineAt = lineFinder(text);
   const imports = [];
+  const bindings = new Map();
   // `from x import (a,\n b)` runs over lines, as Black and Ruff write long imports.
   for (const m of all(/^[ \t]*from\s+(\.*[\w.]*)\s+import\s+(\([^)]*\)|[^\n]*)/gm, text)) {
-    const names = m[2].replace(/[()\\]/g, " ").split(/[,\n]/).map((name) => name.trim().split(/\s+as\s+/)[0]).filter((name) => /^[\w*]+$/.test(name));
-    imports.push({ spec: m[1], names });
+    const parts = m[2].replace(/[()\\]/g, " ").split(/[,\n]/).map((name) => name.trim().split(/\s+as\s+/)).filter(([name]) => /^[\w*]+$/.test(name));
+    for (const [name, local = name] of parts) bindings.set(local, { spec: m[1], name });
+    imports.push({ spec: m[1], names: parts.map(([name]) => name) });
   }
   for (const m of all(/^[ \t]*import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*)/gm, text)) {
-    for (const part of m[1].split(",")) imports.push({ spec: part.trim().split(/\s+as\s+/)[0], names: [] });
+    for (const part of m[1].split(",")) {
+      const [spec, local] = part.trim().split(/\s+as\s+/);
+      if (local) bindings.set(local, { spec, name: "*" });
+      imports.push({ spec, names: [] });
+    }
   }
   const defs = all(/^(?:async\s+)?(?:def|class)\s+(\w+)/gm, text).map((m) => m[1]).filter((name) => !name.startsWith("_"));
+  const { made, idAt } = madeIn(routersMade(text));
   const routes = [];
-  for (const m of all(/@\w+\.(get|post|put|patch|delete|route|api_route)\(\s*['"](\/[^'"]*|)['"]([^)]*)\)/g, text)) {
-    const methods = ["route", "api_route"].includes(m[1]) ? methodsIn(m[3], "GET") : [m[1].toUpperCase()];
-    for (const method of methods) routes.push({ m: method, p: m[2].replace(/<(?:\w+:)?(\w+)>/g, ":$1").replace(/\{(\w+)\}/g, ":$1"), line: lineAt(m.index) });
+  for (const m of all(/@(\w+)\.(get|post|put|patch|delete|route|api_route)\(\s*['"](\/[^'"]*|)['"]([^)]*)\)/g, text)) {
+    const methods = ["route", "api_route"].includes(m[2]) ? methodsIn(m[4], "GET") : [m[2].toUpperCase()];
+    for (const method of methods) routes.push({ ...(made.length > 1 && { on: idAt(m[1], m.index) }), m: method, p: m[3].replace(/<(?:\w+:)?(\w+)>/g, ":$1").replace(/\{(\w+)\}/g, ":$1"), line: lineAt(m.index) });
   }
   const requests = [];
   for (const m of all(/\b(?:requests|httpx|client|session|self\.client|self\.session)\.(get|post|put|patch|delete)\(/g, text)) {
@@ -26,7 +33,24 @@ export function extractPython(_path, source) {
     const url = address && urlOf(address.path);
     if (url) requests.push({ m: m[1].toUpperCase(), ...url, line: lineAt(m.index) });
   }
-  const prefix = /\b(?:APIRouter\([^)]*?\bprefix|Blueprint\([^)]*?\burl_prefix)\s*=\s*['"](\/[^'"]*)['"]/.exec(text)?.[1] ?? "";
-  const mounts = all(/\.(?:include_router|register_blueprint)\(\s*([\w.]+)[^)]*?\b(?:url_)?prefix\s*=\s*['"](\/[^'"]*)['"]/g, text).map((m) => ({ prefix: m[2], name: m[1].split(".")[0] }));
-  return { imports, defs: [...new Set(defs)], routes, requests, prefix, mounts };
+  const prefix = all(/\b(?:APIRouter|Blueprint)\(/g, text).map((m) => prefixIn(text, m.index + m[0].length)).find(Boolean) ?? "";
+  return { imports, bindings, defs: [...new Set(defs)], routes, requests, prefix, routers: new Map(made.map((one) => [one.id, one.prefix])), mounts: mountsIn(text, idAt) };
+}
+
+const prefixIn = (text, from) => /\b(?:url_)?prefix\s*=\s*['"](\/[^'"]*)['"]/.exec(argumentsAfter(text, from)?.outer ?? "")?.[1] ?? "";
+const lineBefore = (text, index) => text.slice(text.lastIndexOf("\n", index - 1) + 1, index);
+
+function routersMade(text) {
+  return all(/(?:FastAPI|Flask|Router|Blueprint)\(/g, text).flatMap((m) => {
+    const name = /(?<![\w.])(\w+)\s*(?::[^=]+)?=\s*(?:\w+\.)*\w*$/.exec(lineBefore(text, m.index))?.[1];
+    return name ? [{ name, at: m.index, prefix: prefixIn(text, m.index + m[0].length) }] : [];
+  });
+}
+
+function mountsIn(text, idAt) {
+  return all(/\.(?:include_router|register_blueprint)\(\s*(\w+)(?:\.(\w+))?[\w.]*/g, text).map((m) => {
+    const on = idAt(/(?<![\w.])\w+$/.exec(lineBefore(text, m.index))?.[0], m.index);
+    const own = m[2] ? undefined : idAt(m[1], m.index);
+    return { prefix: prefixIn(text, m.index + m[0].length), name: own ?? m[1], ...(m[2] && { member: m[2] }), ...(on && { on }) };
+  });
 }

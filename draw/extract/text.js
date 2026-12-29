@@ -21,6 +21,16 @@ export const all = (pattern, text) => [...text.matchAll(pattern)];
 
 export const joinUrl = (...parts) => `/${parts.join("/").split("/").filter(Boolean).join("/")}`;
 
+// A file can make a router of one name more than once, such as in each of its tests. Each is its own, from where it is made on.
+export function madeIn(found) {
+  const made = found.map((one, at) => {
+    const before = found.slice(0, at).filter(({ name }) => name === one.name).length;
+    return { ...one, id: before ? `${one.name} ${before + 1}` : one.name };
+  });
+  const idAt = (name, index) => (made.findLast((one) => one.name === name && one.at <= index) ?? made.find((one) => one.name === name))?.id;
+  return { made, idAt };
+}
+
 export function methodsIn(options, otherwise) {
   const listed = /\bmethods\s*[:=]\s*(?:[[{(]([^\]})]*)|(['"]\w+['"]))/.exec(options)?.slice(1).join("") ?? "";
   const methods = all(/['"](\w+)['"]/g, listed).map((m) => m[1].toUpperCase());

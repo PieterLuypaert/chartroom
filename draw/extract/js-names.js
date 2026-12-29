@@ -1,6 +1,7 @@
 import { all } from "./text.js";
 
 const REQUIRED = String.raw`require\(\s*['"]([^'"\n]+)['"]\s*\)(?:\.([\w$]+))?`;
+const END = String.raw`\s*(?:[;,\n]|$)`;
 const IMPORTED = /(?:^|[;\n])\s*import\s+(?:type\s+)?([\w*{}\s,$]+?)\s+from\s+['"]([^'"]+)['"]/g;
 const BOUND = new RegExp(String.raw`\b(?:const|let|var)\s+(?:([\w$]+)|\{([^{}]*)\})\s*=\s*${REQUIRED}`, "g");
 
@@ -34,4 +35,27 @@ export function jsImports(text) {
   }
   for (const m of all(/\b(?:require|import)\(\s*['"]([^'"]+)['"]\s*\)/g, text)) if (!bound.has(m[1])) add(m[1], [], []);
   return { imports, bindings };
+}
+
+// What a file gives to others: a name of its own, or one it passes on from another file.
+export function jsExports(text) {
+  const exported = new Map();
+  const passes = [];
+  const set = (name, value) => exported.set(name, value);
+  const required = (code) => {
+    const m = new RegExp(`^${REQUIRED}$`).exec(code);
+    return m ? { spec: m[1], name: m[2] ?? "*" } : /^[\w$]+$/.test(code) ? { local: code } : null;
+  };
+  for (const m of all(/\bexport\s*(?:type\s*)?\{([^}]*)\}(?:\s*from\s*['"]([^'"]+)['"])?/g, text)) for (const { name, local } of partsIn(m[1], /\s+as\s+/)) set(local, m[2] ? { spec: m[2], name } : { local: name });
+  for (const m of all(/\bexport\s*\*\s*(?:as\s+([\w$]+)\s*)?from\s*['"]([^'"]+)['"]/g, text)) {
+    if (m[1]) set(m[1], { spec: m[2], name: "*" });
+    else passes.push(m[2]);
+  }
+  for (const m of all(new RegExp(String.raw`\b(?:export\s+default\s+|module\.exports\s*=\s*)(${REQUIRED}|[\w$]+)${END}`, "g"), text)) set("default", required(m[1]));
+  for (const m of all(/\bmodule\.exports\s*=\s*\{([^{}]*)\}/g, text)) for (const part of m[1].split(",")) {
+    const [name, code = name] = part.split(/:([\s\S]*)/).map((one) => one.trim());
+    if (/^[\w$]+$/.test(name) && required(code)) set(name, required(code));
+  }
+  for (const m of all(new RegExp(String.raw`\bexports\.([\w$]+)\s*=\s*(${REQUIRED}|[\w$]+)${END}`, "g"), text)) set(m[1], required(m[2]));
+  return { exported, passes };
 }

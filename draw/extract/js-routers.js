@@ -1,5 +1,5 @@
 import { closingOf } from "./address.js";
-import { all } from "./text.js";
+import { all, madeIn } from "./text.js";
 
 export const TYPED = String.raw`(?:\s*<(?:[^<>()]|<(?:[^<>()]|<[^<>()]*>)*>)*>)?`;
 const MAKER = String.raw`(?:new\s+)?(?:[\w$]+\.|require\(\s*['"][^'"\n]+['"]\s*\)\.)?(?:Router|KoaRouter|express|[Ff]astify|Hono)${TYPED}\(`;
@@ -11,7 +11,7 @@ const CALL = new RegExp(String.raw`\s*\.\s*([\w$]+)${TYPED}\(`, "y");
 const PATH = /\s*(['"`])(\/[^'"`]*)\1\s*(\)?)/y;
 const VERB = /^(?:get|post|put|patch|delete|all)$/i;
 
-export const routersMade = (text) => new Set(all(MADE, text).map((m) => m[1]));
+export const routersMade = (text) => madeIn(all(MADE, text).map((m) => ({ name: m[1], at: m.index + m[0].length })));
 
 // Each call in app.get("/", all).post("/", make), also when it starts at the router's making.
 function* callsFrom(text, start) {
@@ -22,27 +22,68 @@ function* callsFrom(text, start) {
     const from = CALL.lastIndex;
     PATH.lastIndex = from;
     const [, , path = null, isAlone = ""] = PATH.exec(text) ?? [];
-    yield { verb: call[1], path, isAlone: Boolean(isAlone), index: from - 1 };
+    yield { verb: call[1], path, isAlone: Boolean(isAlone), from };
     const closes = closingOf(text, from);
     if (closes < 0) return;
     at = closes + 1;
   }
 }
 
-export function routesOn(text, made) {
-  const routers = made.size ? String.raw`(?:${KNOWN}|(?<![\w$])(?:${[...made].map((name) => name.replaceAll("$", "\\$")).join("|")}))` : KNOWN;
-  const starts = all(new RegExp(`${routers}${STARTS}`, "gi"), text).map((m) => m.index + m[0].length);
+// The routes of a file, and for each call on a router the name of that router, by where its arguments start.
+export function routesOn(text, { made, idAt }) {
+  const names = [...new Set(made.map((one) => one.name))].map((name) => name.replaceAll("$", "\\$"));
+  const routers = names.length ? String.raw`(?:${KNOWN}|(?<![\w$])(?:${names.join("|")}))` : KNOWN;
+  const starts = all(new RegExp(`(${routers})${STARTS}`, "gi"), text).map((m) => ({ on: idAt(m[1], m.index), at: m.index + m[0].length }));
+  const madeAt = new Map(made.map((one) => [one.at, one.id]));
   for (const m of all(JUST_MADE, text)) {
-    const closes = closingOf(text, m.index + m[0].length);
-    if (closes >= 0) starts.push(closes + 1);
+    const from = m.index + m[0].length;
+    const closes = closingOf(text, from);
+    if (closes >= 0) starts.push({ on: madeAt.get(from), at: closes + 1 });
   }
   const routes = [];
-  for (const start of starts) {
+  const owners = new Map();
+  for (const { on, at } of starts) {
     let shared = null;
-    for (const { verb, path, isAlone, index } of callsFrom(text, start)) {
+    for (const { verb, path, isAlone, from } of callsFrom(text, at)) {
+      if (on) owners.set(from, on);
       if (verb === "route") shared = isAlone ? path : null;
-      else if (VERB.test(verb) && (path ?? shared) !== null) routes.push({ m: /^all$/i.test(verb) ? "ANY" : verb.toUpperCase(), p: path ?? shared, index });
+      else if (VERB.test(verb) && (path ?? shared) !== null) routes.push({ m: /^all$/i.test(verb) ? "ANY" : verb.toUpperCase(), p: path ?? shared, index: from - 1, ...(made.length > 1 && on && { on }) });
     }
   }
-  return routes.sort((a, b) => a.index - b.index);
+  return { routes: routes.sort((a, b) => a.index - b.index), owners };
+}
+
+const MOUNTED = /\.(?:use|route)\(\s*(['"`])(\/[^'"`]*)\1\s*,/g;
+const REGISTERED = /\.register\(\s*([\w$.]+)\s*,\s*\{[^}]*prefix\s*:\s*(['"`])(\/[^'"`]*)\2/g;
+const REQUIRED = /(?:^|,)\s*require\(\s*(['"])([^'"]+)\1\s*\)(?:\.([\w$]+))?(?:\.[\w$]+)*\s*,?\s*$/;
+
+export function jsMounts(text, owners, idAt) {
+  const mounts = [];
+  const add = (m, prefix, router) => {
+    const on = owners.get(m.index + m[0].indexOf("(") + 1);
+    const own = router?.name && !router.member ? idAt(router.name, m.index) : undefined;
+    if (router) mounts.push({ prefix, ...router, ...(own && { name: own }), ...(on && { on }) });
+  };
+  for (const m of all(MOUNTED, text)) {
+    const closes = closingOf(text, m.index + m[0].length);
+    if (closes < 0) continue;
+    const handlers = text.slice(m.index + m[0].length, closes);
+    const required = REQUIRED.exec(handlers);
+    add(m, m[2], required ? { spec: required[2], ...(required[3] && { member: required[3] }) } : named(lastName(handlers)));
+  }
+  for (const m of all(REGISTERED, text)) add(m, m[3], named(m[1]));
+  return mounts;
+}
+
+const lastName = (handlers) => withoutCalls(handlers).split(",").map((one) => one.trim()).filter((one) => /^[\w$.]+$/.test(one)).at(-1);
+
+function named(path) {
+  if (!path) return null;
+  const [name, member] = path.split(".");
+  return { name, ...(member && { member }) };
+}
+
+function withoutCalls(args) {
+  const outer = args.replace(/\([^()]*\)/g, "#");
+  return outer === args ? args : withoutCalls(outer);
 }
