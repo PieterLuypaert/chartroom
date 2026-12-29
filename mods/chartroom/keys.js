@@ -165,7 +165,10 @@ export class Keys {
       if (this.detailsFolded) this.foldDetails(false, cx);
       this.question.focus();
     }
-    else if (view && k === "m" && this.folder && !isFar(this)) this.openModels(true, cx);
+    else if (view && k === "m" && this.folder && !isFar(this)) {
+      if (this.detailsFolded) this.foldDetails(false, cx);
+      this.openModels(true, cx);
+    }
     else if (view && k === "d") this.foldDetails(!this.detailsFolded, cx);
     else if (view && k === "e") {
       if (this.explanation?.status !== "asking" && this.explanation?.status !== "done") this.explainSoon(cx, true);

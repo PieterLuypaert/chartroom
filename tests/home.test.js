@@ -541,6 +541,26 @@ describe("home and the chart under it", () => {
     expect(picked(panel)).toBe("Ferry planner");
   });
 
+  test("the model shortcut unfolds the details and leaves the keys usable", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    panel.foldDetails(true, cx);
+
+    press(panel, "m");
+    expect([panel.detailsFolded, panel.isModelOpen]).toEqual([false, true]);
+    expect(withKeys).toBe(panel.modelList);
+    expect(pathTo(panel.render(cx), panel.modelList).length).toBeGreaterThan(0);
+    const cursor = panel.modelCursor;
+    type(panel, "down");
+    expect(panel.modelCursor).not.toBe(cursor);
+
+    type(panel, "escape");
+    expect(panel.isModelOpen).toBe(false);
+    expect(panel.handle.is_focused()).toBe(true);
+    type(panel, "p");
+    expect(panel.isPicking).toBe(true);
+  });
+
   test("a menu left open and a question about the chart go when another project comes in view", async () => {
     const panel = await ready();
     await openCard(panel, "/code/tide");
