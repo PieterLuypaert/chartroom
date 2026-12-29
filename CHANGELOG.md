@@ -79,6 +79,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - Routes and requests that are commented out in Python, Go and PHP no longer count as real.
 - A router renamed where it is mounted, such as `from .orders import router as orders_router`, taken from a `require` with `{ }`, or passed on by an index file keeps its path.
 - A router mounted at two paths has its endpoints at both, and two routers in one file have each their own path. Only the last path counted, for all of them.
+- `$lib` in SvelteKit, and `@/`, `~/` or `#/` in an app in a subfolder without a `tsconfig.json`, draw their lines, each to the app the file is in. They counted as outside packages.
+- PHP classes of one namespace draw their lines to each other without a `use`, such as a model to the model it has many of and a controller to its base class.
+- Go files of one package draw their lines to each other, such as a handler to the store it works with. A package looked like loose files.
+- A Go import of another module in the same repository leads to that module's files, by a `replace`, a `go.work` or its name. It counted as an outside package.
 
 ## [1.5.0] - 2026-12-24
 
