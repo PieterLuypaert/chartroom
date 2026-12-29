@@ -1,5 +1,5 @@
-import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scan } from "../draw/scan.js";
@@ -43,5 +43,61 @@ describe("scan, however large the project", () => {
     write("binary", "src/real.ts", "export const real = true;\n");
     write("binary", "src/packed.js", "\0\0\0binary");
     expect((await scan(join(work, "binary"))).files.map((file) => file.path)).toEqual(["src/real.ts"]);
+  });
+});
+
+describe("scan of what may not be read", () => {
+  const work = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-shut-")));
+  const write = (path, text = "export {};\n") => {
+    mkdirSync(join(work, path, ".."), { recursive: true });
+    writeFileSync(join(work, path), text);
+  };
+  const shut = [];
+  const close = (path) => {
+    chmodSync(join(work, path), 0o000);
+    shut.push(path);
+  };
+  afterAll(() => {
+    for (const path of shut) chmodSync(join(work, path), 0o755);
+    rmSync(work, { recursive: true, force: true });
+  });
+  const read = async (project) => {
+    const logged = spyOn(console, "log").mockImplementation(() => {});
+    const { files } = await scan(join(work, project));
+    const lines = logged.mock.calls.map(([line]) => line);
+    logged.mockRestore();
+    return { paths: files.map((file) => file.path), lines };
+  };
+
+  test("leaves out a folder without git, and draws the rest", async () => {
+    write("shop/api/orders.ts");
+    write("shop/data/postgres/dump.ts");
+    write("shop/web/page.ts");
+    close("shop/data/postgres");
+    const { paths, lines } = await read("shop");
+    expect(paths).toEqual(["api/orders.ts", "web/page.ts"]);
+    expect(lines).toEqual([expect.stringMatching(/^chartroom: data\/postgres was left out: EACCES/)]);
+  });
+
+  test("leaves out a folder that is gone by then", async () => {
+    write("ferry/api/orders.ts");
+    write("ferry/tmp/build.ts");
+    const script = `const disk = require("node:fs/promises"); const { readdir } = disk; let reads = 0;
+      disk.readdir = async (path, options) => { if (path.endsWith("/tmp") && ++reads === 2) await disk.rm(path, { recursive: true }); return readdir(path, options); };
+      const { scan } = await import(${JSON.stringify(join(import.meta.dir, "..", "draw", "scan.js"))});
+      console.log(JSON.stringify((await scan(${JSON.stringify(join(work, "ferry"))})).files.map((file) => file.path)));`;
+    const lines = Bun.spawnSync(["bun", "-e", script]).stdout.toString().trim().split("\n");
+    expect(lines).toEqual([expect.stringMatching(/^chartroom: tmp was left out: ENOENT/), '["api/orders.ts"]']);
+  });
+
+  test("goes without a settings file it may not read, with git too", async () => {
+    write("harbour/tsconfig.json", "{}");
+    write("harbour/api/orders.ts");
+    close("harbour/tsconfig.json");
+    for (const isGit of [false, true]) {
+      if (isGit) Bun.spawnSync(["git", "init", "-q", join(work, "harbour")]);
+      const { paths, lines } = await read("harbour");
+      expect([paths, lines]).toEqual([["api/orders.ts"], [expect.stringMatching(/^chartroom: tsconfig.json was left out: EACCES/)]]);
+    }
   });
 });
