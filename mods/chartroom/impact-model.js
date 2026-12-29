@@ -49,6 +49,7 @@ function sourcesOf(chart, ref) {
   if (end.startsWith("n:")) {
     const parts = new Set([end.slice(2)]);
     for (const part of parts) {
+      sources.add(`n:${part}`);
       for (const path of chart.filesOf.get(part) ?? []) sources.add(`f:${path}`);
       for (const child of chart.children.get(part) ?? []) parts.add(child);
     }

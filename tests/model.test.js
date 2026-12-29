@@ -294,7 +294,7 @@ describe("impactOf", () => {
 
   test("takes a part as all of its files, and does not count them", () => {
     const impact = impactOf(chart, "n:api");
-    expect([...impact.sources].sort()).toEqual(["f:api/src/index.ts", "f:api/src/routes/ports.ts", "f:api/src/routes/tides.ts", "f:api/src/store/db.ts", "n:api"]);
+    expect([...impact.sources].sort()).toEqual(["f:api/src/index.ts", "f:api/src/routes/ports.ts", "f:api/src/routes/tides.ts", "f:api/src/store/db.ts", "n:api", "n:api.routes", "n:api.store"]);
     expect(steps(impact)).toEqual({ "f:site/src/kit/client.ts": 1, "f:jobs/fetch.py": 1, "f:site/src/pages/home.tsx": 2, "f:site/src/pages/port.tsx": 2 });
   });
 
@@ -327,6 +327,24 @@ describe("impactOf", () => {
     const impact = await impactInSlices(chart, "f:api/src/store/db.ts", {}, async () => (pauses += 1), 0);
     expect(pauses).toBeGreaterThan(0);
     expect(steps(impact)).toEqual(steps(impactOf(chart, "f:api/src/store/db.ts")));
+  });
+});
+
+describe("the impact of a part with parts inside it", () => {
+  const nested = readChart(JSON.stringify({
+    schema: "chartroom/chart@1",
+    nodes: [{ id: "web", parent: null, label: "Website" }, { id: "server", parent: null, label: "Server" }, { id: "server.orders", parent: "server", label: "Orders" }, { id: "mail", parent: null, label: "Mail" }],
+    files: [{ p: "server/orders.ts", n: "server.orders", name: "Orders", d: "" }],
+    links: [{ a: "n:web", b: "n:server.orders", k: "link", w: 1, labels: ["configured address"] }, { a: "n:server.orders", b: "n:mail", k: "link", w: 1, labels: ["a queue"] }],
+  }));
+
+  test("agrees with Used by and Uses, both ways", () => {
+    const level = levelOf(nested, null);
+    for (const [direction, list, card] of [["usedBy", "usedBy", "n:web"], ["uses", "uses", "n:mail"]]) {
+      expect(detailsOf(level, "n:server")[list].map((one) => one.card.id)).toEqual([card]);
+      const impact = impactOf(nested, "n:server", { direction });
+      expect([[...impact.affected.keys()], impact.counts, [...impactOn(nested, level, impact).cards.keys()]]).toEqual([[card], { parts: 1, files: 0 }, [card]]);
+    }
   });
 });
 
