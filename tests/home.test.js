@@ -285,14 +285,14 @@ describe("home and the chart under it", () => {
     await openCard(panel, "/code/tide");
     const goHome = [() => press(panel, "h"), () => click(panel.render(cx), "home-button", cx)];
     for (const go of goHome) {
-      Object.assign(panel, { focus: "api", selected: "f:api/src/server.ts", zoom: 1.4, pan: { x: 30, y: 40 } });
+      Object.assign(panel, { focus: "api", selected: "f:api/src/server.ts", zoom: 1.4, pan: { x: -30, y: 40 } });
       go();
       expect(words(panel)).toContain("Your charts");
       expect(picked(panel)).toBe("Tide tables");
       press(panel, "enter");
       expect(panel.isHome).toBe(false);
       await settle();
-      expect(panel).toMatchObject({ isHome: false, focus: "api", selected: "f:api/src/server.ts", zoom: 1.4, pan: { x: 30, y: 40 } });
+      expect(panel).toMatchObject({ isHome: false, focus: "api", selected: "f:api/src/server.ts", zoom: 1.4, pan: { x: -30, y: 40 } });
     }
   });
 

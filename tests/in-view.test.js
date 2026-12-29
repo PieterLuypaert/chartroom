@@ -5,6 +5,7 @@ import { panToShow } from "../mods/chartroom/fit.js";
 import "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
+const { default: Chartroom } = await import("../mods/chartroom/main.js");
 const mixins = await Promise.all(["viewport", "levels", "dive", "finding", "details-view", "impact", "changes"].map((file) => import(`../mods/chartroom/${file}.js`)));
 const { NO_STEPS } = await import("../mods/chartroom/steps-model.js");
 
@@ -12,6 +13,8 @@ class Panel {}
 for (const mixin of mixins.flatMap((one) => Object.values(one)).filter((one) => typeof one === "function" && one.prototype)) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) if (name !== "constructor") Panel.prototype[name] = mixin.prototype[name];
 }
+
+for (const name of ["moveTo", "remember", "viewNow"]) Panel.prototype[name] = Chartroom.prototype[name];
 
 const FILES = 24;
 const HEADING = 120;
@@ -45,7 +48,7 @@ const layOutAll = (kinds = { RIGHT: [3, 900], DOWN: [1, 2500] }) => {
 };
 const draw = () => {
   const { laid } = panel.view(null);
-  if (panel.isWide()) panel.headingSized({ width: 600, height: HEADING * laid.zoom }, cx);
+  if (laid && panel.isWide()) panel.headingSized({ width: 600, height: HEADING * panel.zoomNow() }, cx);
   return laid;
 };
 const top = () => (panel.isWide() ? panel.headingNow() : 0);
@@ -317,6 +320,99 @@ describe("a double-click with the details folded", () => {
     expect([panel.selected, panel.detailsFolded]).toEqual(["n:web", true]);
     pass();
     expect([panel.selected, panel.detailsFolded, isWhole("n:web")]).toEqual(["n:web", false, true]);
+  });
+});
+
+describe("a level that is laid out plainly", () => {
+  const big = readChart(JSON.stringify({ schema: "chartroom/chart@1", nodes: [{ id: "api", parent: null, label: "Server" }], files: Array.from({ length: 400 }, (_, at) => ({ p: `api/file${at}.ts`, n: "api", name: `File ${at}`, d: "" })), links: [] }));
+  const start = async (size, more = {}) => {
+    opened(size, more);
+    panel.chart = big;
+    for (const direction of ["RIGHT", "DOWN"]) panel.layouts.set(panel.levelKey("api", direction), { error: "too big" });
+    await settle();
+  };
+  const settle = async () => {
+    for (let turn = 0; turn < 3; turn += 1) {
+      const works = [];
+      panel.view({ ...cx, spawn: (work) => works.push(work(cx)) });
+      if (panel.viewSize.width !== panel.chartWidth()) panel.viewSized({ width: panel.chartWidth(), height: 200 }, cx);
+      draw();
+      await Promise.all(works);
+    }
+  };
+
+  test("keeps cards in view, about the same ones, when the details fold away or either is made another size", async () => {
+    const ways = [
+      [{ width: 1200, height: 200 }, false, () => panel.foldDetails(true, cx)],
+      [{ width: 460, height: 200 }, true, () => panel.resized({ width: 850, height: 200 }, cx)],
+      [{ width: 1500, height: 200 }, false, () => panel.keepDetailsSize("width", 260, cx)],
+    ];
+    for (const [size, detailsFolded, change] of ways) {
+      await start(size, { detailsFolded, detailsDragged: { width: 700, height: null } });
+      const { height } = draw();
+      panel.panTo(0, 1e6);
+      panel.panTo(0, panel.pan.y - 80);
+      expect(inView()).toBeGreaterThan(0);
+      change();
+      await settle();
+      expect(draw().height).toBeLessThan(height);
+      expect(inView()).toBeGreaterThan(0);
+    }
+  });
+
+  test("starts in view when it runs the other way, once ELK gives up on that too", async () => {
+    await start({ width: 1200, height: 200 }, { detailsFolded: false, detailsDragged: { width: 700, height: null } });
+    panel.layouts.delete(panel.levelKey("api", "RIGHT"));
+    panel.panTo(0, 1e6);
+    panel.foldDetails(true, cx);
+    draw();
+    panel.layouts.set(panel.levelKey("api", "RIGHT"), { error: "too big" });
+    await settle();
+    expect(inView()).toBeGreaterThan(0);
+  });
+
+  test("keeps the card in view that a click with the details folded picks", async () => {
+    await start({ width: 1300, height: 200 });
+    panel.panTo(0, 1e6);
+    const card = draw().cards.findLast((one) => boxOf(one).top > 0);
+    panel.pickOnChart(cardOn(card.id), false, cx);
+    pass();
+    await settle();
+    expect([panel.detailsFolded, isWhole(card.id)]).toEqual([false, true]);
+  });
+});
+
+describe("a project you come back to", () => {
+  const stubs = { context: "harbour", place: {}, keepSeen() {}, closeMenus() {}, noteReads() {}, isSameProject: () => true };
+  const other = readChart(JSON.stringify({ schema: "chartroom/chart@1", nodes: [{ id: "p", parent: null, label: "P" }], files: [], links: [] }));
+  const away = (change) => {
+    panel.moveTo("ferry", {});
+    Object.assign(panel, { chart: other, chartVersion: 2, focus: null, selected: null });
+    change();
+    panel.moveTo("harbour", {});
+  };
+
+  test("is in view after the details were folded or unfolded on another one", () => {
+    for (const [from, detailsFolded] of [[1300, true], [1900, false]]) {
+      opened(WIDE, { ...stubs, views: new Map(), detailsFolded });
+      layOutAll({ RIGHT: [12, 400], DOWN: [1, 2500] });
+      expect(panel.direction()).toBe(detailsFolded ? "RIGHT" : "DOWN");
+      panel.panTo(detailsFolded ? from : 0, detailsFolded ? 0 : from);
+      expect(inView()).toBeGreaterThan(0);
+      away(() => panel.foldDetails(!detailsFolded, cx));
+      expect([panel.focus, inView() > 0]).toEqual(["api", true]);
+    }
+  });
+
+  test("has the same cards on top when it still runs the same way, and stays as it was when nothing changed", () => {
+    opened(NARROW, { ...stubs, views: new Map() });
+    panel.panTo(0, 1500);
+    const topCard = () => draw().cards.findIndex((card) => boxOf(card).bottom > 0);
+    const [first, { pan }] = [topCard(), panel];
+    away(() => {});
+    expect(panel.pan).toEqual(pan);
+    away(() => panel.resized({ width: 240, height: 840 }, cx));
+    expect([topCard(), panel.zoomNow() < 1]).toEqual([first, true]);
   });
 });
 
