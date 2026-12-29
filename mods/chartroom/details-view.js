@@ -1,6 +1,5 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { settings } from "herdr";
 import { detailsOf } from "./level-model.js";
 import { detailsSize, headingType } from "./layout.js";
 import { chartView } from "./chart.js";
@@ -93,15 +92,15 @@ export class DetailsView {
       this.keepDetailsSize(key, null, cx);
       return;
     }
-    this.resizing = { isWide, from: isWide ? e.position.x : e.position.y, start: this.detailsShown(isWide, false), size: this.detailsShown(isWide, false) };
+    this.resizing = { isWide, from: this.unzoomedPoint(e.position), start: this.detailsShown(isWide, false), size: this.detailsShown(isWide, false) };
     cx.notify();
   }
 
   resizeMoved(e, cx) {
     if (!this.resizing) return;
     const { isWide, from, start } = this.resizing;
-    const zoom = Number(settings()?.zoom) || 1;
-    const by = ((isWide ? e.position.x : e.position.y) - from) / zoom;
+    const at = this.unzoomedPoint(e.position);
+    const by = isWide ? at.x - from.x : at.y - from.y;
     this.resizing.size = detailsSize({ isWide, panel: this.size, dragged: start - by });
     this.fitQuestion();
     cx.notify();

@@ -9,6 +9,7 @@ const { Levels } = await import("../mods/chartroom/levels.js");
 const { Viewport } = await import("../mods/chartroom/viewport.js");
 const { Dive } = await import("../mods/chartroom/dive.js");
 const { Finding } = await import("../mods/chartroom/finding.js");
+const { Impact } = await import("../mods/chartroom/impact.js");
 const { NO_STEPS, stepBeside, stepsAfter, stepsOn } = await import("../mods/chartroom/steps-model.js");
 
 const graph = JSON.parse(readFileSync(new URL("./tide-tables.json", import.meta.url), "utf8"));
@@ -18,7 +19,7 @@ const PORT = "f:site/src/pages/port.tsx";
 const AT_REST = { zoom: null, pan: { x: 0, y: 0 } };
 
 class Panel {}
-for (const mixin of [Viewport, Levels, Dive, Finding]) {
+for (const mixin of [Viewport, Levels, Dive, Finding, Impact]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) if (name !== "constructor") Panel.prototype[name] = mixin.prototype[name];
 }
 

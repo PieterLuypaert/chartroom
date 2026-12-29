@@ -105,7 +105,7 @@ export default class Chartroom extends View {
     this.impactDirectOnly = stored(IMPACT_DIRECT_SETTING, false) === true;
     this.headingHeight = null;
     Object.assign(this, { isOpeningFile: false, isSavingPicture: false, pageAsked: null, savingPage: null, isSaveMenuOpen: false, saveMenuCursor: NO_ROW, saveMenuList: cx.focus_handle() });
-    Object.assign(this, { levelCount: 0, litCount: 0, moveCount: 0, isEntering: false, isLitEntering: false, isMoving: false, dive: null, linesShown: new Map(), linesWanted: new Map(), lineViews: new Map(), areLinesBuilding: false });
+    Object.assign(this, { levelCount: 0, litCount: 0, moveCount: 0, foldCount: 0, clicked: null, isEntering: false, isLitEntering: false, isMoving: false, dive: null, linesShown: new Map(), linesWanted: new Map(), lineViews: new Map(), areLinesBuilding: false });
     this.handle = cx.focus_handle();
     Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false, chartOn: null });
     this.moveTo(JSON.stringify(this.where()), this.where());
@@ -223,14 +223,17 @@ export default class Chartroom extends View {
     this.shownCard = null;
     this.watchCount = (this.watchCount ?? 0) + 1;
     this.watched = null;
-    if (view) Object.assign(this, view, { isChecked: true });
-    else Object.assign(this, { isChecked: Boolean(this.chart), isLeaving: true });
+    if (view) {
+      const { room, ...rest } = view;
+      Object.assign(this, rest, { isChecked: true });
+      this.backInRoom(view);
+    } else Object.assign(this, { isChecked: Boolean(this.chart), isLeaving: true });
   }
 
   viewNow() {
     return {
       folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps, isSeen: this.isSeen, chartOn: this.chartOn, isLeaving: this.isLeaving,
-      chartVersion: this.chartVersion, layouts: this.layouts, plain: this.plain, zoom: this.zoom, pan: this.pan, changed: this.changed,
+      chartVersion: this.chartVersion, layouts: this.layouts, plain: this.plain, zoom: this.zoom, pan: this.pan, room: this.roomNow(), changed: this.changed,
     };
   }
 

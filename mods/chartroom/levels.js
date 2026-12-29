@@ -13,6 +13,7 @@ const MAX_LAY_ARG = 400 * 1024;
 // What stands around the levels in that argument.
 const LAY_ROOM = 1024;
 const MAX_AHEAD = 12;
+const SECOND_CLICK_MS = 350;
 
 // What showLevel is told when the level is back where it was left.
 const IN_PLACE = "in place";
@@ -56,8 +57,9 @@ export class Levels {
         await Promise.resolve();
         try {
           if (version !== this.chartVersion) return;
-          this.plain.set(key, { width, laid: layOut(level, width) });
-          if (!kept && this.isOnLevel(chart, key)) this.reveal(this.selected);
+          const laid = layOut(level, width);
+          this.plain.set(key, { width, laid });
+          if (this.isOnLevel(chart, key)) this.keepPlainInView(kept?.laid.height ?? laid.height, laid.height);
         } finally {
           this.plainLaying.delete(asked);
           cx.notify();
@@ -65,6 +67,14 @@ export class Levels {
       });
     }
     return kept?.laid ?? null;
+  }
+
+  // Another width gives other columns and another height, so the place is kept as a share of it.
+  keepPlainInView(before, after) {
+    const heading = this.isWide() ? this.headingNow() : 0;
+    this.view(null);
+    this.panTo(this.pan.x, (this.pan.y * (heading + after)) / (heading + before));
+    this.reveal(this.selected);
   }
 
   direction() {
@@ -152,7 +162,19 @@ export class Levels {
     return Math.round(this.isWide() && !this.detailsFolded ? this.size.width - this.detailsShown(true, false) : this.size.width);
   }
 
+  // A second click has to find the chart where the first one did.
+  unfoldSoon(id, cx) {
+    const { chart, focus } = this;
+    const count = ++this.foldCount;
+    cx.timer.after(SECOND_CLICK_MS, (cx) => {
+      if (count !== this.foldCount || chart !== this.chart || focus !== this.focus || id !== this.selected) return;
+      this.foldDetails(false, cx);
+      this.reveal(id);
+    });
+  }
+
   foldDetails(isFolded, cx) {
+    this.foldCount += 1;
     this.keepInView(() => {
       this.detailsFolded = isFolded;
     });
@@ -173,17 +195,22 @@ export class Levels {
     this.selected = card.id;
     if (isNew && this.liveImpact()) this.showImpact(card.id, cx);
     if (isNew) this.explainSoon(cx);
-    const isUnfolding = isNew && this.detailsFolded;
-    if (isUnfolding) this.foldDetails(false, cx);
-    if (isNew && (isUnfolding || !isOnChart)) this.reveal(card.id);
+    if (isNew && this.detailsFolded) this.unfoldSoon(card.id, cx);
+    if (isNew && !isOnChart) this.reveal(card.id);
     cx.notify();
   }
 
   // The release that ends a drag is a click too.
   pickOnChart(card, isOpening, cx) {
     this.isCardClick = true;
-    if (this.didDrag) this.didDrag = false;
-    else this.pick(card, isOpening, cx, true);
+    if (this.didDrag) {
+      this.didDrag = false;
+      return;
+    }
+    const level = levelOf(this.chart, this.focus);
+    const meant = isOpening && this.clicked?.level === level ? this.clicked.card : card;
+    this.clicked = isOpening ? null : { card, level };
+    this.pick(meant, isOpening, cx, true);
   }
 
   unpick(cx) {
@@ -224,6 +251,7 @@ export class Levels {
 
   open(card, cx) {
     if (!card?.isOpenable || this.dive?.isInto) return;
+    this.foldCount += 1;
     const fade = () => {
       this.levelFade = DIVE_FADE;
     };
@@ -268,7 +296,7 @@ export class Levels {
 
   placeNow(selected = this.pickedHere()) {
     const { zoom, pan } = this.dive?.rest ?? this;
-    return { focus: this.focus, selected, zoom, pan, layout: this.levelKey(this.focus, this.direction()), width: this.chartWidth(), view: this.visible() };
+    return { focus: this.focus, selected, zoom, pan, ...this.roomNow() };
   }
 
   leaveFor(next, opened) {
@@ -296,6 +324,17 @@ export class Levels {
     this.showLevel(step.focus, step.selected, cx, arrive, () => {
       this.steps = stepsTaken(this.steps, by, step, this.placeNow());
     });
+  }
+
+  // What the zoom and the place were made for: another project may be shown at another size.
+  roomNow() {
+    return this.chart ? { layout: this.levelKey(this.focus, this.direction()), width: this.chartWidth(), view: this.visible() } : null;
+  }
+
+  backInRoom({ room, zoom, pan }) {
+    if (!room || JSON.stringify(room) === JSON.stringify(this.roomNow()) || this.settleAt({ zoom, pan, ...room })) return;
+    Object.assign(this, { zoom: null, pan: { x: 0, y: 0 } });
+    this.reveal(this.selected);
   }
 
   settleAt({ zoom, pan, layout, width, view }) {
