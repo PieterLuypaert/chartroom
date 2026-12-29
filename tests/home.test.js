@@ -1994,6 +1994,18 @@ describe("opening from home", () => {
     };
   };
 
+  const held = (script) => {
+    const { exec } = herdr;
+    let goOn;
+    const waiting = new Promise((resolve) => (goOn = resolve));
+    herdr.exec = async (command, args, options) => {
+      const answer = await exec(command, args, options);
+      if (args[1] === script) await waiting;
+      return answer;
+    };
+    return goOn;
+  };
+
   describe("a project without a chart, with the terminal in a folder of it", () => {
     const inside = {
       "a folder of repositories": { folder: "/code/shop", cwd: "/code/shop/api", repos: ["/code/shop/api", "/code/shop/web"], pinned: "/code/shop" },
@@ -2026,17 +2038,6 @@ describe("opening from home", () => {
       });
     }
 
-    const held = (script) => {
-      const { exec } = herdr;
-      let goOn;
-      const waiting = new Promise((resolve) => (goOn = resolve));
-      herdr.exec = async (command, args, options) => {
-        const answer = await exec(command, args, options);
-        if (args[1] === script) await waiting;
-        return answer;
-      };
-      return goOn;
-    };
     const clickedShop = async (from = "/code/shop/api") => {
       spaceAt("/code/shop");
       terminalIn(from);
@@ -2202,6 +2203,62 @@ describe("opening from home", () => {
       click(panel.render(cx), "home-:/code/tide", cx);
       await settle();
       expect([...nowOn(panel), panel.focus]).toEqual([false, "/code/tide", "Tide tables", "api"]);
+    });
+
+    for (const cwd of ["/code/tide/tools/buoys", "/code/ferry"]) {
+      const left = async (folder, focus, panel) => {
+        await goTo(panel, folder);
+        panel.focus = focus;
+      };
+
+      test(`a click opens it as you left it here, not on another machine, with the terminal in ${cwd}`, async () => {
+        terminalIn("/code/tide/src");
+        const panel = await ready();
+        await openCard(panel, "/code/tide");
+        await left("/code/tide/src", "api", panel);
+        panel.pin({ folder: "/code/tide", on: "laptop", label: "tide" }, cx);
+        await settle();
+        panel.focus = "site";
+        terminalIn("/code/tide/lib");
+        panel.pin(null, cx);
+        press(panel, "h");
+        await goTo(panel, cwd);
+        await openCard(panel, "/code/tide");
+        expect([...nowOn(panel), panel.focus, panel.chartOn]).toEqual([false, "/code/tide", "Tide tables", "api", null]);
+      });
+    }
+
+    test("a click opens it as you left it here, coming from the same folder on another machine", async () => {
+      terminalIn("/code/tide/src");
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      panel.focus = "api";
+      panel.pin({ folder: "/code/tide", on: "laptop", label: "tide" }, cx);
+      await settle();
+      panel.focus = "site";
+      terminalIn("/code/tide/tools/buoys");
+      panel.pin(null, cx);
+      press(panel, "h");
+      panel.openProject(panel.homeNow().charts.find((one) => one.isHere), cx);
+      await settle();
+      expect([...nowOn(panel), panel.focus, panel.chartOn]).toEqual([false, "/code/tide", "Tide tables", "api", null]);
+    });
+
+    test("a move you make while the folder of the terminal is still read stays", async () => {
+      terminalIn("/code/tide/src");
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      panel.focus = "api";
+      press(panel, "h");
+      const goOn = held(FIND_MAP);
+      terminalIn("/code/tide/tools/buoys");
+      click(panel.render(cx), "home-:/code/tide", cx);
+      await settle();
+      expect(nowOn(panel)).toEqual([false, null, "Tide tables"]);
+      Object.assign(panel, { focus: "site", zoom: 1.4 });
+      goOn();
+      await settle();
+      expect([...nowOn(panel), panel.focus, panel.zoom]).toEqual([false, "/code/tide", "Tide tables", "site", 1.4]);
     });
 
     test("a click while the disk does not answer says so, and is over once you go home", async () => {

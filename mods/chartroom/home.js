@@ -145,8 +145,10 @@ export class Home {
     }
     this.pinned = { folder: one.folder, on: one.on, label: one.label };
     store(PINNED, this.pinned);
-    const pinned = JSON.stringify(this.where());
-    this.takeView(pinned, one);
+    const to = this.where();
+    const pinned = JSON.stringify(to);
+    if (this.folder && keyOf({ folder: this.folder, on: this.chartOn }) === keyOf(one)) Object.assign(this, { context: pinned, place: to });
+    else this.takeView(pinned, one);
     if (this.opening === context) this.opening = pinned;
     if (this.drawFor === context) this.drawFor = pinned;
     this.isStale = true;
