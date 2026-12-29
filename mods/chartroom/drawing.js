@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, Popup, v_flex } from "gpui-base";
 import { waysList } from "./dropdown.js";
-import { STEPS } from "./drawing-model.js";
+import { STEPS, undescribedWords } from "./drawing-model.js";
 
 const ICONS = "mods/workspace-chrome";
 
@@ -72,13 +72,18 @@ export const againStrip = ({ t, words, onDraw, onCancel }) => askStrip({
   t, id: "draw-again", words, yes: { label: "Draw again", tip: "Your Claude draws the chart anew" }, noTip: "Keep the chart as it is (esc)", onYes: onDraw, onNo: onCancel,
 });
 
-export function changedStrip({ t, changed, isOwn, onUpdate }) {
-  const parts = [changed.commits ? `${changed.commits} commit${changed.commits === 1 ? "" : "s"}` : "", changed.files ? `${changed.files} file${changed.files === 1 ? "" : "s"} not committed` : ""].filter(Boolean);
+function movedOnWords(changed) {
+  const parts = [changed?.commits ? `${changed.commits} commit${changed.commits === 1 ? "" : "s"}` : "", changed?.files ? `${changed.files} file${changed.files === 1 ? "" : "s"} not committed` : ""].filter(Boolean);
+  return parts.length ? `The code moved on since this chart: ${parts.join(", ")}` : "";
+}
+
+export function behindStrip({ t, changed, undescribed, isOwn, onUpdate }) {
+  const words = [undescribedWords(undescribed), movedOnWords(changed)].filter(Boolean).join(" ");
   return h_flex().h(36).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border).text_size(12)
     .child(div().size(7).flex_none().rounded_full().bg(t.accent))
-    .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(`The code moved on since this chart: ${parts.join(", ")}`))
+    .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(words))
     .child(div().id("update-chart").flex_none().h(24).px(10).flex().items_center().rounded(6).bg(t.solid).text_color(t.solid_foreground).text_size(12)
-      .cursor_pointer().tooltip(isOwn ? "Your Claude reads only what changed (u)" : "Your Claude draws the Chartroom's own chart (u)")
+      .cursor_pointer().tooltip(isOwn ? `Your Claude reads only what changed${undescribed ? " or has no description" : ""} (u)` : "Your Claude draws the Chartroom's own chart (u)")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => onUpdate(cx)).child(isOwn ? "Update the chart" : "Draw it"));
 }
 

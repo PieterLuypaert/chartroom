@@ -1,9 +1,25 @@
 import { describe, expect, test } from "bun:test";
-import { bigFigures, cardsIn, endedHead, fillOf, ghostsIn, heightOf, isUnfinished, leftWords, nowWords, roomFor, runningWords, shareOf, stepAt } from "../mods/chartroom/drawing-model.js";
+import { bigFigures, cardsIn, endedHead, fillOf, ghostsIn, heightOf, isUnfinished, leftWords, nowWords, roomFor, runningWords, shareOf, stepAt, undescribedIn, undescribedWords } from "../mods/chartroom/drawing-model.js";
 
 const at = (seconds) => new Date(Date.UTC(2026, 0, 1) + seconds * 1000).toISOString();
 const parts = (count) => Array.from({ length: count }, (_, index) => ({ label: `Part ${index}`, kind: "ui", files: 10, changed: index % 2, done: index, isNow: index === count - 1 }));
 const describing = { step: "describe", done: 400, total: 1600, kept: 940, files: 2140, parts: parts(3), startedAt: at(0), describingSince: at(60), updatedAt: at(120) };
+
+describe("the files without a description", () => {
+  const chart = (counts) => ({ meta: { counts } });
+
+  test("are counted by the chart, or by the drawing that made it when the chart does not say", () => {
+    const done = { ...describing, step: "done" };
+    expect(undescribedIn(chart({ undescribed: 3 }), { ...describing, step: "failed" })).toBe(3);
+    expect(undescribedIn(chart({ undescribed: 0 }), done)).toBe(0);
+    expect(undescribedIn(chart({ files: 2140 }), done)).toBe(1200);
+    for (const progress of [null, describing, { ...done, step: "stopped" }, { step: "done" }]) expect(undescribedIn(chart({}), progress)).toBe(0);
+  });
+
+  test("are said by their number, or not at all", () => {
+    expect([0, 1, 1200].map(undescribedWords)).toEqual(["", "1 file has no description yet.", "1,200 files have no description yet."]);
+  });
+});
 
 describe("how far a drawing is", () => {
   const share = (progress) => Math.round(shareOf(progress) * 100);

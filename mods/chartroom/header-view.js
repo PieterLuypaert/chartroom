@@ -4,7 +4,7 @@ import { home, layout, spaces } from "herdr";
 import { searchBox } from "./search-box.js";
 import { projectList } from "./projects.js";
 import { drawMenu, endedWords } from "./drawing.js";
-import { isUnfinished } from "./drawing-model.js";
+import { isUnfinished, undescribedIn } from "./drawing-model.js";
 import { bigScreen, drawingScreen, endedScreen, firstScreen, lookingNote } from "./drawing-screen.js";
 import { BUTTON, ICONS, find, panel, isTab, baseName, location } from "./shared.js";
 
@@ -58,7 +58,7 @@ export class HeaderView {
   }
 
   isBehind() {
-    return Boolean(this.changed && (this.changed.commits > 0 || this.changed.files > 0));
+    return Boolean(this.changed && (this.changed.commits > 0 || this.changed.files > 0)) || undescribedIn(this.chart, this.progress) > 0;
   }
 
   headerRows(t, view) {

@@ -100,7 +100,8 @@ async function describedFor(scanned, parts, owner, earlier, before) {
   const endpoints = { ...earlier?.endpoints };
   working = { parts, files, endpoints, before };
   await keepWork();
-  const fresh = scanned.files.filter((file) => files[file.path]?.hash !== file.hash || !files[file.path]?.name);
+  const isDescribed = ({ path, hash }) => files[path]?.hash === hash && Boolean(files[path].name);
+  const fresh = scanned.files.filter((file) => !isDescribed(file));
   const hashOf = new Map(fresh.map((file) => [file.path, file.hash]));
   const shown = shownParts(scanned.files, parts.parts, owner, (file) => hashOf.has(file.path));
   let kept = scanned.files.length - fresh.length;
@@ -115,7 +116,7 @@ async function describedFor(scanned, parts, owner, earlier, before) {
   const onBatch = async (answer) => {
     for (const file of answer.files) {
       if (!hashOf.has(file.path)) continue;
-      if (files[file.path]?.hash !== hashOf.get(file.path) || !files[file.path].name) {
+      if (file.name && !isDescribed({ path: file.path, hash: hashOf.get(file.path) })) {
         kept += 1;
         shown.shownFor(owner.get(file.path)).done += 1;
       }
@@ -132,6 +133,7 @@ async function describedFor(scanned, parts, owner, earlier, before) {
   return {
     files: Object.fromEntries(Object.entries(files).filter(([path]) => paths.has(path))),
     endpoints: Object.fromEntries(Object.entries(endpoints).filter(([key]) => keys.has(key))),
+    undescribed: scanned.files.length - kept,
     note: errors.length ? `${errors.length} batch${errors.length === 1 ? "" : "es"} could not be described; an update asks again` : "",
   };
 }

@@ -38,7 +38,7 @@ Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` 
   tooltip "Search the chart (/)"; 320px while open. It is the first to give way when the header is short,
   down to its icon.
   Then a spacer, a 13px spinner while the chart is read again, and **↻ Update** (26px, 12px `t.muted`; `t.accent`
-  with a 1px accent frame when the code has moved on). For the Chartroom's own chart, a chevron beside it
+  with a 1px accent frame when the code has moved on or files have no description). For the Chartroom's own chart, a chevron beside it
   (12px, a 1px `t.border` line between them, "More ways to draw the chart") opens a 260px menu in the
   dropdowns' frame, as the model list works: **Update** ("Only what changed since the chart", `u`) and
   **Draw again from scratch…** ("The parts and every file, anew", `⇧U`), two-line rows of 40px with the
@@ -58,7 +58,8 @@ Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` 
 - **Strips, when they apply.** While an update or a drawing from scratch runs and the old chart is looked at:
   34px, a `t.working` spinner, "Updating · Describing every file: 120 of 300 files" ("Drawing from
   scratch · …" for a drawing from scratch), **See the drawing** and **Stop**. When the code has moved on: 36px, a 7px `t.accent` dot, "The code moved on since this chart: 2 commits, 3 files not
-  committed" and a solid **Update the chart** (`t.solid`, `t.solid_foreground` text). Before a drawing from
+  committed" and a solid **Update the chart** (`t.solid`, `t.solid_foreground` text). The same strip says "320 files have
+  no description yet." when calls to Claude failed or an answer left files out, before the words about the code when both apply. Before a drawing from
   scratch, in its place: the dot, "Draw Chartroom again from scratch?" (medium), under it "Your Claude names
   the parts again and describes all 35 files: about 2 calls, under a minute. The chart stays until the new
   one is done." (11.5px `t.muted`, wrapping), and under that a solid **Draw again** and a framed **Not
@@ -395,7 +396,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   end it. Without **Reply** a question knows nothing of earlier ones. A conversation stands where its newest question would.
 - **A message when it is ready.** A drawing, an explanation or an answer started from the panel gives one message when
   it ends and its chart is not in view (in the side panel, or in the tab shown): "The chart of Tide tables is ready"
-  ("is up to date" after an update), "Your Claude explained Server", or `Your Claude answered "What does this part do?"`.
+  ("is up to date" after an update, and with "320 files have no description yet. Update asks for them." under it when files
+  were left out), "Your Claude explained Server", or `Your Claude answered "What does this part do?"`.
   At home, on another chart and behind another tab count as not in view. One that ended early says so, with why ("The
   chart of Tide tables is not finished"); one the person stopped says nothing. A click opens the chart where it was
   started, in the side panel or in a tab, and on the card or level it is about, with the answer lit: in a tab, first

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { click, element, nested, wordsIn } from "./fake-gpui.js";
+import { called, click, element, nested, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
 const { explainKey, FIND_ASKS, FIND_ENDED, FIND_EXPLAIN, FIND_HOME, FIND_MAP, START_ASK, START_DRAW, COUNT_FILES } = await import("../mods/chartroom/find.js");
@@ -230,6 +230,35 @@ describe("a drawing", () => {
     await look();
     await look();
     expect([told, sounds, memory.get("chartroom.waiting")]).toEqual([[], [], "[]"]);
+  });
+
+  test("that left files undescribed says how many, in its message and above the chart, until an update has them all", async () => {
+    const without = (count) => JSON.stringify({ ...JSON.parse(chartOf("Tide tables")), meta: { ...chartFile.meta, repos: [], counts: { undescribed: count } } });
+    const side = await open(start(), "/sea/tide");
+    const strip = () => as(side, () => wordsIn(side.view.render(side.cx))).filter((words) => /files? ha(s|ve) no description|moved on/.test(words));
+    const isLit = () => as(side, () => called(withId(side.view.render(side.cx), "redraw"), "text_color")[0][0]) === COLORS.accent;
+    expect([strip(), isLit()]).toEqual([[], false]);
+
+    await does(side, (view, cx) => view.draw(cx));
+    await does(side, (view, cx) => view.goHome(cx));
+    disk["/sea/tide"].newChart = without(320);
+    ended("/sea/tide", { files: 400, kept: 80 });
+    await look();
+    expect(told.map((one) => one.body)).toEqual(["320 files have no description yet. Update asks for them. Click to open the chart."]);
+    await does(side, (view, cx) => view.refresh(cx));
+    await open(side, "/sea/tide");
+    expect([strip(), isLit()]).toEqual([["320 files have no description yet."], true]);
+    side.view.changed = { commits: 2, files: 1 };
+    expect(strip()).toEqual(["320 files have no description yet. The code moved on since this chart: 2 commits, 1 file not committed"]);
+
+    as(side, () => click(side.view.render(side.cx), "update-chart", side.cx));
+    await settle();
+    expect(disk["/sea/tide"].isDrawing).toBe(true);
+    expect(strip()).toEqual([]);
+    disk["/sea/tide"].newChart = without(0);
+    ended("/sea/tide", { files: 400, kept: 400 });
+    await does(side, (view, cx) => view.refresh(cx));
+    expect([strip(), isLit()]).toEqual([[], false]);
   });
 
   for (const [name, leave] of [
