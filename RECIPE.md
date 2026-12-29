@@ -287,9 +287,11 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   Picking another card is none: back leads to the card picked last on a level, or the one gone into, and passes over a
   step to the card you are on. The level fades in with the zoom and the place it had, with the same
   cards on top and kept in view when the chart is another size by then; laid out anew (after an update, or when it now runs the other way) it opens at its width. `b` on the way into a card goes back to what was on screen, as `⌫` does. An update drops the steps
-  whose part or card is gone, and a level opens with nothing picked when the card no longer stands around it. Each project
+  whose part or card is gone, as it does a picked card that is no longer on the level, and a level opens with nothing picked when the card no longer stands around it. Each project
   keeps its own last 50, until the panel or tab closes. A press that moves 4px drags the chart (the release is no
-  click); it moves freely as long as 120px stays in view. The wheel or two fingers zoom around the pointer (60% to 160%, and further out, to 25%, on a
+  click on the chart); it moves freely as long as 120px stays in view, and a zoom, a fold or another size keeps that much too: the same cards
+  stay on top, and a level that now runs the other way starts over with the picked card in view. A card found with `/`, picked with the arrow keys, a
+  row in the details or a message comes in view, by no more than it takes; one that is in view, or clicked on the chart, moves nothing. The wheel or two fingers zoom around the pointer (60% to 160%, and further out, to 25%, on a
   level that needs it to be in view as a whole); with shift or ⌘ they
   pan. `−`/`+` zoom by 1.2×. A level opens at its width (at most 100%, at least 75%, so a wide
   chart then scrolls sideways). `0` or a click on the % goes from there to the whole level, heading included, in the middle of the
@@ -321,8 +323,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   wheel scrolls it, not the chart under it, and `↑↓` keep the cursor's row in view): the kind's 14px icon, the
   name in 12px `t.foreground`, an endpoint's route chip, and on the right what it is in 11px `t.dim`
   ("server", "file", "endpoint"); under them, in 11px `t.dim`, where the card sits ("Server › Orders", or the
-  app's name at the top). Every word typed must be in a card's name, its path or route, or what it does; names
-  that start with the query come first, then names that hold it, then paths and routes, then the rest, parts
+  app's name at the top). Every word typed must be in a card's name, its path or route, or what it does; a name, a
+  path or a route typed exactly comes first (`/orders` is every method there), then names that start with the query, then names that hold it, then paths and routes, then the rest, parts
   before files, shorter names first. `↑↓` moves, `↵` or a click on a row goes to the card's level with it
   picked, its lines lit and its details shown (an endpoint goes to its file), and `esc` closes. A press
   anywhere else, the chart included, closes it too, as the field loses the keyboard. Before typing: "A part's

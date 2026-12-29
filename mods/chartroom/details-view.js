@@ -37,10 +37,7 @@ export class DetailsView {
       .child(div().id("chart").flex_1().h_full().min_h(0).min_w(0).relative().overflow_hidden()
         .when(Boolean(view.laid) && isDragging, (el) => el.cursor_grabbing())
         .when(Boolean(view.laid) && !isDragging, (el) => el.cursor_grab())
-        .on_size_change((size, cx) => {
-          this.viewSize = this.unzoomed(size);
-          cx.notify();
-        })
+        .on_size_change((size, cx) => this.viewSized(size, cx))
         .on_scroll_wheel((e, cx) => this.wheel(e, cx))
         .on_mouse_down("left", (e) => this.pressed(e))
         .on_mouse_move((e, cx) => this.dragged(e, cx))
@@ -118,7 +115,9 @@ export class DetailsView {
   }
 
   keepDetailsSize(key, size, cx) {
-    this.detailsDragged[key] = size;
+    this.keepInView(() => {
+      this.detailsDragged[key] = size;
+    });
     store(key === "width" ? DETAILS_WIDTH_SETTING : DETAILS_HEIGHT_SETTING, size);
     this.fitQuestion();
     this.moving(cx);

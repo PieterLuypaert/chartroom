@@ -47,6 +47,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A part whose files are all deleted leaves the chart, after one update that says what was removed. Its card stayed with 0 files.
 - What you type exactly in the search comes first: `GET /orders` before `GET /orders/:id`, and `src/index.ts` before the other files that end in it.
 - A picked card that an update takes off its level is no longer picked. Questions were still sent about it, and `i` dimmed every card without a word.
+- Zooming out with `−`, folding the details or making the panel another size keeps some of the chart in view. It could leave an empty chart until you pressed `0`.
+- A card found with `/`, picked with the arrow keys, or opened from a row in the details or a message comes in view. It could be far below.
+- The wheel keeps what is under the pointer in its place at the end of a level too. The chart jumped there.
+- The first click on a row in the details works after you dragged the chart.
 
 ## [1.5.0] - 2026-12-24
 
