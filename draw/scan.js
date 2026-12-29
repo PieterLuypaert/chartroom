@@ -1,4 +1,5 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { extract, langOf } from "./extract.js";
 import { connect } from "./connect.js";
@@ -24,7 +25,7 @@ const isSkipped = (path, isPlain) => path.split("/").some((part) => SKIPPED.has(
 
 async function reposOf(root) {
   const top = await git(root, ["rev-parse", "--show-toplevel"]);
-  if (top.ok) return [{ path: "", dir: root }];
+  if (top.ok && !(await isHome(top.out))) return [{ path: "", dir: root }];
   const repos = [];
   for (const one of await readdir(root, { withFileTypes: true })) {
     if (!one.isDirectory() || SKIPPED.has(one.name)) continue;
@@ -36,6 +37,9 @@ async function reposOf(root) {
   }
   return repos.length ? repos : [{ path: "", dir: root, isPlain: true }];
 }
+
+// Dotfiles kept in git make a repository of the home folder, which knows nothing of the projects in it.
+const isHome = async (top) => top === (await realpath(homedir()).catch(() => homedir()));
 
 const isRepo = (dir) => stat(join(dir, ".git")).then(() => true, () => false);
 

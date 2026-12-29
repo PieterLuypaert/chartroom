@@ -18,7 +18,7 @@ if [ -f "$c/progress.json" ]; then tr -d "\\n" < "$c/progress.json"; fi; printf 
 if ! drawing "$c" && [ -f "$c/draw.log" ]; then tail -n 4 "$c/draw.log" | tr "\\n" " " | cut -c 1-400 | tr -d "\\n"; fi; printf "\\n";
 if [ -f "$c/chart.json" ]; then s=$(stamp "$c/chart.json"); echo "chartroom $s"; [ "\${s%%:*}" -gt ${INLINE_BYTES} ] || exec cat "$c/chart.json"; else echo none; fi`;
 
-export const SAME_ROOT = 'root() { git -C "$1" rev-parse --show-toplevel 2>/dev/null || printf "%s\\n" "$1"; }; [ "$(root "$1")" = "$(root "$2")" ]';
+export const SAME_ROOT = 'root() { t=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) && [ "$t" != "${HOME%/}" ] || t=$1; printf "%s\\n" "$t"; }; [ "$(root "$1")" = "$(root "$2")" ]';
 
 export const READ_PART = `${FUNCTIONS} f="$1/.chartroom/chart.json"; stamp "$f" && dd if="$f" bs=${MIB} skip="$2" count="$3" 2>/dev/null`;
 

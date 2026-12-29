@@ -1,4 +1,4 @@
-import { appHome, exec, notify, watchFolder } from "herdr";
+import { appHome, exec, home, notify, watchFolder } from "herdr";
 import { isLevelReady, levelInSlices } from "./level-model.js";
 import { readChartInSlices } from "./model.js";
 import { BIG_FILES, CHANGED, changedFrom, chartInParts, COUNT_FILES, FIND_MAP, mapFrom, START_DRAW, STOP_DRAW } from "./find.js";
@@ -226,7 +226,8 @@ export class Charting {
         let folder = this.kind === "none" && !this.folder ? null : this.folder;
         if (!folder) {
           const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: place.cwd });
-          folder = top.code === 0 ? top.stdout.trim() : place.cwd;
+          const isRepo = top.code === 0 && top.stdout.trim() !== home();
+          folder = isRepo ? top.stdout.trim() : place.cwd;
         }
         if (isFirst && !isAgreed && (await this.isTooBigToStart(folder, script, context))) return;
         const since = Date.now();

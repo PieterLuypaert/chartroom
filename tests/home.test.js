@@ -2763,3 +2763,29 @@ describe("the picked card after an update", () => {
     expect([panel.focus, panel.selected]).toEqual(["api.routes", PORTS]);
   });
 });
+
+describe("drawing a folder without git", () => {
+  const drawIn = async (top) => {
+    disk["/home/me/shop"] = {};
+    herdr.spaces()[0].folder = "/home/me/shop";
+    const { exec } = herdr;
+    herdr.exec = async (command, args, options) => (command === "git" ? { code: top ? 0 : 128, stdout: top ? `${top}\n` : "", stderr: "" } : exec(command, args, options));
+    const panel = await ready();
+    panel.isHome = false;
+    panel.render(cx);
+    await settle();
+    panel.draw(cx);
+    await settle();
+    return started;
+  };
+
+  test("draws the folder that was picked when the repository around it is the home folder", async () => {
+    expect(await drawIn("/home/me")).toEqual(["/home/me/shop"]);
+  });
+
+  test("draws the top of any other repository around it, and the folder itself without one", async () => {
+    expect(await drawIn("/home/me/shop-all")).toEqual(["/home/me/shop-all"]);
+    started.length = 0;
+    expect(await drawIn(null)).toEqual(["/home/me/shop"]);
+  });
+});

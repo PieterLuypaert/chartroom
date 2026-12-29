@@ -83,6 +83,14 @@ describe("SAME_ROOT", () => {
     expect(isSame(join(bare, "src"), bare)).toBe(false);
     expect(isSame(bare, bare)).toBe(true);
   });
+
+  test("does not hold for two folders without git in a home folder that is a repository", () => {
+    const dotfiles = join(home, "owner");
+    for (const path of ["shop/a.ts", "tides/b.ts"]) write(join(dotfiles, path), "x");
+    Bun.spawnSync(["git", "init", "-q", dotfiles]);
+    const same = (from, to) => Bun.spawnSync(["sh", "-c", SAME_ROOT, "same", join(dotfiles, from), join(dotfiles, to)], { env: { HOME: dotfiles, PATH: process.env.PATH } }).exitCode;
+    expect([same("shop", "tides"), same("shop", "shop")]).toEqual([1, 0]);
+  });
 });
 
 describe("a chart bigger than one exec hands back", () => {
