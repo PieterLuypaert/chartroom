@@ -153,7 +153,7 @@ describe("connect, a Rails app's routes", () => {
       "app/javascript/live.js": 'fetch("/cable");\nfetch(`/blog/posts/${id}`, { method: "POST" });\nfetch("/blog/feed");\nfetch("/elsewhere/blog");\n',
     });
     expect(shop.links.filter((link) => link.k === "http").map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`)).toEqual([
-      "app/javascript/live.js > config/routes.rb ANY /cable, POST /blog",
+      "app/javascript/live.js > config/routes.rb GET /cable, POST /blog",
       "app/javascript/live.js > app/controllers/feeds_controller.rb GET /blog/feed",
     ]);
   });

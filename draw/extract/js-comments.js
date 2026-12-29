@@ -3,7 +3,7 @@ const REGEX_AFTER = /(?:^|[(,=:[!&|?{;\n]|=>|\b(?:return|typeof|case))[ \t]*$/;
 const REGEX = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//y;
 const LOOK_BACK = 40;
 
-function endOfQuoted(text, start) {
+export function endOfQuoted(text, start) {
   for (let at = start + 1; at < text.length && text[at] !== "\n"; at += 1) {
     if (text[at] === "\\") at += 1;
     else if (text[at] === text[start]) return at + 1;
@@ -11,7 +11,7 @@ function endOfQuoted(text, start) {
   return start + 1;
 }
 
-function endOfTemplate(text, start) {
+export function endOfTemplate(text, start) {
   for (let at = start + 1; at < text.length; at += 1) {
     if (text[at] === "\\") at += 1;
     else if (text[at] === "`") return at + 1;
@@ -20,7 +20,7 @@ function endOfTemplate(text, start) {
   return start + 1;
 }
 
-function endOfHole(text, start) {
+export function endOfHole(text, start) {
   let depth = 1;
   for (let at = start; at < text.length; at += 1) {
     const char = text[at];

@@ -36,7 +36,8 @@ export function urlOf(raw) {
   }
   if (url.startsWith(":p/")) url = url.slice(2);
   if (!url.startsWith("/")) return host ? { host, path: "/" } : null;
-  return { host, path: url.replace(/\/+$/, "") || "/" };
+  // A variable right after a name is a query more often than a part of it.
+  return { host, path: url.replace(/(\/[^/:][^/]*?)(?::p)+$/, "$1").replace(/\/+$/, "") || "/" };
 }
 
 const NAME = /(?<![\w.:$])[A-Z]\w*(?:(?:\.|::)[A-Z]\w*)*/g;

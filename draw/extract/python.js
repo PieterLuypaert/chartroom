@@ -1,3 +1,4 @@
+import { addressAt, pythonStringAt } from "./address.js";
 import { all, lineFinder, methodsIn, urlOf } from "./text.js";
 
 export function extractPython(_path, text) {
@@ -18,8 +19,9 @@ export function extractPython(_path, text) {
     for (const method of methods) routes.push({ m: method, p: m[2].replace(/<(?:\w+:)?(\w+)>/g, ":$1").replace(/\{(\w+)\}/g, ":$1"), line: lineAt(m.index) });
   }
   const requests = [];
-  for (const m of all(/\b(?:requests|httpx|client|session|self\.client|self\.session)\.(get|post|put|patch|delete)\(\s*f?(['"])([^'"]+)\2/g, text)) {
-    const url = urlOf(m[3]);
+  for (const m of all(/\b(?:requests|httpx|client|session|self\.client|self\.session)\.(get|post|put|patch|delete)\(/g, text)) {
+    const address = addressAt(text, m.index + m[0].length, pythonStringAt);
+    const url = address && urlOf(address.path);
     if (url) requests.push({ m: m[1].toUpperCase(), ...url, line: lineAt(m.index) });
   }
   const prefix = /\b(?:APIRouter\([^)]*?\bprefix|Blueprint\([^)]*?\burl_prefix)\s*=\s*['"](\/[^'"]*)['"]/.exec(text)?.[1] ?? "";
