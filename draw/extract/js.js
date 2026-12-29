@@ -1,6 +1,11 @@
 import { withoutJsComments } from "./js-comments.js";
 import { all, lineFinder, METHODS, urlOf } from "./text.js";
 
+const TYPED = String.raw`(?:\s*<(?:[^<>()]|<(?:[^<>()]|<[^<>()]*>)*>)*>)?`;
+const FETCHED = new RegExp(String.raw`\b(?:fetch|\$fetch|ofetch|useFetch)${TYPED}\(\s*(['"\x60])([^'"\x60]+)\1`, "g");
+const ASKED = new RegExp(String.raw`\b(axios|ky|got|api|apiClient|client|http|request|instance|\$api)\.(get|post|put|patch|delete)${TYPED}\(\s*(['"\x60])([^'"\x60]+)\3`, "g");
+const JOINED = /\s*\+\s*(?:(['"`])([^'"`]*)\1|(?:[\w$.?!]|\[[^\]]*\]|\((?:[^()]|\([^()]*\))*\))+)/y;
+
 export function extractJs(path, source) {
   const text = withoutJsComments(source);
   const imports = [];
@@ -43,7 +48,7 @@ function importNames(clause) {
 
 function jsRoutes(path, text) {
   const lineAt = lineFinder(text);
-  const routes = all(/\b(?:app|router|server|fastify|hono|routes|r)\.(get|post|put|patch|delete|all)\(\s*(['"`])(\/[^'"`]*)\2/gi, text)
+  const routes = all(/\b(?:app|router|server|fastify|hono|routes|r)\.(get|post|put|patch|delete|all)(?:\s*<(?:[^<>()]|<(?:[^<>()]|<[^<>()]*>)*>)*>)?\(\s*(['"`])(\/[^'"`]*)\2/gi, text)
     .map((m) => ({ m: m[1].toUpperCase() === "ALL" ? "ANY" : m[1].toUpperCase(), p: m[3], line: lineAt(m.index) }));
   const appRoute = /(?:^|\/)app\/(.*?)\/?route\.[cm]?[jt]sx?$/.exec(path);
   if (appRoute) {
@@ -61,6 +66,17 @@ function nextPath(folders) {
   return `/${parts.map((part) => part.replace(/^\[\.{3}(.+)\]$/, ":$1").replace(/^\[(.+)\]$/, ":$1")).join("/")}`.replace(/\/$/, "") || "/";
 }
 
+function joinedFrom(text, from, start) {
+  let path = start;
+  JOINED.lastIndex = from;
+  for (let at = from, m = JOINED.exec(text); ; m = JOINED.exec(text)) {
+    if (!m) return { path, end: at };
+    at = JOINED.lastIndex;
+    if (m[1]) path += m[2];
+    else if (/[^/]\/$/.test(path)) path += "${p}";
+  }
+}
+
 function jsRequests(text) {
   const lineAt = lineFinder(text);
   const requests = [];
@@ -68,10 +84,12 @@ function jsRequests(text) {
     const url = urlOf(raw);
     if (url) requests.push({ m: method, ...url, line: lineAt(index) });
   };
-  for (const m of all(/\b(?:fetch|\$fetch|ofetch|useFetch)\(\s*(['"`])([^'"`]+)\1([^)]*)/g, text)) {
-    const method = /method:\s*['"](\w+)['"]/.exec(m[3])?.[1]?.toUpperCase();
-    add(METHODS.includes(method) ? method : "ANY", m[2], m.index);
+  for (const m of all(FETCHED, text)) {
+    const { path, end } = joinedFrom(text, m.index + m[0].length, m[2]);
+    const closes = text.indexOf(")", end);
+    const method = /method:\s*['"](\w+)['"]/.exec(text.slice(end, closes < 0 ? text.length : closes))?.[1]?.toUpperCase();
+    add(METHODS.includes(method) ? method : "ANY", path, m.index);
   }
-  for (const m of all(/\b(?:axios|ky|got|api|apiClient|client|http|request|instance|\$api)\.(get|post|put|patch|delete)\(\s*(['"`])([^'"`]+)\2/g, text)) add(m[1].toUpperCase(), m[3], m.index);
+  for (const m of all(ASKED, text)) add(m[2].toUpperCase(), joinedFrom(text, m.index + m[0].length, m[4]).path, m.index);
   return requests;
 }

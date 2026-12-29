@@ -29,6 +29,9 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - **Draw** and a click on home draw and open the project you clicked. In the side panel, with the terminal in a repository or a chart inside that project, they drew or opened that one instead. The project is now picked then, with its pin, until you choose **Follow the focused space**.
 - A chart with files that have no description says how many, above the chart and in the message that it is ready, and **Update** lights up until they have one. When Claude was busy for part of a drawing it still counted as ready, without a word.
 - Comments in JavaScript and TypeScript make no difference to the lines. A comment inside an import list hid the import, and an import, route or request that was commented out counted as real.
+- A request with a type, such as `axios.get<Order[]>("/orders")`, and a route with one draw their lines. Typed Angular and axios code looked unconnected to its server.
+- A request with a joined path, such as `axios.get("/orders/" + id)`, leads to the endpoint for one item. It led to the whole list.
+- A request for one item leads to the endpoint with a parameter when a fixed path is beside it: `/orders/${id}` to `/orders/:id`, not to `/orders/stats` or `/orders/new`. It named the wrong one, or drew no line.
 
 ## [1.5.0] - 2026-12-24
 

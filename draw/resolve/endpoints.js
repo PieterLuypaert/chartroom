@@ -1,3 +1,5 @@
+// Less than any fixed part: a variable part of a request only settles what is tied without it.
+const VARIABLE = 0.01;
 const segmentsOf = (path) => path.split("/").filter(Boolean).map((part) => (/^(:|\{|<|\[|\*)/.test(part) ? ":" : part.toLowerCase()));
 
 export function endpointFor(request, routes) {
@@ -32,13 +34,15 @@ function mountFor(asked, file, routes) {
 
 function suffixScore(asked, answered) {
   let fixed = 0;
+  let variable = 0;
   for (let i = 1; i <= answered.length; i += 1) {
     const a = asked[asked.length - i];
     const b = answered[answered.length - i];
-    if (a === undefined) return i === answered.length && fixed > 0 ? fixed : 0;
+    if (a === undefined) return i === answered.length && fixed > 0 ? fixed + variable : 0;
+    if (a === ":" && b === ":") variable += VARIABLE;
     if (a === ":" || b === ":") continue;
     if (a !== b) return 0;
     fixed += 1;
   }
-  return fixed;
+  return fixed && fixed + variable;
 }
