@@ -73,6 +73,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A `fetch` without a method leads to the endpoint that reads, and one with its method after its headers to the right one. A page that only read the orders was said to create them.
 - A request with a quote inside its variable part, such as `` `/orders?ids=${ids.join(",")}` `` or `f"/orders/{order['id']}"`, draws its line.
 - A request that starts with a base address in a variable, such as `API_URL + "/orders"`, draws its line, also in Python.
+- Express routes written as `router.route("/").get(all).post(create)`, those of `require("express").Router()`, and routes chained to `new Hono()` have their endpoints on the chart.
+- A Go route in a group of Gin, Echo or Fiber stands under the path of its group, also in a group inside a group.
+- A Symfony route shows its methods wherever they stand in the attribute. It showed as `ANY` with other options before them, or over several lines.
+- Routes and requests that are commented out in Python, Go and PHP no longer count as real.
 
 ## [1.5.0] - 2026-12-24
 

@@ -1,4 +1,4 @@
-import { endOfHole, endOfQuoted, endOfTemplate } from "./js-comments.js";
+import { endOfHole, endOfQuoted, endOfRegex, endOfTemplate } from "./js-comments.js";
 
 const HOLE = "${p}";
 const SPACE = /\s*/y;
@@ -66,18 +66,34 @@ export function pythonStringAt(text, start) {
   return null;
 }
 
+const endOfPiece = (text, at) => {
+  const char = text[at];
+  if (char === "`") return endOfTemplate(text, at);
+  if (char === '"' || char === "'") return endOfQuoted(text, at);
+  return char === "/" ? endOfRegex(text, at) : at + 1;
+};
+
+// The place of the bracket that closes a call, from just after the one that opens it.
+export function closingOf(text, from) {
+  for (let at = from, depth = 0; at < text.length; at = endOfPiece(text, at)) {
+    if (text[at] === ")" && !depth) return at;
+    if (/[([{]/.test(text[at])) depth += 1;
+    else if (/[)\]}]/.test(text[at])) depth -= 1;
+  }
+  return -1;
+}
+
 // The rest of a call's arguments, and the same without what is inside a second pair of brackets.
 export function argumentsAfter(text, from) {
+  const closes = closingOf(text, from);
+  if (closes < 0) return null;
   let outer = "";
-  let depth = 0;
-  for (let at = from; at < text.length; at += 1) {
-    const char = text[at];
-    if (char === ")" && !depth) return { all: text.slice(from, at), outer };
-    if (/[([{]/.test(char)) depth += 1;
-    const end = char === "`" ? endOfTemplate(text, at) : char === '"' || char === "'" ? endOfQuoted(text, at) : at + 1;
+  for (let at = from, depth = 0; at < closes; ) {
+    const end = endOfPiece(text, at);
+    if (/[([{]/.test(text[at])) depth += 1;
     if (depth < 2) outer += text.slice(at, end);
-    if (/[)\]}]/.test(char)) depth -= 1;
-    at = end - 1;
+    if (/[)\]}]/.test(text[at])) depth -= 1;
+    at = end;
   }
-  return null;
+  return { all: text.slice(from, closes), outer };
 }
