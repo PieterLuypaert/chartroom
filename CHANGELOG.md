@@ -55,6 +55,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A project without git can be drawn when your home folder is a git repository, as with dotfiles in `~/.git`. It said "the home folder is not a project: pick one".
 - The parts of a big chart open with their bands, zoom and save button. They could open as "too big for ELK" when each one fits.
 - The impact of a part covers the parts inside it, so it agrees with "Used by" and "Uses". It could say that nothing depends on it.
+- `a` unfolds the details before it puts the cursor in the question box. With the details folded, the keys stopped working.
 
 ## [1.5.0] - 2026-12-24
 

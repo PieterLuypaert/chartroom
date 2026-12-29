@@ -161,7 +161,10 @@ export class Keys {
     else if (k === "u") this.draw(cx);
     else if (view && k === "U" && this.canDrawAgain()) this.askAgain(cx);
     else if (k === "s") this.stop(cx);
-    else if (view && k === "a" && this.folder && !isFar(this)) this.question.focus();
+    else if (view && k === "a" && this.folder && !isFar(this)) {
+      if (this.detailsFolded) this.foldDetails(false, cx);
+      this.question.focus();
+    }
     else if (view && k === "m" && this.folder && !isFar(this)) this.openModels(true, cx);
     else if (view && k === "d") this.foldDetails(!this.detailsFolded, cx);
     else if (view && k === "e") {
