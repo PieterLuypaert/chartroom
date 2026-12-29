@@ -152,13 +152,17 @@ async function main() {
   await writeFile(join(folder, ".chartroom", ".gitignore"), "*\n");
   const record = { id, question, card, focus, explain, model, ...(follows && { follows }), status: "asking", pid: process.pid, startedAt: new Date().toISOString() };
   const mark = join(folder, ".chartroom", "asks", `${stopMark(id, Number(since))}.stop`);
+  let isStopped = false;
   const end = async (more) => {
+    // A claude that is stopped fails the question too, and that is not how it ended.
+    if (isStopped && more.status !== "stopped") return;
     await writeWhole(path, { ...record, ...more, endedAt: new Date().toISOString() });
     await rm(mark, { force: true });
   };
   // The record of an explanation can be that of one asked for later by now.
   if (existsSync(mark) && explain) return rm(mark, { force: true });
   process.on("SIGTERM", async () => {
+    isStopped = true;
     stopAll();
     await end({ status: "stopped" });
     process.exit(1);
