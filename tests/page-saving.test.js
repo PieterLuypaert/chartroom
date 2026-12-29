@@ -6,7 +6,8 @@ import { readChart } from "../mods/chartroom/model.js";
 import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
-const { batchesOf, PageSaving, PART_LENGTH, partsOf } = await import("../mods/chartroom/page-saving.js");
+const { batchesOf, PageSaving, PART_LENGTH } = await import("../mods/chartroom/page-saving.js");
+const { partsOf } = await import("../mods/chartroom/text-parts.js");
 const { Levels } = await import("../mods/chartroom/levels.js");
 const { pageStrip, saveMenu, savingStrip } = await import("../mods/chartroom/saving-view.js");
 

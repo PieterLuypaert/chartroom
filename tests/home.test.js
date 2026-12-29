@@ -2791,35 +2791,99 @@ describe("drawing a folder without git", () => {
 });
 
 describe("the levels laid out ahead", () => {
-  test("go to ELK in calls that stay under its limit, so a part that fits opens laid out by it", async () => {
-    const nodes = [{ id: "p", parent: null, label: "Top" }];
-    const files = [];
-    for (let part = 0; part < 9; part += 1) {
-      nodes.push({ id: `p${part}`, parent: null, label: `Part ${part}` });
-      for (let at = 0; at < 90; at += 1) files.push({ p: `src/part-${part}/${"a-long-folder-name/".repeat(6)}file-${at}.ts`, n: `p${part}`, name: `File ${at}`, d: "" });
-    }
-    const links = files.slice(1).map((file, at) => ({ a: `f:${files[at].p}`, b: `f:${file.p}`, k: "import", w: 1, labels: [] }));
-    disk["/code/tide"].chart = JSON.stringify({ schema: "chartroom/chart@1", project: { name: "Tide tables", summary: "" }, meta: { generatedAt: before(2), repos: [] }, nodes, files, routes: [], links });
-    const calls = [];
+  const LINUX_ARG = 128 * 1024;
+  const PARTS = 9;
+  const bytesOf = (text) => Buffer.byteLength(text);
+  let calls;
+  // Gives each part its files, one in a row to the next, and each file a long path.
+  const chartWith = (files, folder = "a-long-folder-name") => {
+    const nodes = Array.from({ length: PARTS }, (_, part) => ({ id: `p${part}`, parent: null, label: `Part ${part}` }));
+    const all = nodes.flatMap(({ id }, part) => Array.from({ length: files }, (_, at) => ({ p: `src/part-${part}/${`${folder}/`.repeat(6)}file-${at}.ts`, n: id, name: `File ${at}`, d: "" })));
+    const links = all.slice(1).map((file, at) => ({ a: `f:${all[at].p}`, b: `f:${file.p}`, k: "import", w: 1, labels: [] }));
+    disk["/code/tide"].chart = JSON.stringify({ schema: "chartroom/chart@1", project: { name: "Tide tables", summary: "" }, meta: { generatedAt: before(2), repos: [] }, nodes, files: all, routes: [], links });
+  };
+  const layWith = (answer) => {
+    calls = [];
     const { exec } = herdr;
     herdr.exec = async (command, args, options) => {
       if (command !== "bun") return exec(command, args, options);
-      calls.push(args[1].length);
-      return { code: 0, stdout: JSON.stringify(inColumn(JSON.parse(args[1]))), stderr: "" };
+      const [, ...texts] = args;
+      const { levels } = JSON.parse(texts.join(""));
+      calls.push({ args: texts, keys: levels.map((one) => one.key) });
+      if (texts.some((text) => bytesOf(text) >= LINUX_ARG)) throw new Error("Argument list too long (os error 7)");
+      return answer(levels);
     };
+  };
+  const elk = (levels) => ({ code: 0, stdout: JSON.stringify(inColumn({ levels })), stderr: "" });
+  const opened = async () => {
     const panel = await ready();
     await openCard(panel, "/code/tide");
+    await drawn(panel);
+    return panel;
+  };
+  const drawn = async (panel) => {
     for (let turn = 0; turn < 4; turn += 1) {
       panel.render(cx);
       await settle();
     }
-    expect(calls.reduce((sum, length) => sum + length, 0)).toBeGreaterThan(400 * 1024);
-    expect(Math.max(...calls)).toBeLessThanOrEqual(400 * 1024);
-    for (let part = 0; part < 9; part += 1) {
+  };
+  const partsOpen = async (panel) => {
+    const notes = [];
+    for (let part = 0; part < PARTS; part += 1) {
+      panel.showLevel(`p${part}`, null, cx);
+      await drawn(panel);
+      notes.push(panel.view(null).note || (panel.view(null).laid?.lines ? "by ELK" : "not yet"));
+    }
+    return [...new Set(notes)];
+  };
+
+  test("go to ELK in calls that stay under its limit, so a part that fits opens laid out by it", async () => {
+    chartWith(90);
+    layWith(elk);
+    const panel = await opened();
+    const sizes = calls.map(({ args }) => bytesOf(args.join("")));
+    expect(sizes.reduce((sum, size) => sum + size, 0)).toBeGreaterThan(400 * 1024);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(400 * 1024);
+    for (let part = 0; part < PARTS; part += 1) {
       panel.showLevel(`p${part}`, null, cx);
       expect([part, panel.view(null).note, Boolean(panel.view(null).laid?.lines)]).toEqual([part, "", true]);
     }
   });
+
+  for (const [name, folder] of [["English", "a-long-folder-name"], ["Japanese", "港の船と潮の時刻表の画面"], ["emoji", "🚢⚓🌊🧭🗺️"]]) {
+    test(`never take an argument Linux refuses, with folders in ${name}, one level alone in them too`, async () => {
+      chartWith(240, folder);
+      layWith(elk);
+      expect(await partsOpen(await opened())).toEqual(["by ELK"]);
+      expect(Math.max(...calls.map(({ args }) => args.length))).toBeGreaterThan(1);
+      for (const { args } of calls) for (const text of args) expect(Buffer.from(text).toString()).toBe(text);
+    });
+  }
+
+  for (const [name, answer] of [
+    ["the call ends early", () => ({ code: 1, stdout: "", stderr: "out of memory" })],
+    ["ELK cannot do them", (levels) => ({ code: 0, stdout: JSON.stringify({ layouts: Object.fromEntries(levels.map(({ key }) => [key, { error: "too much" }])) }), stderr: "" })],
+  ]) {
+    test(`are each tried once more by themselves when they are opened, after ${name}`, async () => {
+      chartWith(20);
+      layWith((levels) => (levels.length > 1 ? answer(levels) : elk(levels)));
+      const panel = await opened();
+      expect(await partsOpen(panel)).toEqual(["by ELK"]);
+      expect(calls.filter(({ keys }) => keys.length > 1)).toHaveLength(1);
+      expect(calls.filter(({ keys }) => keys.length === 1)).toHaveLength(PARTS + 1);
+    });
+
+    test(`say why when they fail alone too, after ${name}, and are not asked for again`, async () => {
+      chartWith(20);
+      layWith((levels) => (levels.some(({ key }) => /:p\d/.test(key)) ? answer(levels) : elk(levels)));
+      const panel = await opened();
+      const words = answer([{ key: "a" }]).stderr || "too much";
+      expect(await partsOpen(panel)).toEqual([`Laid out plainly: ${words}`]);
+      const count = calls.length;
+      expect(await partsOpen(panel)).toEqual([`Laid out plainly: ${words}`]);
+      expect(calls).toHaveLength(count);
+    });
+  }
 });
 
 describe("a project left while its level is laid out", () => {
