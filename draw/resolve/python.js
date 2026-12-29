@@ -22,8 +22,8 @@ export function pythonIndex(files) {
     const rootAt = (start) => joinPath(file.repo, ...parts.slice(0, start));
     for (let start = 0; start < parts.length; start += 1) {
       const root = rootAt(start);
-      // A script imports what is beside it by its bare name, a module in a package does not.
-      if (parts.length - start === 1 && paths.has(joinPath(root, "__init__.py"))) continue;
+      // A script imports what is beside it by its bare name, a module in a package does not. The top of a repository is where scripts and tests run.
+      if (start > 0 && parts.length - start === 1 && paths.has(joinPath(root, "__init__.py"))) continue;
       push(modules, `${file.repo}|${parts.slice(start).join(".")}`, { path: file.path, root });
     }
   }
