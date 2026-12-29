@@ -250,7 +250,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - **Chart behind the code.** Every 30s while open, git counts the commits past each repo's charted head
   and the uncommitted files changed after `chart.json` was written, or gone while the chart still has them: a rename is
   one gone, and the files of a folder that is new to git count one by one. On an older commit than the charted one it counts the commits back.
-  Only what is in the charted folder counts. Above zero, Update lights up and the
+  Only what is in the charted folder counts. The check runs git without its optional locks, so a commit or rebase of the person
+  or an agent never fails on `index.lock`. Above zero, Update lights up and the
   strip shows. `u` updates, describing only the files that changed. The drawing screen takes the chart's place,
   titled "Updating <name>": "Claude is describing what changed: 3 of 7 files.", the parts with changed files
   first, each filling by those ("2 of 4 changed files"), the others quiet with "nothing changed", and a

@@ -67,6 +67,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - `f` uses the Chartroom tab that is open, also one on another chart or in the project's own space, and shows the chart, the level and the card of the side panel there. It could leave the tab on another chart, or open one more each time.
 - The Chartroom button goes back to the tab you came from however the full-size tab was opened, and only says so when there is one.
 - The impact of a card that hundreds of others depend on no longer puts "This view could not be re-rendered" in place of the panel. A list of more than 60 rows goes a page at a time.
+- Your own commits and rebases, and those of your agents, no longer fail with "index.lock: File exists" because the panel looks whether the code moved on at that moment.
 
 ## [1.5.0] - 2026-12-24
 
