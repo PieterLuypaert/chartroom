@@ -14,14 +14,24 @@ export function limitIn(said) {
   return { resets, words: `Your Claude's usage limit was reached.${resets ? ` It resets ${resets}.` : ""}` };
 }
 
-function failureIn(out, err, code) {
-  let result = null;
+function answerIn(out) {
   try {
-    result = JSON.parse(out);
-  } catch {
-    return code === 0 ? null : `${err}\n${out}`;
+    return { answer: JSON.parse(out) };
+  } catch (error) {
+    return { answer: null, notJson: error.message };
   }
-  return code !== 0 || result?.is_error ? `${err}\n${result?.result ?? ""}` : null;
+}
+
+const saidIn = (answer) => String(answer?.result ?? "").trim();
+
+function failureIn({ answer, notJson }, out, err, code) {
+  if (notJson) return code === 0 ? null : `${err}\n${out}`;
+  return code !== 0 || answer?.is_error ? `${err}\n${saidIn(answer)}` : null;
+}
+
+function whyFailed({ answer }, out, err, code) {
+  if (saidIn(answer)) return tail(saidIn(answer));
+  return `claude ended with ${code}: ${answer?.subtype ?? tail(err || out)}`;
 }
 
 export function stopAll() {
@@ -47,26 +57,26 @@ async function callOnce({ cwd, prompt, schema, model, tools }) {
   if (model) args.push("--model", model);
   const child = Bun.spawn([CLAUDE, ...args], { cwd, stdin: new Blob([prompt]), stdout: "pipe", stderr: "pipe" });
   running.add(child);
-  const timer = setTimeout(() => child.kill(), CALL_MS);
+  let isTooLong = false;
+  const timer = setTimeout(() => {
+    isTooLong = true;
+    child.kill();
+  }, CALL_MS);
   try {
     const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     if (isStopping) throw Object.assign(new Error("the drawing was stopped"), { isFinal: true });
-    const limit = limitIn(failureIn(out, err, code) ?? "");
+    const said = answerIn(out);
+    const limit = limitIn(failureIn(said, out, err, code) ?? "");
     if (limit) {
       stopAll();
       throw Object.assign(new Error(limit.words), { isFinal: true, limit });
     }
-    if (child.signalCode) throw new Error(`claude took longer than ${CALL_MS / 60000} minutes and was stopped`);
-    if (code !== 0) throw new Error(`claude ended with ${code}: ${tail(err || out)}`);
-    let result;
-    try {
-      result = JSON.parse(out);
-    } catch (error) {
-      throw new Error(`claude's answer was not JSON (${error.message}): ${tail(out)}`);
-    }
-    if (result.is_error) throw new Error(`claude could not answer: ${tail(String(result.result ?? result.subtype))}`);
-    if (!result.structured_output) throw new Error("claude did not answer in the shape asked for");
-    return result.structured_output;
+    if (isTooLong) throw new Error(`claude took longer than ${CALL_MS / 60000} minutes and was stopped`);
+    if (child.signalCode) throw new Error(`the system stopped claude (${child.signalCode})`);
+    if (code !== 0 || said.answer?.is_error) throw new Error(whyFailed(said, out, err, code));
+    if (said.notJson) throw new Error(`claude's answer was not JSON (${said.notJson}): ${tail(out)}`);
+    if (!said.answer?.structured_output) throw new Error("claude did not answer in the shape asked for");
+    return said.answer.structured_output;
   } finally {
     clearTimeout(timer);
     running.delete(child);
