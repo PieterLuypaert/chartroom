@@ -247,7 +247,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   was reached. It resets at 3pm. Update goes on where this stopped." ("The next drawing goes on …" without a
   chart; neither before the parts are named, as nothing was kept). A busy server ("not your usage limit") is no full limit.
 - **Chart behind the code.** Every 30s while open, git counts the commits past each repo's charted head
-  and the uncommitted files changed after `chart.json` was written. Above zero, Update lights up and the
+  and the uncommitted files changed after `chart.json` was written, or gone while the chart still has them: a rename is
+  one gone, and the files of a folder that is new to git count one by one. On an older commit than the charted one it counts the commits back.
+  Only what is in the charted folder counts. Above zero, Update lights up and the
   strip shows. `u` updates, describing only the files that changed. The drawing screen takes the chart's place,
   titled "Updating <name>": "Claude is describing what changed: 3 of 7 files.", the parts with changed files
   first, each filling by those ("2 of 4 changed files"), the others quiet with "nothing changed", and a
@@ -303,7 +305,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   ("Impact of Server", "What Server relies on", the question asked, or "New since the last drawing"). The name says the same:
   `tide-tables-whole-app`, `tide-tables-inside-server`, `tide-tables-whole-app-impact-server`. A message says where it
   is, and a click on it shows the file in Finder (the folder, on Linux). The same picture saved again replaces the one
-  there, known by a mark in the file; for any other file with that name, a link too, it takes the next number.
+  there, known by a mark in the file, made of the project's folder and machine, the level, the card and what is lit; for any other file with that name, a link too, it takes the next number.
 - **Saving a web page.** `⇧C` or the menu shows a strip like the one for drawing again: "Save the whole chart of Tide Tables as
   a web page?", then what goes in ("all 9 files on 8 levels, with their names, paths, endpoints and descriptions, and what uses
   what: the names they import, and the packages, programs and addresses they use. No other code, and no explanations or

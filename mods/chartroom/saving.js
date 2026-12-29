@@ -1,5 +1,6 @@
 import { appHome, exec, home, notify, pickFolder, readTextFile, setShared, shared, theme, writeTextFile } from "herdr";
 import { explainKey, FREE_PICTURE, MAKE_PNG, SHOW_FILE } from "./find.js";
+import { keyOf } from "./home-model.js";
 import { trailOf } from "./level-model.js";
 import { iconsOf, pictureInSlices } from "./picture.js";
 import { ICONS, MOD, baseName, pauseOn } from "./shared.js";
@@ -16,6 +17,8 @@ const slug = (words) => words.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").rep
 export const pictureName = (words) => Array.from(words.map(slug).filter(Boolean).join("-") || "chart").slice(0, LONGEST_NAME).join("").replace(/-+$/, "");
 
 export const markFor = (words) => `chartroom-${explainKey(words.join("\n"))}`;
+
+export const projectKeyOf = ({ folder, chartOn }) => keyOf({ folder: folder ?? "", on: chartOn ?? null });
 
 const shortFolder = (folder) => (folder === home() ? "~" : folder.startsWith(`${home()}/`) ? `~${folder.slice(home().length)}` : folder);
 
@@ -41,11 +44,11 @@ export class Saving {
     const live = this.liveImpact();
     if (live?.result) {
       const label = labelOf(live.source) ?? this.chart.nodes.get(live.source.slice(2))?.label ?? baseName(live.source);
-      return live.result.direction === "uses" ? { about: `What ${label} relies on`, words: ["uses", label] } : { about: `Impact of ${label}`, words: ["impact", label] };
+      return live.result.direction === "uses" ? { about: `What ${label} relies on`, words: ["uses", label], card: live.source } : { about: `Impact of ${label}`, words: ["impact", label], card: live.source };
     }
     const answer = this.asksHere().find((ask) => ask.id === this.shownAnswer);
-    if (answer) return { about: answer.question, words: ["answer", answer.question] };
-    return { about: "", words: this.selected ? [labelOf(this.selected) ?? ""] : [] };
+    if (answer) return { about: answer.question, words: ["answer", answer.question], card: answer.card };
+    return { about: "", words: this.selected ? [labelOf(this.selected) ?? ""] : [], card: this.selected };
   }
 
   shot(view) {
@@ -60,7 +63,7 @@ export class Saving {
       t: { ...theme() }, level, elk, direction: this.direction(), name: part?.label ?? this.chart.name, part, summary: part?.summary ?? this.chart.summary ?? "", ...about,
       selected: this.selected, lighted: this.lighted(), changes, impact: this.impactHere(level),
       file: pictureName([this.chart.name, ...place, ...words]),
-      mark: markFor([this.chart.name, ...trailOf(this.chart, level.focus).map((one) => one.label), ...words]),
+      mark: markFor([projectKeyOf(this), this.chart.name, ...trailOf(this.chart, level.focus).map((one) => one.label), ...words, lit.card ?? ""]),
     };
   }
 

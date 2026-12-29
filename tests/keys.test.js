@@ -54,6 +54,13 @@ const open = () => {
   panel.isKeysOpen = true;
 };
 
+test("a unfolds the details before it puts the cursor in the question, which is in them", () => {
+  press("a");
+  panel.detailsFolded = true;
+  press("a");
+  expect(did.filter((one) => one !== "notify" && one !== "stopped")).toEqual(["a", "d", "a"]);
+});
+
 describe("the ? in the corner", () => {
   test("opens the keys with a click, and keeps the press from the chart", () => {
     expect(list()).toBeUndefined();

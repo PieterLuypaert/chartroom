@@ -2763,3 +2763,61 @@ describe("the picked card after an update", () => {
     expect([panel.focus, panel.selected]).toEqual(["api.routes", PORTS]);
   });
 });
+
+describe("drawing a folder without git", () => {
+  const drawIn = async (top) => {
+    disk["/home/me/shop"] = {};
+    herdr.spaces()[0].folder = "/home/me/shop";
+    const { exec } = herdr;
+    herdr.exec = async (command, args, options) => (command === "git" ? { code: top ? 0 : 128, stdout: top ? `${top}\n` : "", stderr: "" } : exec(command, args, options));
+    const panel = await ready();
+    panel.isHome = false;
+    panel.render(cx);
+    await settle();
+    panel.draw(cx);
+    await settle();
+    return started;
+  };
+
+  test("draws the folder that was picked when the repository around it is the home folder", async () => {
+    expect(await drawIn("/home/me")).toEqual(["/home/me/shop"]);
+  });
+
+  test("draws the top of any other repository around it, and the folder itself without one", async () => {
+    expect(await drawIn("/home/me/shop-all")).toEqual(["/home/me/shop-all"]);
+    started.length = 0;
+    expect(await drawIn(null)).toEqual(["/home/me/shop"]);
+  });
+});
+
+describe("the levels laid out ahead", () => {
+  test("go to ELK in calls that stay under its limit, so a part that fits opens laid out by it", async () => {
+    const nodes = [{ id: "p", parent: null, label: "Top" }];
+    const files = [];
+    for (let part = 0; part < 9; part += 1) {
+      nodes.push({ id: `p${part}`, parent: null, label: `Part ${part}` });
+      for (let at = 0; at < 90; at += 1) files.push({ p: `src/part-${part}/${"a-long-folder-name/".repeat(6)}file-${at}.ts`, n: `p${part}`, name: `File ${at}`, d: "" });
+    }
+    const links = files.slice(1).map((file, at) => ({ a: `f:${files[at].p}`, b: `f:${file.p}`, k: "import", w: 1, labels: [] }));
+    disk["/code/tide"].chart = JSON.stringify({ schema: "chartroom/chart@1", project: { name: "Tide tables", summary: "" }, meta: { generatedAt: before(2), repos: [] }, nodes, files, routes: [], links });
+    const calls = [];
+    const { exec } = herdr;
+    herdr.exec = async (command, args, options) => {
+      if (command !== "bun") return exec(command, args, options);
+      calls.push(args[1].length);
+      return { code: 0, stdout: JSON.stringify(inColumn(JSON.parse(args[1]))), stderr: "" };
+    };
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    for (let turn = 0; turn < 4; turn += 1) {
+      panel.render(cx);
+      await settle();
+    }
+    expect(calls.reduce((sum, length) => sum + length, 0)).toBeGreaterThan(400 * 1024);
+    expect(Math.max(...calls)).toBeLessThanOrEqual(400 * 1024);
+    for (let part = 0; part < 9; part += 1) {
+      panel.showLevel(`p${part}`, null, cx);
+      expect([part, panel.view(null).note, Boolean(panel.view(null).laid?.lines)]).toEqual([part, "", true]);
+    }
+  });
+});

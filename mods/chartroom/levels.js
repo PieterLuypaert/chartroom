@@ -10,6 +10,8 @@ const MIN_FIT = 0.75;
 const ACROSS = 860;
 // The system keeps a process argument under a megabyte.
 const MAX_LAY_ARG = 400 * 1024;
+// What stands around the levels in that argument.
+const LAY_ROOM = 1024;
 const MAX_AHEAD = 12;
 
 // What showLevel is told when the level is back where it was left.
@@ -117,12 +119,21 @@ export class Levels {
     const isOver = () => run !== this.aheadCount || chart !== this.chart || level.focus !== this.focus;
     cx.spawn(async (cx) => {
       const pause = pauseOn(cx);
-      const wanted = [];
+      let wanted = [];
+      let length = 0;
       for (const part of queue) {
         await pause();
         if (isOver()) return;
         const one = { key: this.levelKey(part, direction), level: await levelInSlices(chart, part, pause), direction };
-        if (JSON.stringify(elkLevel(one.key, one.level, direction)).length < MAX_LAY_ARG / 4) wanted.push(one);
+        const size = JSON.stringify(elkLevel(one.key, one.level, direction)).length;
+        if (size >= MAX_LAY_ARG / 4) continue;
+        if (length + size > MAX_LAY_ARG - LAY_ROOM) {
+          if (isOver()) return;
+          this.lay(wanted, cx);
+          [wanted, length] = [[], 0];
+        }
+        wanted.push(one);
+        length += size;
       }
       if (!isOver()) this.lay(wanted, cx);
     });

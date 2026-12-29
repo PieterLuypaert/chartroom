@@ -136,6 +136,20 @@ describe("draw.js", () => {
     expect(draw("home")).toMatchObject({ code: 1, err: expect.stringContaining("the home folder is not a project") });
   });
 
+  test("draws a folder without git inside a home folder that is a repository, also one that ignores everything", () => {
+    const owner = join(work, "owner");
+    const shop = join(owner, "shop");
+    mkdirSync(join(shop, "web"), { recursive: true });
+    writeFileSync(join(shop, "web", "page.ts"), "export const page = 1;\n");
+    writeFileSync(join(owner, ".gitignore"), "*\n");
+    Bun.spawnSync(["git", "init", "-q", owner]);
+    const run = (folder) => Bun.spawnSync(["bun", join(import.meta.dir, "..", "draw", "draw.js"), folder], { env: { ...process.env, CHARTROOM_CLAUDE: fakeClaude, FAKE_CLAUDE_LOG: claudeLog, HOME: owner } });
+    expect(run(shop).exitCode).toBe(0);
+    const { files, meta } = JSON.parse(readFileSync(join(shop, ".chartroom", "chart.json"), "utf8"));
+    expect([files.map((file) => file.p), meta.repos[0].head]).toEqual([["web/page.ts"], null]);
+    expect(run(owner).stderr.toString()).toContain("the home folder is not a project");
+  });
+
   test("says why it failed when Claude cannot answer", () => {
     expect(draw("fail").code).toBe(1);
     expect(progress()).toMatchObject({ step: "failed", error: expect.stringContaining("Not logged in") });
