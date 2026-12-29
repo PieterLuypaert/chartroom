@@ -41,6 +41,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - FastAPI routes at the router's own path, `@router.get("")`, have their endpoint and lines.
 - A Flask or Symfony route with several methods has an endpoint for each, so the request that posts a form finds it.
 - `use App\Entity\{Order, User};` in PHP draws a line to each class.
+- A pattern with a `*` between braces, such as `{*.config.js,*.config.ts}`, no longer ends the drawing with "Invalid regular expression". Every try asked your Claude for the parts again.
 
 ## [1.5.0] - 2026-12-24
 

@@ -24,6 +24,21 @@ describe("parts", () => {
     expect(["src/api/x.ts", "src/web/y.ts", "src/jobs/z.ts"].map((path) => globToRegExp("src/{api,web}/**").test(path))).toEqual([true, true, false]);
   });
 
+  test("reads *, ** and ? between braces as outside them, also with braces inside braces", () => {
+    const matching = (glob, paths) => paths.filter((path) => globToRegExp(glob).test(path));
+    expect(matching("{*.config.js,*.config.ts}", ["vite.config.js", "vite.config.ts", "vite.config.json", "web/vite.config.ts"])).toEqual(["vite.config.js", "vite.config.ts"]);
+    expect(matching("src/{api/**,web/**}", ["src/api/a/b.ts", "src/web/x.ts", "src/jobs/x.ts"])).toEqual(["src/api/a/b.ts", "src/web/x.ts"]);
+    expect(matching("src/{api,web}/**", ["src/api/x.ts", "src/jobs/z.ts"])).toEqual(["src/api/x.ts"]);
+    expect(matching("src/{a*,b}/x.ts", ["src/a/x.ts", "src/apple/x.ts", "src/aa/y/x.ts", "src/b/x.ts", "src/aab/x.ts"])).toEqual(["src/a/x.ts", "src/apple/x.ts", "src/b/x.ts", "src/aab/x.ts"]);
+    expect(matching("{api,web/{ui,li?}}/*.ts", ["api/a.ts", "web/ui/a.ts", "web/lib/a.ts", "web/a.ts"])).toEqual(["api/a.ts", "web/ui/a.ts", "web/lib/a.ts"]);
+    expect(matching("src/{open/*.ts", ["src/{open/a.ts", "src/open/a.ts"])).toEqual(["src/{open/a.ts"]);
+    expect(matching("a,b/*.ts", ["a,b/x.ts", "a", "b/x.ts"])).toEqual(["a,b/x.ts"]);
+  });
+
+  test("leaves a pattern it cannot read out, and keeps the others of that part", () => {
+    expect([...assign([{ path: "api/x.ts" }], [{ id: "api", parent: null, paths: [null, "api/**"] }])]).toEqual([["api/x.ts", "api"]]);
+  });
+
   test("makes Claude's answer whole: one of each id, parents that exist, links between known ids", () => {
     const checked = checkParts({
       project: { name: "P", summary: "" },
