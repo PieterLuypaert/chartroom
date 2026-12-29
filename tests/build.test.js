@@ -49,6 +49,26 @@ describe("buildChart's rev", () => {
   });
 });
 
+describe("buildChart's parts", () => {
+  const file = (path) => ({ path, repo: "", lang: "js", loc: 10, hash: path, doc: "", packages: [], hosts: [] });
+  const built = (paths, changes) => buildChart({
+    scan: { root: "/code/shop", name: "shop", repos: [], files: paths.map(file), routes: [], links: [] },
+    parts: { ...PARTS, links: [{ from: "api", to: "mail", label: "a queue" }, { from: "web", to: "api", label: "an address" }] },
+    owner: OWNER, described: { files: {}, endpoints: {} }, changes,
+  });
+
+  test("are left out without files, with the links to them, and kept with files in a part inside", () => {
+    const chart = built(["web/page.ts", "api/orders/list.ts"]);
+    expect(chart.nodes.map((node) => node.id)).toEqual(["web", "api", "api.orders"]);
+    expect(chart.links.map((link) => `${link.a} > ${link.b}`)).toEqual(["n:web > n:api"]);
+  });
+
+  test("stay for the one chart that says what was removed from them", () => {
+    const gone = [{ p: "api/orders/list.ts", c: "gone", name: "List", n: "api.orders" }];
+    expect(built(["web/page.ts"], gone).nodes.map((node) => node.id)).toEqual(["web", "api", "api.orders"]);
+  });
+});
+
 describe("buildChart's links to outside services", () => {
   const file = (path, programs) => ({ path, repo: "", lang: "js", loc: 10, hash: "a1", doc: "", packages: [], hosts: [], programs });
   const built = (outside) => buildChart({
