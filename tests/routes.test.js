@@ -51,3 +51,28 @@ describe("Go's routes", () => {
     expect(http).toEqual(["main.go GET /api/orders, GET /api/orders/:id, POST /api/orders/admin/refund"]);
   });
 });
+
+describe("Express and Hono routes", () => {
+  const mountedAt = (code, name = "orders") => read({ "server.ts": `import ${name} from './routes/${name}';\nconst app = express();\napp.use('/api/${name}', ${name});\n`, [`routes/${name}.ts`]: `${code}\nexport default ${name};\n` }).routes;
+
+  test("written as route(path) have an endpoint for each method", () => {
+    const code = "const orders = Router();\norders.route('/').get(all).post(auth(')'), create);\norders\n  .route('/:id')\n  .get((req, res) => res.json(find(req.params.id)))\n  .put(validate(/[)'\"]/), update)\n  .delete(remove);\norders.get('/last', last);\n";
+    expect(mountedAt(code)).toEqual(["GET /api/orders", "POST /api/orders", "GET /api/orders/:id", "PUT /api/orders/:id", "DELETE /api/orders/:id", "GET /api/orders/last"]);
+    expect(extract("a.ts", code).routes.map((route) => route.line)).toEqual([2, 2, 5, 6, 7, 8]);
+  });
+
+  test("of a router made with require in place are read", () => {
+    expect(mountedAt("const users = require('express').Router();\nusers.get('/', all);\n", "users")).toEqual(["GET /api/users"]);
+  });
+
+  test("chained to a router, or to one that is just made, are read", () => {
+    for (const code of ["const orders = new Hono()\n  .get('/', (c) => c.json([]))\n  .use('*', cors())\n  .post('/', (c) => c.json({}, 201));", "const orders = new Hono<{ Bindings: Env }>();\nexport const routes = orders.get('/', list).post('/', make);"]) {
+      expect([code, mountedAt(code)]).toEqual([code, ["GET /api/orders", "POST /api/orders"]]);
+    }
+    expect(routesOf("a.ts", "export default new Hono().get('/ports', all);")).toEqual(["GET /ports"]);
+  });
+
+  test("are not taken from what is no router, a mount or a client", () => {
+    for (const code of ["cache.route('/').get(all);", "router.route('/v2', v2).with(x);", "axios.create().get('/orders');", "app.get('env');", "new Map().get('/x');", "router.route(path).get(all);"]) expect([code, routesOf("a.ts", code)]).toEqual([code, []]);
+  });
+});
