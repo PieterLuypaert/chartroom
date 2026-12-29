@@ -1993,6 +1993,37 @@ describe("opening from home", () => {
     };
   };
 
+  describe("a card of a folder inside the chart, as home did not hear of that chart yet", () => {
+    const cardOf = async (cwd) => {
+      spaceAt("/code/shop/src");
+      terminalIn(cwd);
+      roots("/code/shop");
+      const panel = await ready();
+      disk["/code/shop"] = { chart: chartOf("Shop", 1) };
+      return { panel, one: panel.homeNow().others.find((card) => card.folder === "/code/shop/src") };
+    };
+
+    for (const cwd of ["/code/shop/src", "/code/shop/src/deep"]) {
+      test(`opens the chart and keeps following, with the terminal in ${cwd}`, async () => {
+        const { panel, one } = await cardOf(cwd);
+        expect(one.isHere).toBe(true);
+        panel.openProject(one, cx);
+        await settle();
+        expect(nowOn(panel)).toEqual([false, null, "Shop"]);
+      });
+
+      test(`keeps following when that chart is in view already, with the terminal in ${cwd}`, async () => {
+        const { panel, one } = await cardOf(cwd);
+        panel.refresh(cx);
+        await settle();
+        expect(panel.folder).toBe("/code/shop");
+        panel.openProject(one, cx);
+        await settle();
+        expect(nowOn(panel)).toEqual([false, null, "Shop"]);
+      });
+    }
+  });
+
   describe("with the terminal in another chart inside the project", () => {
     beforeEach(() => {
       disk["/code/tide/tools/buoys"] = { chart: chartOf("Buoys", 1) };
