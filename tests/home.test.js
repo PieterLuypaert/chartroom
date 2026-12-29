@@ -1780,7 +1780,7 @@ describe("questions and explanations stay on the chart they are about", () => {
     await go(panel, FERRY);
     setSystemTime(NOW + 21000);
     await go(panel, HERE);
-    expect(panel.explanation?.status).toBe("none");
+    expect(panel.explanation).toMatchObject({ status: "failed", error: "It ended before it began." });
     await pick(panel, true);
     expect(asked).toHaveLength(2);
   });

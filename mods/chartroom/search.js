@@ -18,7 +18,7 @@ function* indexSteps(chart) {
     index.push(entry({ ref: `n:${node.id}`, kind: node.kind ?? "misc", label: node.label || node.id, focus, where: placeOf(focus), about }));
   }
   for (const file of chart.files.values()) {
-    index.push(entry({ ref: `f:${file.p}`, kind: "file", label: file.name || baseName(file.p), focus: file.n, where: placeOf(file.n), path: file.p, about: file.d ?? "" }));
+    index.push(entry({ ref: `f:${file.p}`, kind: "file", label: file.name || baseName(file.p), focus: file.n, where: placeOf(file.n), path: file.p, fileName: baseName(file.p).toLowerCase(), about: file.d ?? "" }));
     if (clock.isDue()) {
       yield;
       clock.restart();
@@ -63,7 +63,8 @@ const isBefore = (a, b) => a.order < b.order || (a.order === b.order && a.one.la
 
 function rankOf(one, asked) {
   if (one.name === asked || one.exact === asked || (one.route && one.exact.endsWith(` ${asked}`))) return 0;
-  if (one.name.startsWith(asked)) return 1;
-  if (one.name.includes(asked)) return 2;
-  return one.path.includes(asked) ? 3 : 4;
+  if (one.fileName === asked) return 1;
+  if (one.name.startsWith(asked)) return 2;
+  if (one.name.includes(asked)) return 3;
+  return one.path.includes(asked) ? 4 : 5;
 }

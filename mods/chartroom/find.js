@@ -1,9 +1,13 @@
+// Bun writes the lines of code around an error first, then the error, its fields, where it was, and its own version.
+const LOG_END = `/^Bun v[0-9]/ { isCrash = 1; next } /^[0-9]+ [|] / || /^ *\\^$/ || /^ +[A-Za-z]+: / || /^ +at / || /^ *$/ { next } { line[++n] = $0 }
+END { if (isCrash) sub(/^error: /, "", line[n]); for (i = isCrash ? n : n - 3; i <= n; i++) if (i > 0) print line[i] }`;
+
 const FUNCTIONS = [
   'up() { f=${1%/}; while [ -n "$f" ] && [ "$f" != "$HOME" ]; do if eval "$2"; then printf "%s" "$f"; return 0; fi; f=${f%/*}; done; return 1; };',
   'charted() { up "$1" \'[ -f "$f/.chartroom/chart.json" ]\'; };',
   'nearest() { start=${1%/}; top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null); up "$1" \'[ -f "$f/.chartroom/chart.json" ] || { [ -d "$f/.chartroom" ] && { [ "$f" = "$start" ] || [ "$f" = "$top" ]; }; }\'; };',
   'drawing() { p=$(cat "$1/pid" 2>/dev/null) && kill -0 "$p" 2>/dev/null && ps -p "$p" -o command= 2>/dev/null | grep -q "draw/draw.js"; };',
-  'last() { if [ -f "$1" ]; then tail -n 4 "$1" | tr "\\n" " " | cut -c 1-400 | tr -d "\\n"; fi; };',
+  `last() { if [ -f "$1" ]; then awk '${LOG_END}' "$1" | tr "\\n" " " | cut -c 1-400 | tr -d "\\n"; fi; };`,
   'asking() { r=; [ -f "$1" ] && r=$(tr -d "\\n" < "$1") && case "$r" in (*\\"status\\":\\"asking\\"*) ;; (*) false ;; esac; };',
   'answering() { asking "$1" && p=$(printf "%s\\n" "$r" | sed -n "s/.*\\"pid\\":\\([0-9][0-9]*\\).*/\\1/p") && [ -n "$p" ] && ps -p "$p" -o command= 2>/dev/null | grep -q "draw/ask.js"; };',
   'answer() { if answering "$1"; then printf "running "; fi; [ -z "$r" ] || printf "%s\\n" "$r"; };',
@@ -19,7 +23,7 @@ export const INLINE_BYTES = PART_MIB * MIB;
 export const FIND_MAP = `${FUNCTIONS} d=$(nearest "$1") || exit 3; c="$d/.chartroom"; printf "%s\\n" "$d";
 if drawing "$c"; then echo running; else echo idle; fi;
 if [ -f "$c/progress.json" ]; then tr -d "\\n" < "$c/progress.json"; fi; printf "\\n";
-if ! drawing "$c" && [ -f "$c/draw.log" ]; then tail -n 4 "$c/draw.log" | tr "\\n" " " | cut -c 1-400 | tr -d "\\n"; fi; printf "\\n";
+drawing "$c" || last "$c/draw.log"; printf "\\n";
 if [ -f "$c/chart.json" ]; then s=$(stamp "$c/chart.json"); echo "chartroom $s"; [ "\${s%%:*}" -gt ${INLINE_BYTES} ] || exec cat "$c/chart.json"; else echo none; fi`;
 
 export const SAME_ROOT = 'root() { t=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) && [ "$t" != "${HOME%/}" ] || t=$1; printf "%s\\n" "$t"; }; [ "$(root "$1")" = "$(root "$2")" ]';
@@ -86,7 +90,7 @@ export const START_DRAW = `${FUNCTIONS} [ "\${1%/}" != "\${HOME%/}" ] || { echo 
 command -v bun >/dev/null 2>&1 || { echo "bun is not on the PATH the Herdr app runs programs with" >&2; exit 4; };
 [ -f "$2" ] || { echo "there is no $2: run install.sh again" >&2; exit 4; };
 ! drawing "$1/.chartroom" || { echo "a drawing runs here already" >&2; exit 4; };
-cd "$1" && mkdir -p .chartroom && (nohup bun "$2" "$1" $3 </dev/null >.chartroom/draw.log 2>&1 &) && echo started`;
+cd "$1" && mkdir -p .chartroom && : >.chartroom/draw.log && (nohup bun "$2" "$1" $3 </dev/null >.chartroom/draw.log 2>&1 &) && echo started`;
 
 export const COUNT_FILES = `[ "\${1%/}" != "\${HOME%/}" ] && command -v bun >/dev/null 2>&1 && [ -f "$2" ] || exit 4; exec bun "$2" "$1" --count`;
 export const BIG_FILES = 5000;
@@ -176,11 +180,16 @@ export function chartedFrom(stdout) {
 
 export const START_ASK = `command -v bun >/dev/null 2>&1 || { echo "bun is not on the PATH the Herdr app runs programs with" >&2; exit 4; };
 [ -f "$2" ] || { echo "there is no $2: run install.sh again" >&2; exit 4; };
-cd "$1" && mkdir -p .chartroom/asks && (nohup bun "$2" "$1" "$3" "$4" </dev/null >".chartroom/asks/$3.log" 2>&1 &) && echo started`;
+cd "$1" && mkdir -p .chartroom/asks && : >".chartroom/asks/$3.log" && (nohup bun "$2" "$1" "$3" "$4" </dev/null >".chartroom/asks/$3.log" 2>&1 &) && echo started`;
 
 export const FIND_ASKS = `${FUNCTIONS} ls -t "$1/.chartroom/asks" 2>/dev/null | grep -E "^[0-9]+\\.json$" | head -n 200 | while IFS= read -r n; do answer "$1/.chartroom/asks/$n"; done`;
 
 export const STOP_ASK = 'ps -p "$1" -o command= 2>/dev/null | grep -q "draw/ask.js" || { echo "that question is answered already" >&2; exit 1; }; kill "$1"';
+
+// Tells a process that has not begun yet not to ask: it looks for this mark once its record is there. Each explanation of a card
+// goes by the same key, so its mark says when it was asked for.
+export const stopMark = (id, since = null) => (since ? `${id}-${since}` : id);
+export const CALL_OFF = 'mkdir -p "$1/.chartroom/asks" && : >"$1/.chartroom/asks/$2.stop"';
 
 // A restart of the computer takes the process along, but not the record that says it still answers.
 export const END_ASK = `${FUNCTIONS} f="$1/.chartroom/$2.json"; ! answering "$f" && asking "$f" || exit 1;

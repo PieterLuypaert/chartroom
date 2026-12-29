@@ -93,6 +93,16 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - The strip that says the code moved on also counts files changed while the chart was drawn, and uncommitted work in the chart that you deleted, renamed, undid or stashed since. A chart drawn before the first commit is compared too.
 - A card of a machine that does not answer opens its own project or stays on home with why. It could open the chart of another project, which home then listed on that machine.
 - On Linux the parts of a chart of a few hundred files are laid out as elsewhere. They opened laid out plainly, with "Argument list too long".
+- When your Claude cannot answer, the panel gives its reason, such as "Not logged in · Please run /login". It showed a piece of JSON.
+- A `claude` that the system stops is no longer said to have taken 15 minutes.
+- A question or a drawing that could not begin says what went wrong. It showed a line of code, or only "It ended before it began."
+- A question asked inside a part, with no card picked, is answered about that part. It was answered about the whole app.
+- An explanation that fails says why, beside **Try again**. It went back to **Explain** without a word.
+- **Stop** also stops a question or an explanation that has not begun yet. Your Claude answered it anyway.
+- A question you stop is listed as stopped. It could say that it failed, with "the drawing was stopped".
+- A question asked in the side panel also shows in the full-size tab when it takes a while to begin.
+- Find puts a file on top when you type its file name, such as `user.ts`. It could be missing from the list.
+- A picture of an impact with **Direct only** says so and no longer replaces the one with all steps, nor does one of another answer to the same words.
 
 ## [1.5.0] - 2026-12-24
 

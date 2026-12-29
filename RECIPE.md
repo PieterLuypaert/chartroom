@@ -310,10 +310,10 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   they arrive; wheel zoom follows at once.
 - **Saving a picture.** `c` or the button beside the zoom asks for a folder and writes the level that was in view at
   that moment: all of it at 100%, also what is out of view, under the kind, the name, the summary and what is lit
-  ("Impact of Server", "What Server relies on", the question asked, or "New since the last drawing"). The name says the same:
+  ("Impact of Server", "What Server relies on", each with ", direct only" when that is on, the question asked, or "New since the last drawing"). The name says the same:
   `tide-tables-whole-app`, `tide-tables-inside-server`, `tide-tables-whole-app-impact-server`. A message says where it
   is, and a click on it shows the file in Finder (the folder, on Linux). The same picture saved again replaces the one
-  there, known by a mark in the file, made of the project's folder and machine, the level, the card and what is lit; for any other file with that name, a link too, it takes the next number.
+  there, known by a mark in the file, made of the project's folder and machine, the level, the card, what is lit and which answer; for any other file with that name, a link too, it takes the next number.
 - **Saving a web page.** `⇧C` or the menu shows a strip like the one for drawing again: "Save the whole chart of Tide Tables as
   a web page?", then what goes in ("all 9 files on 8 levels, with their names, paths, endpoints and descriptions, and what uses
   what: the names they import, and the packages, programs and addresses they use. No other code, and no explanations or
@@ -334,7 +334,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   name in 12px `t.foreground`, an endpoint's route chip, and on the right what it is in 11px `t.dim`
   ("server", "file", "endpoint"); under them, in 11px `t.dim`, where the card sits ("Server › Orders", or the
   app's name at the top). Every word typed must be in a card's name, its path or route, or what it does; a name, a
-  path or a route typed exactly comes first (`/orders` is every method there), then names that start with the query, then names that hold it, then paths and routes, then the rest, parts
+  path or a route typed exactly comes first (`/orders` is every method there), then a file whose file name is typed exactly, then names that start with the query, then names that hold it, then paths and routes, then the rest, parts
   before files, shorter names first. `↑↓` moves, `↵` or a click on a row goes to the card's level with it
   picked, its lines lit and its details shown (an endpoint goes to its file), and `esc` closes. A press
   anywhere else, the chart included, closes it too, as the field loses the keyboard. Before typing: "A part's
@@ -392,15 +392,17 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - **Explain.** Picking a card shows its kept explanation at once if the card has not changed since, else
   the **Explain** button. That or `e` has Claude explain the card in the background (about 120 words); the
   cards it names light up. It goes on when another card is picked; **Stop** ends it and puts **Explain**
-  back. Explanations are kept per card until its code or links change: an update that
+  back. One that failed says "Not explained: …" with why, beside **Try again**, also when you come back to its card. Explanations are kept per card until its code or links change: an update that
   leaves a card alone leaves its explanation.
 - **Ask.** `a` focuses the field, `↵` or **Ask** sends, `⇧↵` starts a new line, `esc` leaves the field. A
   suggestion fills the field and sends nothing. The details scroll to the question just asked. Answers are listed per card
   (a picked card lists only the questions about it, from any level) and per level (with nothing picked,
-  only that level's own). Clicking a finished answer lights the cards it names; again turns them off.
-  **Stop** ends one still running, also when its process is gone, as after a restart. One without an answer after 31 minutes counts
+  only that level's own). Claude is told which card is picked, or with nothing picked which part you are in, with its files, the parts
+  in it and what is around it. Clicking a finished answer lights the cards it names; again turns them off.
+  **Stop** ends one still running, also when its process is gone, as after a restart. One whose process has not begun is called off: a mark
+  (`asks/<id>.stop`) that `ask.js` looks for once its record is there keeps it from asking. One without an answer after 31 minutes counts
   as failed, unless its process still runs, as it does after the computer slept. A question whose process has not begun after
-  20 seconds says why, from its log. The side panel and a tab on the same chart both list what was asked in either. An answer that
+  20 seconds says why, from its log. The side panel and a tab on the same chart both list what was asked in either, once it is written down. An answer that
   came while another card was picked leaves a dot on its card until that card is picked. The model button or `m` opens the list of models: `↑↓` move, `↵` or a
   click picks, `esc` closes. A question is asked on the model picked (Default: the person's Claude Code
   default, no `--model`), remembered per copy in `localStorage`. An explanation always runs on `sonnet` (or
@@ -556,7 +558,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `find.js`: shell snippets run as `exec("sh", ["-c", SNIPPET, name, ...args], { on })`. `FIND_MAP` (chart,
   progress, log tail, whether a drawing runs), `FIND_CHARTS` (which folders have a chart), `COUNT_FILES`, `START_DRAW` /
   `STOP_DRAW` (`nohup bun draw.js <folder> [--update | --fresh]`, and kill), `START_ASK` / `STOP_ASK` / `FIND_ASKS` /
-  `FIND_EXPLAIN`, `FIND_ENDED` (of each project and record: whether a drawing runs, the record, the log's end, the chart's name), `FIND_EDITOR` (what the login shell sets, once the file is there), `FREE_PICTURE` (the first name that is free or its own), `PUT_PAGE` (joins the parts of a web page and moves it to such a name; `MAKE_PARTS_FOLDER` and `DROP_PARTS` around it), `MAKE_PNG` (3 without `sips`), `SHOW_FILE`, and `CHANGED` (commits past the charted heads, uncommitted files newer than the chart).
+  `FIND_EXPLAIN`, `FIND_ENDED` (of each project and record: whether a drawing runs, the record, the log's end, the chart's name), `FIND_EDITOR` (what the login shell sets, once the file is there), `FREE_PICTURE` (the first name that is free or its own), `PUT_PAGE` (joins the parts of a web page and moves it to such a name; `MAKE_PARTS_FOLDER` and `DROP_PARTS` around it), `MAKE_PNG` (3 without `sips`), `SHOW_FILE`, and `CHANGED` (commits past the charted heads, uncommitted files that differ from what was drawn), and `CALL_OFF` (the mark of a question stopped before it began). The end of a log leaves out what Bun writes around an error (`LOG_END`).
 - `editor.js`, pure: `editorFrom` (the editor asked for), `editorArgv` (the command, through `sh` so that an
   editor's own options and quotes count) and `placeFor` (where it opens). `editing.js` runs them.
 - From `"herdr"`: `appHome, exec, focused, home, layout, nextCommand, notify, panes, pickFolder, playSound, props, readTextFile,
