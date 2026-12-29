@@ -1,3 +1,4 @@
+import { addressAt, jsStringAt } from "./address.js";
 import { withoutJsComments } from "./js-comments.js";
 import { all, lineFinder, METHODS, urlOf } from "./text.js";
 
@@ -5,9 +6,8 @@ const TYPED = String.raw`(?:\s*<(?:[^<>()]|<(?:[^<>()]|<[^<>()]*>)*>)*>)?`;
 const ARGUMENTS = String.raw`((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*)`;
 const MADE = new RegExp(String.raw`\b(?:const|let|var)\s+([\w$]+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:new\s+)?(?:[\w$]+\.)?(?:Router|KoaRouter|express|[Ff]astify|Hono)${TYPED}\(`, "g");
 const MOUNTED = new RegExp(String.raw`\.(?:use|route)\(\s*(['"\x60])(\/[^'"\x60]*)\1\s*,${ARGUMENTS}\)`, "g");
-const FETCHED = new RegExp(String.raw`\b(?:fetch|\$fetch|ofetch|useFetch)${TYPED}\(\s*(['"\x60])([^'"\x60]+)\1`, "g");
-const ASKED = new RegExp(String.raw`\b(axios|ky|got|api|apiClient|client|http|request|instance|\$api)\.(get|post|put|patch|delete)${TYPED}\(\s*(['"\x60])([^'"\x60]+)\3`, "g");
-const JOINED = /\s*\+\s*(?:(['"`])([^'"`]*)\1|(?:[\w$.?!]|\[[^\]]*\]|\((?:[^()]|\([^()]*\))*\))+)/y;
+const FETCHED = new RegExp(String.raw`\b(?:fetch|\$fetch|ofetch|useFetch)${TYPED}\(`, "g");
+const ASKED = new RegExp(String.raw`\b(axios|ky|got|api|apiClient|client|http|request|instance|\$api)\.(get|post|put|patch|delete)${TYPED}\(`, "g");
 
 export function extractJs(path, source) {
   const text = withoutJsComments(source);
@@ -81,30 +81,21 @@ function nextPath(folders) {
   return `/${parts.map((part) => part.replace(/^\[\.{3}(.+)\]$/, ":$1").replace(/^\[(.+)\]$/, ":$1")).join("/")}`.replace(/\/$/, "") || "/";
 }
 
-function joinedFrom(text, from, start) {
-  let path = start;
-  JOINED.lastIndex = from;
-  for (let at = from, m = JOINED.exec(text); ; m = JOINED.exec(text)) {
-    if (!m) return { path, end: at };
-    at = JOINED.lastIndex;
-    if (m[1]) path += m[2];
-    else if (/[^/]\/$/.test(path)) path += "${p}";
-  }
+function methodOfFetch(text, end) {
+  const closes = text.indexOf(")", end);
+  const method = /method:\s*['"](\w+)['"]/.exec(text.slice(end, closes < 0 ? text.length : closes))?.[1]?.toUpperCase();
+  return METHODS.includes(method) ? method : "ANY";
 }
 
 function jsRequests(text, made) {
   const lineAt = lineFinder(text);
   const requests = [];
-  const add = (method, raw, index) => {
-    const url = urlOf(raw);
-    if (url) requests.push({ m: method, ...url, line: lineAt(index) });
+  const add = (m, methodOf) => {
+    const address = addressAt(text, m.index + m[0].length, jsStringAt);
+    const url = address && urlOf(address.path);
+    if (url) requests.push({ m: methodOf(address.end), ...url, line: lineAt(m.index) });
   };
-  for (const m of all(FETCHED, text)) {
-    const { path, end } = joinedFrom(text, m.index + m[0].length, m[2]);
-    const closes = text.indexOf(")", end);
-    const method = /method:\s*['"](\w+)['"]/.exec(text.slice(end, closes < 0 ? text.length : closes))?.[1]?.toUpperCase();
-    add(METHODS.includes(method) ? method : "ANY", path, m.index);
-  }
-  for (const m of all(ASKED, text)) if (!made.has(m[1])) add(m[2].toUpperCase(), joinedFrom(text, m.index + m[0].length, m[4]).path, m.index);
+  for (const m of all(FETCHED, text)) add(m, (end) => methodOfFetch(text, end));
+  for (const m of all(ASKED, text)) if (!made.has(m[1])) add(m, () => m[2].toUpperCase());
   return requests;
 }
