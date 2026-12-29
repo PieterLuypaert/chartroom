@@ -4,7 +4,7 @@ import { chartedFrom, FIND_CHARTS } from "./find.js";
 import { keyOf } from "./home-model.js";
 import { tellOpened } from "./home.js";
 import { pickerRows } from "./projects.js";
-import { BLOCK, MOD, PINNED, PICKED, baseName, store } from "./shared.js";
+import { BLOCK, MOD, PINNED, PICKED, baseName, placeInView, store } from "./shared.js";
 
 const MAX_PICKED = 8;
 
@@ -90,7 +90,7 @@ export class Picking {
   }
 
   openFullSize() {
-    const place = this.place;
+    const place = placeInView(this);
     if (!place?.cwd) return;
     const at = this.spaceFor(place);
     const space = [spaces().find((one) => one.active), spaces().find((one) => one.id === at)].find((one) => one && this.fullSizeTab(one));
@@ -101,7 +101,7 @@ export class Picking {
       if (!space.active) run("space.select", { id: space.id });
       return run("tab.select", { id: ours });
     }
-    const project = this.pinned ?? { folder, on: place.on, label: this.chart?.name ?? baseName(folder) };
+    const project = (place === this.place && this.pinned) || { folder, on: place.on, label: this.chart?.name ?? baseName(folder) };
     run("tab.new", { space: at, name: "Chartroom", mod: MOD, props: { tab: true, space: at, isDirect: true, project, focus: this.focus, selected: this.selected } });
   }
 

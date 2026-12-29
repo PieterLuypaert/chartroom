@@ -41,3 +41,9 @@ export function store(key, value) {
 }
 
 export const isFar = ({ place, chartOn }) => Boolean(place?.on || chartOn);
+
+// A chart stays in view while the terminal is on a machine that has not answered.
+export function placeInView({ folder, place, chartOn, isLeaving }) {
+  const on = chartOn ?? null;
+  return folder && isLeaving && on !== (place?.on ?? null) ? { cwd: folder, on, space: null } : place;
+}
