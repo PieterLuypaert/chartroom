@@ -88,6 +88,11 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A card found with `/` on the level you are on keeps the zoom and the place, and moves nothing when it is in view. The level opened anew.
 - A double-click on a card with the details folded goes inside that card. The first click unfolded the details, and the second one missed it or opened another.
 - Folding the details or another size keeps a big level that is laid out plainly in view, and a project you come back to after that. The chart could be empty until you scrolled or pressed `0`.
+- A project that holds a folder or a settings file you may not read can be drawn, such as one with the data of a database in Docker. The drawing ended at it.
+- Files Claude did not answer about in a drawing from scratch keep the name and description they had. They lost them.
+- The strip that says the code moved on also counts files changed while the chart was drawn, and uncommitted work in the chart that you deleted, renamed, undid or stashed since. A chart drawn before the first commit is compared too.
+- A card of a machine that does not answer opens its own project or stays on home with why. It could open the chart of another project, which home then listed on that machine.
+- On Linux the parts of a chart of a few hundred files are laid out as elsewhere. They opened laid out plainly, with "Argument list too long".
 
 ## [1.5.0] - 2026-12-24
 
