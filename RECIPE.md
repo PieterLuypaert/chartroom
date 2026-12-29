@@ -199,7 +199,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 
   `↑↓` moves, `↵` or a click charts the row, `esc` or `p` closes it, and so does a press outside it,
   which goes no further. A picked
-  project shows a pin and stays picked after a restart. The chart lives in `.chartroom/` of the folder or the
+  project shows a pin and stays picked after a restart. A project of the active space opened from home is followed,
+  unless the terminal is in another chart or repository inside it: then it is picked. The chart lives in `.chartroom/` of the folder or the
   nearest folder above it, short of home.
 - **No chart yet.** The drawing screen (below) at rest, so nothing moves when it starts: "No chart of <name> yet",
   "Your Claude names the app's parts and describes every file.", the map with its empty cards still at 55%, "Takes a

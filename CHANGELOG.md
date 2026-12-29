@@ -26,6 +26,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A saved picture with a line separator (U+2028) in a name or a description no longer crashes Safari.
 - A level with hundreds of cards opens, zooms and moves without "This view could not be re-rendered" in its place. With more than 150 cards in sight a card shows only its icon and name, and with more than 250 only its box; zoom in to read them.
 - Picking a card that hundreds of others use no longer puts "This view could not be re-rendered" in place of the panel. In the details a list of more than 60 cards under "Uses" or "Used by" now scrolls in a box of its own.
+- **Draw** and a click on home draw and open the project you clicked. In the side panel, with the terminal in a repository or a chart inside that project, they drew or opened that one instead. The project is now picked then, with its pin, until you choose **Follow the focused space**.
 
 ## [1.5.0] - 2026-12-24
 

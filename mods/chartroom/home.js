@@ -1,6 +1,6 @@
 import { exec, home, props, setShared, shared } from "herdr";
-import { FIND_HOME, homeFrom } from "./find.js";
-import { atOf, CHOOSE, homeOf, homeSources, keyOf, movedAt, rowOf, withOpened } from "./home-model.js";
+import { FIND_HOME, homeFrom, SAME_ROOT, mapFrom } from "./find.js";
+import { atOf, CHOOSE, homeOf, homeSources, keyOf, leadsTo, movedAt, rowOf, withOpened } from "./home-model.js";
 import { homeRoom, homeScreen } from "./home-view.js";
 import { belongsTo } from "./lookout.js";
 import { PINNED, isOpen, isTab, location, store } from "./shared.js";
@@ -38,7 +38,7 @@ export class Home {
   // Also called while rendering, where a notify would loop.
   goHome(cx) {
     this.endDive();
-    Object.assign(this, { isHome: true, homeAt: null, homeError: "", opening: null, drawFor: null, isPicking: false, isSearching: false, isKeysOpen: false, isModelOpen: false, isDrawMenuOpen: false, isSaveMenuOpen: false });
+    Object.assign(this, { isHome: true, homeAt: null, homeError: "", opening: null, drawFor: null, aim: null, isPicking: false, isSearching: false, isKeysOpen: false, isModelOpen: false, isDrawMenuOpen: false, isSaveMenuOpen: false });
     this.homeScroll.scroll_to_item(0);
     this.checkHome(cx);
     cx.spawn(async () => this.handle.focus());
@@ -109,23 +109,54 @@ export class Home {
     const isThis = (folder, on) => Boolean(folder) && keyOf({ folder, on }) === keyOf(one);
     const isLoaded = this.isChecked && !this.error && isThis(this.folder, this.place?.on);
     if (!isThis(this.pinned?.folder, this.pinned?.on)) {
-      this.pinned = one.isHere && !isTab() ? null : { folder: one.folder, on: one.on, label: one.label };
+      const isElsewhere = this.context === JSON.stringify(location()) && !this.isLeaving && Boolean(this.folder) && !leadsTo(this.folder, one);
+      this.pinned = one.isHere && !isElsewhere && !isTab() ? null : { folder: one.folder, on: one.on, label: one.label };
       store(PINNED, this.pinned);
     }
     const place = this.where();
     const context = JSON.stringify(place);
     if (isLoaded) Object.assign(this, { context, place });
-    else if (!this.views.has(context)) {
-      const seen = [...this.views].find(([key, view]) => isThis(view.folder, JSON.parse(key).on));
-      if (seen) this.views.set(context, seen[1]);
-    }
+    else this.takeView(context, one);
     const isKnown = isLoaded || isThis(this.views.get(context)?.folder, one.on);
-    Object.assign(this, { homeAt: one.id, homeError: "", opening: context, drawFor: isDraw ? context : null });
+    Object.assign(this, { homeAt: one.id, homeError: "", opening: context, drawFor: isDraw ? context : null, aim: this.pinned ? null : { context, one } });
     this.closeMenus();
     this.handle.focus();
     this.refresh(cx);
     if (isKnown) this.leaveHome();
     cx.notify();
+  }
+
+  takeView(context, one) {
+    if (this.views.has(context)) return;
+    const seen = [...this.views].find(([key, view]) => view.folder && keyOf({ folder: view.folder, on: JSON.parse(key).on }) === keyOf(one));
+    if (seen) this.views.set(context, seen[1]);
+  }
+
+  async pinAimed(place, { code, stdout }) {
+    const { aim } = this;
+    if (code !== 0 && code !== 3) return false;
+    const { one, context } = aim;
+    let isThere = code === 0 ? leadsTo(mapFrom(stdout).folder, one) : keyOf({ folder: place.cwd, on: one.on }) === keyOf(one);
+    if (!isThere && code === 3) {
+      const same = await exec("sh", ["-c", SAME_ROOT, "same", place.cwd, one.folder], { on: place.on });
+      if (this.aim !== aim || this.context !== context) return false;
+      if (same.code !== 0 && same.code !== 1) throw new Error(same.stderr.trim() || `looking for its repository ended with ${same.code}`);
+      isThere = same.code === 0;
+    }
+    if (isThere) {
+      this.aim = null;
+      return false;
+    }
+    this.pinned = { folder: one.folder, on: one.on, label: one.label };
+    store(PINNED, this.pinned);
+    const to = this.where();
+    const pinned = JSON.stringify(to);
+    if (this.folder && keyOf({ folder: this.folder, on: this.chartOn }) === keyOf(one)) Object.assign(this, { context: pinned, place: to });
+    else this.takeView(pinned, one);
+    if (this.opening === context) this.opening = pinned;
+    if (this.drawFor === context) this.drawFor = pinned;
+    this.isStale = true;
+    return true;
   }
 
   leaveHome() {
@@ -145,7 +176,7 @@ export class Home {
   wasNotRead(context) {
     if (this.chart && !this.isHome) this.isSeen = true;
     if (this.opening !== context) return;
-    Object.assign(this, { opening: null, drawFor: null, homeError: this.error });
+    Object.assign(this, { opening: null, drawFor: null, aim: null, homeError: this.error });
   }
 
   homeBody(t) {

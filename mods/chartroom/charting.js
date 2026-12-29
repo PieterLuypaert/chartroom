@@ -37,7 +37,7 @@ export class Charting {
         await this.read(context, place, cx);
         if (context === this.context) {
           this.isChecked = true;
-          this.wasRead(context, cx);
+          if (this.aim?.context !== context) this.wasRead(context, cx);
         }
       } catch (error) {
         if (context === this.context) {
@@ -55,6 +55,8 @@ export class Charting {
 
   async read(context, place, cx) {
     const result = await exec("sh", ["-c", FIND_MAP, "find", place.cwd], { on: place.on });
+    if (context !== this.context) return;
+    if (this.aim?.context === context && (await this.pinAimed(place, result))) return;
     if (context !== this.context) return;
     if (result.code === 3) {
       this.forget();

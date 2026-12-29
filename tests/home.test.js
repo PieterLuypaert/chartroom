@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { allIn, called, click, element, nested, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
-const { FIND_ASKS, FIND_EXPLAIN, FIND_HOME, FIND_MAP, START_ASK, START_DRAW, STOP_ASK, COUNT_FILES } = await import("../mods/chartroom/find.js");
+const { FIND_ASKS, FIND_EXPLAIN, FIND_HOME, FIND_MAP, START_ASK, START_DRAW, STOP_ASK, COUNT_FILES, SAME_ROOT } = await import("../mods/chartroom/find.js");
 const { agoWords, atOf, homeOf, homeSources, movedAt, rowOf, shortened, withOpened } = await import("../mods/chartroom/home-model.js");
 const { levelOf } = await import("../mods/chartroom/level-model.js");
 const { default: Chartroom } = await import("../mods/chartroom/main.js");
@@ -1970,6 +1970,464 @@ describe("opening from home", () => {
       expect(tab.pinned).toMatchObject({ folder });
       press(tab, "h");
     }
+  });
+
+  const terminalIn = (cwd) => (herdr.focused = () => ({ pane: "p1", cwd }));
+  const spaceAt = (folder) => {
+    herdr.spaces().find((one) => one.active).folder = folder;
+  };
+  const goTo = async (panel, cwd) => {
+    terminalIn(cwd);
+    panel.render(cx);
+    await settle();
+  };
+  const nowOn = (panel) => [panel.isHome, panel.pinned?.folder ?? null, panel.chart?.name ?? words(panel).find((one) => /^(No chart|Drawing the chart) of/.test(one))];
+
+  const roots = (...repos) => {
+    const { exec } = herdr;
+    const rootOf = (folder) => repos.find((one) => `${folder}/`.startsWith(`${one}/`));
+    herdr.exec = async (command, args, options) => {
+      if (args[1] === SAME_ROOT) return { code: (rootOf(args[3]) ?? args[3]) === (rootOf(args[4]) ?? args[4]) ? 0 : 1, stdout: "", stderr: "" };
+      if (command !== "git") return exec(command, args, options);
+      const root = rootOf(options.cwd);
+      return root ? { code: 0, stdout: `${root}\n`, stderr: "" } : { code: 128, stdout: "", stderr: "fatal: not a git repository" };
+    };
+  };
+
+  const held = (script) => {
+    const { exec } = herdr;
+    let goOn;
+    const waiting = new Promise((resolve) => (goOn = resolve));
+    herdr.exec = async (command, args, options) => {
+      const answer = await exec(command, args, options);
+      if (args[1] === script) await waiting;
+      return answer;
+    };
+    return goOn;
+  };
+
+  describe("a project without a chart, with the terminal in a folder of it", () => {
+    const inside = {
+      "a folder of repositories": { folder: "/code/shop", cwd: "/code/shop/api", repos: ["/code/shop/api", "/code/shop/web"], pinned: "/code/shop" },
+      "a folder without git": { folder: "/code/notes", cwd: "/code/notes/src/deep", repos: [], pinned: "/code/notes" },
+      "a repository": { folder: "/code/shop", cwd: "/code/shop/src", repos: ["/code/shop"], pinned: null },
+    };
+
+    for (const [what, { folder, cwd, repos, pinned }] of Object.entries(inside)) {
+      test(`Draw beside ${what} draws that one`, async () => {
+        spaceAt(folder);
+        terminalIn(cwd);
+        roots(...repos);
+        const panel = await ready();
+        click(panel.render(cx), `home-draw-:${folder}`, cx);
+        await settle();
+        expect([started, panel.pinned?.folder ?? null]).toEqual([[folder], pinned]);
+        expect(words(panel)).toContain(`Drawing the chart of ${folder.slice("/code/".length)}`);
+      });
+
+      test(`${what} opens on its own screen, and u draws that one`, async () => {
+        spaceAt(folder);
+        terminalIn(cwd);
+        roots(...repos);
+        const panel = await ready();
+        await openCard(panel, folder);
+        expect([panel.isHome, started, panel.pinned?.folder ?? null]).toEqual([false, [], pinned]);
+        press(panel, "u");
+        await settle();
+        expect(started).toEqual([folder]);
+      });
+    }
+
+    const clickedShop = async (from = "/code/shop/api") => {
+      spaceAt("/code/shop");
+      terminalIn(from);
+      roots("/code/shop/api");
+      const panel = await ready();
+      await goTo(panel, "/code/shop/api");
+      const goOn = held(SAME_ROOT);
+      click(panel.render(cx), "home-draw-:/code/shop", cx);
+      await settle();
+      return { panel, goOn: async () => {
+        goOn();
+        await settle();
+      } };
+    };
+
+    test("following the focused space right after the click wins", async () => {
+      const { panel, goOn } = await clickedShop();
+      panel.pin(null, cx);
+      await goOn();
+      expect([panel.pinned, started]).toEqual([null, []]);
+    });
+
+    test("another project clicked right after wins", async () => {
+      const { panel, goOn } = await clickedShop();
+      await openCard(panel, "/code/ferry");
+      await goOn();
+      expect([nowOn(panel), started]).toEqual([[false, "/code/ferry", "Ferry planner"], []]);
+    });
+
+    test("a check of its repository that fails says so and pins nothing", async () => {
+      spaceAt("/code/shop");
+      terminalIn("/code/shop/src");
+      const panel = await ready();
+      const { exec } = herdr;
+      herdr.exec = async (command, args, options) => (args[1] === SAME_ROOT ? { code: 255, stdout: "", stderr: "the line was cut" } : exec(command, args, options));
+      click(panel.render(cx), "home-draw-:/code/shop", cx);
+      await settle();
+      expect([panel.isHome, panel.pinned, started]).toEqual([true, null, []]);
+      expect(panel.homeError).toContain("the line was cut");
+    });
+
+    test("going home right after wins", async () => {
+      const { panel, goOn } = await clickedShop();
+      panel.goHome(cx);
+      await goOn();
+      expect([panel.isHome, panel.pinned, started]).toEqual([true, null, []]);
+    });
+
+    for (const isBroken of [false, true]) {
+      test(`the terminal going to a chart you had open right after wins${isBroken ? ", also when it can not be read" : ""}`, async () => {
+        const { panel, goOn } = await clickedShop("/code/ferry");
+        disk["/code/ferry"].isBroken = isBroken;
+        await goTo(panel, "/code/ferry");
+        await goOn();
+        expect([panel.pinned, panel.chart?.name, started]).toEqual([null, "Ferry planner", []]);
+      });
+    }
+
+    test("it is the one drawn when the terminal goes away right after and comes back", async () => {
+      const { panel, goOn } = await clickedShop();
+      await goTo(panel, "/code/ferry");
+      await goOn();
+      expect([panel.isHome, started]).toEqual([true, []]);
+      await goTo(panel, "/code/shop/api");
+      expect([panel.isHome, panel.pinned?.folder, started]).toEqual([false, "/code/shop", ["/code/shop"]]);
+    });
+
+    test("it is the one opened when the terminal goes away right after and comes back", async () => {
+      spaceAt("/code/shop");
+      terminalIn("/code/shop/api");
+      roots("/code/shop/api");
+      const panel = await ready();
+      const goOn = held(SAME_ROOT);
+      await openCard(panel, "/code/shop");
+      await goTo(panel, "/code/ferry");
+      goOn();
+      await settle();
+      expect(panel.isHome).toBe(true);
+      await goTo(panel, "/code/shop/api");
+      expect([...nowOn(panel), started]).toEqual([false, "/code/shop", "No chart of shop yet", []]);
+    });
+
+    test("it is the one drawn when you had it open before and the terminal goes away and comes back", async () => {
+      disk["/code/shop"] = { progress: { step: "failed" } };
+      disk["/code/shop/api"] = { progress: { step: "failed" } };
+      spaceAt("/code/shop");
+      terminalIn("/code/shop");
+      roots("/code/shop/api");
+      const panel = await ready();
+      await openCard(panel, "/code/shop");
+      press(panel, "h");
+      const goOn = held(FIND_MAP);
+      terminalIn("/code/shop/api");
+      click(panel.render(cx), "home-draw-:/code/shop", cx);
+      expect(panel.isHome).toBe(false);
+      terminalIn("/code/ferry");
+      panel.render(cx);
+      goOn();
+      await settle();
+      expect([panel.chart.name, panel.kept()[0]?.folder, started]).toEqual(["Ferry planner", "/code/ferry", []]);
+      await goTo(panel, "/code/shop/api");
+      expect([panel.pinned?.folder, started]).toEqual(["/code/shop", ["/code/shop"]]);
+    });
+
+    test("it is followed when the terminal writes its accents another way", async () => {
+      spaceAt("/code/caf\u00e9");
+      terminalIn("/code/cafe\u0301");
+      roots();
+      const panel = await ready();
+      await openCard(panel, "/code/caf\u00e9");
+      expect([panel.isHome, panel.pinned]).toEqual([false, null]);
+    });
+
+    test("a project you opened is not picked any more once you went on with the terminal", async () => {
+      disk["/code/shop"] = { chart: chartOf("Shop", 1) };
+      disk["/code/shop/api"] = { chart: chartOf("Shop api", 1) };
+      spaceAt("/code/shop");
+      terminalIn("/code/shop/src");
+      const panel = await ready();
+      await openCard(panel, "/code/shop");
+      press(panel, "h");
+      const goOn = held(FIND_MAP);
+      terminalIn("/code/shop/api");
+      click(panel.render(cx), "home-:/code/shop", cx);
+      expect(nowOn(panel)).toEqual([false, null, "Shop"]);
+      terminalIn("/code/ferry");
+      panel.render(cx);
+      goOn();
+      await settle();
+      await goTo(panel, "/code/shop/api");
+      expect(nowOn(panel)).toEqual([false, null, "Shop api"]);
+    });
+
+    test("Draw beside it draws it, also while the chart the terminal is in is being read", async () => {
+      disk["/code/shop/api"] = { chart: chartOf("Shop api", 1) };
+      spaceAt("/code/shop");
+      terminalIn("/code/ferry");
+      roots("/code/shop/api");
+      const panel = await ready();
+      terminalIn("/code/shop/api");
+      const { show } = panel;
+      let goOn;
+      const waiting = new Promise((resolve) => (goOn = resolve));
+      panel.show = async (...all) => {
+        await waiting;
+        return show.apply(panel, all);
+      };
+      panel.render(cx);
+      await settle();
+      click(panel.render(cx), "home-draw-:/code/shop", cx);
+      goOn();
+      await settle();
+      expect([started, panel.isHome, panel.pinned?.folder]).toEqual([["/code/shop"], false, "/code/shop"]);
+      expect(panel.kept().map((one) => one.folder)).not.toContain("/code/shop/api");
+    });
+
+    test("its first drawing stays in view when the terminal goes to another folder of it", async () => {
+      spaceAt("/code/shop");
+      terminalIn("/code/shop/api");
+      roots("/code/shop/api", "/code/shop/web");
+      const panel = await ready();
+      click(panel.render(cx), "home-draw-:/code/shop", cx);
+      await settle();
+      disk["/code/shop"] = { isDrawing: true, progress: { step: "parts" } };
+      await goTo(panel, "/code/shop/web");
+      expect(nowOn(panel)).toEqual([false, "/code/shop", "Drawing the chart of shop"]);
+    });
+  });
+
+  describe("a folder inside the chart that is drawn for the first time", () => {
+    for (const isRead of [false, true]) {
+      test(`opens on its drawing${isRead ? ", also with the chart around it in view" : ""}`, async () => {
+        spaceAt("/code/tide/pkg");
+        terminalIn(isRead ? "/code/tide/pkg/src" : "/code/ferry");
+        disk["/code/tide/pkg"] = { isDrawing: true, progress: { step: "parts" } };
+        const { exec } = herdr;
+        herdr.exec = (command, args, options) => exec(command, args[1] === FIND_MAP && args[3] === "/code/tide/pkg/src" ? [...args.slice(0, 3), "/code/tide"] : args, options);
+        const panel = await ready();
+        terminalIn("/code/tide/pkg/src");
+        await openCard(panel, "/code/tide/pkg");
+        expect(nowOn(panel)).toEqual([false, "/code/tide/pkg", "Drawing the chart of pkg"]);
+      });
+    }
+  });
+
+  describe("a card of a folder inside the chart, as home did not hear of that chart yet", () => {
+    const cardOf = async (cwd) => {
+      spaceAt("/code/shop/src");
+      terminalIn(cwd);
+      roots("/code/shop");
+      const panel = await ready();
+      disk["/code/shop"] = { chart: chartOf("Shop", 1) };
+      return { panel, one: panel.homeNow().others.find((card) => card.folder === "/code/shop/src") };
+    };
+
+    for (const cwd of ["/code/shop/src", "/code/shop/src/deep"]) {
+      test(`opens the chart and keeps following, with the terminal in ${cwd}`, async () => {
+        const { panel, one } = await cardOf(cwd);
+        expect(one.isHere).toBe(true);
+        panel.openProject(one, cx);
+        await settle();
+        expect(nowOn(panel)).toEqual([false, null, "Shop"]);
+      });
+
+      test(`keeps following when that chart is in view already, with the terminal in ${cwd}`, async () => {
+        const { panel, one } = await cardOf(cwd);
+        panel.refresh(cx);
+        await settle();
+        expect(panel.folder).toBe("/code/shop");
+        panel.openProject(one, cx);
+        await settle();
+        expect(nowOn(panel)).toEqual([false, null, "Shop"]);
+      });
+    }
+  });
+
+  describe("with the terminal in another chart inside the project", () => {
+    beforeEach(() => {
+      disk["/code/tide/tools/buoys"] = { chart: chartOf("Buoys", 1) };
+      terminalIn("/code/tide/tools/buoys");
+    });
+
+    test("a card opens its own chart and pins it", async () => {
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      expect(nowOn(panel)).toEqual([false, "/code/tide", "Tide tables"]);
+      expect(panel.opening).toBeNull();
+      expect(localStorage.getItem("pinned")).toContain("/code/tide");
+    });
+
+    test("it stays when the terminal moves, until you follow the focused space", async () => {
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      await goTo(panel, "/code/ferry");
+      await goTo(panel, "/code/tide/tools/buoys");
+      expect(nowOn(panel)).toEqual([false, "/code/tide", "Tide tables"]);
+      panel.pin(null, cx);
+      await settle();
+      expect(nowOn(panel)).toEqual([false, null, "Buoys"]);
+    });
+
+    test("a click opens it at once, on the level you left", async () => {
+      terminalIn("/code/tide/src");
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      Object.assign(panel, { focus: "api", selected: "n:api.routes" });
+      press(panel, "h");
+      await goTo(panel, "/code/tide/tools/buoys");
+      expect(panel.chart.name).toBe("Buoys");
+      click(panel.render(cx), "home-:/code/tide", cx);
+      const now = () => [...nowOn(panel), panel.focus, panel.selected];
+      expect(now()).toEqual([false, "/code/tide", "Tide tables", "api", "n:api.routes"]);
+      await settle();
+      expect(now()).toEqual([false, "/code/tide", "Tide tables", "api", "n:api.routes"]);
+      expect(panel.kept().map((one) => one.folder)).not.toContain("/code/tide/tools/buoys");
+    });
+
+    test("a click before the terminal's chart is read opens it on the level you left", async () => {
+      terminalIn("/code/tide/src");
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      panel.focus = "api";
+      press(panel, "h");
+      await goTo(panel, "/code/ferry");
+      terminalIn("/code/tide/tools/buoys");
+      click(panel.render(cx), "home-:/code/tide", cx);
+      await settle();
+      expect([...nowOn(panel), panel.focus]).toEqual([false, "/code/tide", "Tide tables", "api"]);
+    });
+
+    for (const cwd of ["/code/tide/tools/buoys", "/code/ferry"]) {
+      test(`a click opens it as you left it here, not on another machine, with the terminal in ${cwd}`, async () => {
+        terminalIn("/code/tide/src");
+        const panel = await ready();
+        panel.pin({ folder: "/code/tide", on: "laptop", label: "tide" }, cx);
+        await settle();
+        panel.focus = "site";
+        panel.pin(null, cx);
+        await settle();
+        panel.focus = "api";
+        press(panel, "h");
+        await goTo(panel, cwd);
+        await openCard(panel, "/code/tide");
+        expect([...nowOn(panel), panel.focus, panel.chartOn]).toEqual([false, "/code/tide", "Tide tables", "api", null]);
+      });
+
+      test(`a click opens it on the level it had when you picked it before, with the terminal in ${cwd}`, async () => {
+        terminalIn("/code/tide/src");
+        const panel = await ready();
+        await openCard(panel, "/code/tide");
+        panel.focus = "site";
+        press(panel, "h");
+        await goTo(panel, cwd);
+        await openCard(panel, "/code/tide");
+        panel.focus = "api";
+        press(panel, "h");
+        await openCard(panel, "/code/ferry");
+        press(panel, "h");
+        await openCard(panel, "/code/tide");
+        expect([...nowOn(panel), panel.focus]).toEqual([false, "/code/tide", "Tide tables", "api"]);
+      });
+    }
+
+    test("a click opens it as you left it here, coming from the same folder on another machine", async () => {
+      terminalIn("/code/tide/src");
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      panel.focus = "api";
+      panel.pin({ folder: "/code/tide", on: "laptop", label: "tide" }, cx);
+      await settle();
+      panel.focus = "site";
+      terminalIn("/code/tide/tools/buoys");
+      panel.pin(null, cx);
+      press(panel, "h");
+      panel.openProject(panel.homeNow().charts.find((one) => one.isHere), cx);
+      await settle();
+      expect([...nowOn(panel), panel.focus, panel.chartOn]).toEqual([false, "/code/tide", "Tide tables", "api", null]);
+    });
+
+    test("a move you make while the folder of the terminal is still read stays", async () => {
+      terminalIn("/code/tide/src");
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      panel.focus = "api";
+      press(panel, "h");
+      const goOn = held(FIND_MAP);
+      terminalIn("/code/tide/tools/buoys");
+      click(panel.render(cx), "home-:/code/tide", cx);
+      await settle();
+      expect(nowOn(panel)).toEqual([false, null, "Tide tables"]);
+      Object.assign(panel, { focus: "site", zoom: 1.4 });
+      goOn();
+      await settle();
+      expect([...nowOn(panel), panel.focus, panel.zoom]).toEqual([false, "/code/tide", "Tide tables", "site", 1.4]);
+    });
+
+    test("a click while the disk does not answer says so, and is over once you go home", async () => {
+      terminalIn("/code/ferry");
+      const panel = await ready();
+      disk["/code/tide/tools/buoys"].isBroken = true;
+      terminalIn("/code/tide/tools/buoys");
+      await openCard(panel, "/code/tide");
+      expect([panel.isHome, panel.pinned, panel.homeError]).toEqual([true, null, expect.stringContaining("permission denied")]);
+      delete disk["/code/tide/tools/buoys"].isBroken;
+      press(panel, "h");
+      panel.refresh(cx);
+      await settle();
+      expect([panel.isHome, panel.pinned]).toEqual([true, null]);
+      await openCard(panel, "/code/tide");
+      expect(nowOn(panel)).toEqual([false, "/code/tide", "Tide tables"]);
+    });
+
+    for (const cwd of ["/code/ferry", "/code/tide/tools/buoys"]) {
+      test(`a notification about it opens it on its card, coming from ${cwd}`, async () => {
+        terminalIn(cwd);
+        const panel = await ready();
+        terminalIn("/code/tide/tools/buoys");
+        panel.openGoal({ kind: "explain", folder: "/code/tide", label: "Tide tables", focus: "api", card: "n:api.routes" }, cx);
+        await settle();
+        expect([...nowOn(panel), panel.focus, panel.selected, panel.goal]).toEqual([false, "/code/tide", "Tide tables", "api", "n:api.routes", null]);
+      });
+    }
+
+    for (const [what, repos] of [["", []], [", also in one repository", ["/code/tide"]]]) {
+      test(`a click before the terminal's chart is read opens it too${what}`, async () => {
+        roots(...repos);
+        terminalIn("/code/ferry");
+        const panel = await ready();
+        terminalIn("/code/tide/tools/buoys");
+        click(panel.render(cx), "home-:/code/tide", cx);
+        await settle();
+        expect(nowOn(panel)).toEqual([false, "/code/tide", "Tide tables"]);
+        expect(localStorage.getItem("pinned")).toContain("/code/tide");
+      });
+    }
+
+    test("a click just after the terminal left the project opens it, and just after it came in follows", async () => {
+      for (const [from, to, pinned] of [["/code/tide/src", "/code/ferry", "/code/tide"], ["/code/ferry", "/code/tide/src", null]]) {
+        terminalIn("/code/tide/src");
+        const panel = await ready();
+        const one = panel.homeNow().charts.find((card) => card.folder === "/code/tide");
+        expect(one.isHere).toBe(true);
+        await goTo(panel, from);
+        terminalIn(to);
+        panel.openProject(one, cx);
+        await settle();
+        expect(nowOn(panel)).toEqual([false, pinned, "Tide tables"]);
+        panel.pin(null, cx);
+      }
+    });
   });
 
   test("a project without a chart opens on its own screen, and Draw starts the drawing", async () => {
