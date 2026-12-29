@@ -1,0 +1,130 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { connect } from "../draw/connect.js";
+import { extract } from "../draw/extract.js";
+import { resolverFor } from "../draw/resolve.js";
+import { psr4Of } from "../draw/resolve/php.js";
+import { scan } from "../draw/scan.js";
+
+function linked(sources, configs) {
+  const files = Object.entries(sources).map(([path, text]) => ({ path, repo: "", ...extract(path, text) }));
+  const { routes, links, files: read } = connect(files, resolverFor(files, configs));
+  return {
+    routes: routes.map((route) => `${route.m} ${route.p}`),
+    http: links.filter((link) => link.k === "http").map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`),
+    imports: links.filter((link) => link.k === "import").map((link) => `${link.a} > ${link.b}`),
+    packages: Object.fromEntries(read.map((file) => [file.path, file.packages])),
+  };
+}
+
+const leads = (code, from, others) => {
+  const { imports, packages } = linked({ ...Object.fromEntries(others.map((path) => [path, ""])), [from]: `${code}\n` });
+  return { to: imports.map((line) => line.split(" > ")[1]), packages: packages[from] };
+};
+
+describe("Python's imports", () => {
+  test("lead to a module by the full name of its package, as by its relative one", () => {
+    for (const inits of [[], ["app/__init__.py", "app/routers/__init__.py"]]) {
+      const others = ["app/models.py", "app/routers/orders.py", ...inits];
+      for (const [code, to] of [["from app import models", "app/models.py"], ["from . import models", "app/models.py"], ["from app.routers import orders", "app/routers/orders.py"], ["from .routers import orders", "app/routers/orders.py"]]) {
+        expect([code, leads(code, "app/main.py", others)]).toEqual([code, { to: [to], packages: [] }]);
+      }
+    }
+  });
+
+  test("lead to the package itself for a name in it that is no module", () => {
+    const others = ["app/__init__.py", "app/models.py", "tests/__init__.py"];
+    expect(leads("from app import create_app", "manage.py", others)).toEqual({ to: ["app/__init__.py"], packages: [] });
+    expect(leads("import app", "tests/test_app.py", others)).toEqual({ to: ["app/__init__.py"], packages: [] });
+    for (const code of ["from app import create_app, models", "from . import create_app, models"]) expect(leads(code, "app/main.py", others).to.sort()).toEqual(["app/__init__.py", "app/models.py"]);
+  });
+
+  test("stay within their own service when another has a file of the same name", () => {
+    const services = ["services/billing/app/__init__.py", "services/billing/app/models.py", "services/orders/app/__init__.py", "services/orders/app/models.py"];
+    expect(leads("from app.models import Order", "services/orders/app/main.py", services).to).toEqual(["services/orders/app/models.py"]);
+    expect(leads("from app.models import Order", "services/orders/tests/test_models.py", services).to).toEqual(["services/orders/app/models.py"]);
+    expect(leads("from app import models", "services/orders/app/main.py", services).to).toEqual(["services/orders/app/models.py"]);
+    expect(leads("from utils import x", "lambdas/ship/handler.py", ["lambdas/pay/utils.py", "lambdas/ship/utils.py"]).to).toEqual(["lambdas/ship/utils.py"]);
+    expect(leads("from .models import Order", "app/main.py", ["admin/app/models.py", "app/models.py"]).to).toEqual(["app/models.py"]);
+    expect(leads("from .models import Order", "app/main.py", ["admin/app/models.py"])).toEqual({ to: [], packages: [] });
+  });
+
+  test("by a bare name count in and below the folder of that file only, so no file hides a package", () => {
+    expect(leads("import redis", "app/jobs.py", ["app/clients/redis.py"])).toEqual({ to: [], packages: ["redis"] });
+    expect(leads("import redis", "app/clients/redis.py", [])).toEqual({ to: [], packages: ["redis"] });
+    expect(leads("from app.jobs import run", "app/jobs.py", [])).toEqual({ to: [], packages: [] });
+    expect(leads("from alembic import op", "app/alembic/versions/first.py", ["app/__init__.py", "app/alembic/env.py"])).toEqual({ to: [], packages: ["alembic"] });
+    expect(leads("import helpers", "scripts/run.py", ["scripts/helpers.py"]).to).toEqual(["scripts/helpers.py"]);
+    expect(leads("import config", "jobs/nightly/run.py", ["config.py"]).to).toEqual(["config.py"]);
+    expect(leads("import shop", "tests/test_shop.py", ["src/shop.py"]).to).toEqual(["src/shop.py"]);
+  });
+});
+
+describe("Python's routes", () => {
+  const ROUTER = (name, id) => `from fastapi import APIRouter\nrouter = APIRouter()\n\n@router.get("/{${id}}")\ndef one(${id}): ...\n`;
+
+  test("get the path of their own router when several are imported on one line", () => {
+    for (const from of [".routers", "app.routers"]) {
+      const { routes, http } = linked({
+        "app/__init__.py": "", "app/routers/__init__.py": "",
+        "app/main.py": `from ${from} import orders, users\napp.include_router(orders.router, prefix="/orders")\napp.include_router(users.router, prefix="/users")\n`,
+        "app/routers/orders.py": ROUTER("orders", "order_id"), "app/routers/users.py": ROUTER("users", "user_id"),
+        "web/client.ts": "fetch(`/orders/${id}`);\nfetch(`/users/${id}`);\n",
+      });
+      expect(routes).toEqual(["GET /orders/:order_id", "GET /users/:user_id"]);
+      expect(http).toEqual(["web/client.ts > app/routers/orders.py GET /orders/:order_id", "web/client.ts > app/routers/users.py GET /users/:user_id"]);
+    }
+  });
+
+  test("at the router's own path are read", () => {
+    const { routes, http } = linked({ "orders.py": "router = APIRouter(prefix='/orders')\n@router.get('')\ndef all(): ...\n@router.post(\"\", status_code=201)\ndef add(): ...\n", "web.ts": "axios.get('/orders');\naxios.post('/orders');\n" });
+    expect(routes).toEqual(["GET /orders", "POST /orders"]);
+    expect(http).toEqual(["web.ts > orders.py GET /orders, POST /orders"]);
+  });
+
+  test("answer every method they list, in Flask and in Symfony", () => {
+    const web = "axios.post('/login');\n";
+    for (const listed of ["['GET', 'POST']", "('GET', 'POST')", "[\n  \"GET\",\n  \"POST\",\n]"]) expect(linked({ "app.py": `@app.route('/login', methods=${listed})\ndef login(): ...\n`, "web.ts": web })).toMatchObject({ routes: ["GET /login", "POST /login"], http: ["web.ts > app.py POST /login"] });
+    expect(linked({ "src/Login.php": "<?php\nfinal class Login {\n  #[Route('/login', name: 'login', methods: ['GET', 'POST'])]\n  public function login() {}\n}\n", "web.ts": web })).toMatchObject({ routes: ["GET /login", "POST /login"], http: ["web.ts > src/Login.php POST /login"] });
+    expect(linked({ "app.py": "@app.route('/')\ndef home(): ...\n" }).routes).toEqual(["GET /"]);
+  });
+});
+
+test("PHP's grouped uses are an import each, also renamed and over several lines", () => {
+  const psr4 = psr4Of('{"autoload": {"psr-4": {"App\\\\": "src/"}}}', "");
+  const classes = { "src/Entity/Order.php": "<?php\nclass Order {}\n", "src/Entity/User.php": "<?php\nclass User {}\n", "src/Entity/Shop/Item.php": "<?php\nclass Item {}\n" };
+  const usedBy = (use) => linked({ ...classes, "src/Page.php": `<?php\n${use}\nclass Page {}\n` }, { psr4 });
+  expect(usedBy("use App\\Entity\\{Order, User};").imports).toEqual(["src/Page.php > src/Entity/Order.php", "src/Page.php > src/Entity/User.php"]);
+  expect(usedBy("use App\\Entity\\{\n    Order as Purchase, // what was bought\n    Shop\\Item,\n    User,\n};").imports.sort()).toEqual(["src/Page.php > src/Entity/Order.php", "src/Page.php > src/Entity/Shop/Item.php", "src/Page.php > src/Entity/User.php"]);
+  expect(usedBy("use Stripe\\{StripeClient, Webhook};").packages["src/Page.php"]).toEqual(["Stripe"]);
+});
+
+describe("a byte order mark at the start of a file", () => {
+  const work = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-mark-")));
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+  const read = async (name, sources, mark) => {
+    for (const [path, text] of Object.entries(sources)) {
+      mkdirSync(join(work, name, path, ".."), { recursive: true });
+      writeFileSync(join(work, name, path), `${mark}${text}`);
+    }
+    const { links, files } = await scan(join(work, name));
+    return { links: links.map((link) => `${link.a} > ${link.b}`), packages: files.flatMap((file) => file.packages) };
+  };
+
+  test("makes no difference to the lines of C# files or to the paths of a tsconfig.json", async () => {
+    const csharp = {
+      "Api/Orders.cs": "namespace Shop.Api;\npublic class Orders { public Order One(Totals totals) => totals.Of(1); }\n",
+      "Models/Order.cs": "namespace Shop.Models;\npublic record Order(int Id);\n",
+      "Models/Totals.cs": "using Shop.Models;\nnamespace Shop.Models.Sums;\npublic class Totals { public Order Of(int id) => new Order(id); }\n",
+      "Api/Page.cs": "using Shop.Models;\npublic class Page { public Order Shown; }\n",
+    };
+    const typed = { "tsconfig.json": '{ "compilerOptions": { "paths": { "@shop/*": ["./src/*"] } } }', "src/order.ts": "export const order = 1;\n", "page.ts": 'import { order } from "@shop/order";\n' };
+    for (const [name, sources] of [["csharp", csharp], ["typed", typed]]) {
+      const without = await read(`${name}-plain`, sources, "");
+      expect(without.links.length).toBeGreaterThan(0);
+      expect(await read(`${name}-marked`, sources, "\uFEFF")).toEqual(without);
+    }
+  });
+});

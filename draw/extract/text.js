@@ -19,6 +19,12 @@ export function lineFinder(text) {
 }
 export const all = (pattern, text) => [...text.matchAll(pattern)];
 
+export function methodsIn(options, otherwise) {
+  const listed = /\bmethods\s*[:=]\s*[[{(]([^\]})]*)/.exec(options)?.[1] ?? "";
+  const methods = all(/['"](\w+)['"]/g, listed).map((m) => m[1].toUpperCase());
+  return methods.length ? [...new Set(methods)] : [otherwise];
+}
+
 export function urlOf(raw) {
   let url = raw.replace(/\$\{[^}]*\}|\{[^}]*\}/g, ":p").replace(/[?#].*$/, "").trim();
   let host = null;
