@@ -32,7 +32,7 @@ async function reposOf(root) {
       if (two.isDirectory() && !SKIPPED.has(two.name) && (await isRepo(join(dir, two.name)))) repos.push({ path: `${one.name}/${two.name}`, dir: join(dir, two.name) });
     }
   }
-  return repos.length ? repos : [{ path: "", dir: root, isPlain: true }];
+  return [...repos, { path: "", dir: root, isPlain: true }];
 }
 
 // Dotfiles kept in git make a repository of the home folder, which knows nothing of the projects in it.
@@ -40,16 +40,30 @@ const isHome = async (top) => top === (await realpath(homedir()).catch(() => hom
 
 const isRepo = (dir) => stat(join(dir, ".git")).then(() => true, () => false);
 
-async function pathsIn(repo) {
-  if (repo.isPlain) return walk(repo.dir, "");
-  const listed = await git(repo.dir, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
-  if (!listed.ok) throw new Error(`git could not list the files in ${repo.dir}: ${listed.err}`);
-  return [...new Set(listed.out.split("\0").filter(Boolean))];
+async function pathsIn(repo, repos) {
+  if (repo.isPlain) return walk(repo.dir, "", repos);
+  const [listed, staged] = await Promise.all([
+    git(repo.dir, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]),
+    git(repo.dir, ["ls-files", "-z", "--stage"]),
+  ]);
+  if (!listed.ok || !staged.ok) throw new Error(`git could not list the files in ${repo.dir}: ${listed.err || staged.err}`);
+  const submodules = new Set(staged.raw.split("\0").filter((entry) => entry.startsWith("160000 ")).map((entry) => entry.slice(entry.indexOf("\t") + 1)));
+  const paths = [];
+  for (const path of new Set(listed.raw.split("\0").filter(Boolean))) {
+    if (!path.endsWith("/") && !submodules.has(path)) { paths.push(path); continue; }
+    const name = path.replace(/\/$/, "");
+    const full = repo.path ? `${repo.path}/${name}` : name;
+    if (isSkipped(full, false)) continue;
+    const dir = join(repo.dir, name);
+    if (await isRepo(dir)) repos.push({ path: full, dir });
+    else leftOut(full, new Error("its repository is not checked out"));
+  }
+  return paths;
 }
 
 const leftOut = (path, error) => console.log(`chartroom: ${path} was left out: ${error.message}`);
 
-async function walk(dir, prefix) {
+async function walk(dir, prefix, repos) {
   const out = [];
   const entries = await readdir(join(dir, prefix), { withFileTypes: true }).catch((error) => {
     if (!prefix) throw error;
@@ -59,8 +73,12 @@ async function walk(dir, prefix) {
   for (const entry of entries) {
     if (SKIPPED.has(entry.name) || SKIPPED_WITHOUT_GIT.has(entry.name) || entry.name.startsWith(".")) continue;
     const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) out.push(...(await walk(dir, path)));
-    else out.push(path);
+    if (entry.isDirectory()) {
+      if (repos.some((repo) => repo.path === path)) continue;
+      const child = join(dir, path);
+      if (await isRepo(child)) repos.push({ path, dir: child });
+      else out.push(...(await walk(dir, path, repos)));
+    } else out.push(path);
   }
   return out;
 }
@@ -91,14 +109,16 @@ async function listedIn(root) {
   const listed = [];
   const configs = [];
   for (const repo of repos) {
-    for (const path of await pathsIn(repo)) {
+    for (const path of await pathsIn(repo, repos)) {
       const full = repo.path ? `${repo.path}/${path}` : path;
       if (isSkipped(full, repo.isPlain)) continue;
       if (/(^|\/)((tsconfig[\w.-]*|jsconfig|composer|package)\.json|go\.mod|Cargo\.toml|pubspec\.yaml|[^/]+\.csproj)$/.test(full)) configs.push(full);
       else if (langOf(full)) listed.push({ path: full, repo: repo.path });
     }
   }
-  return { repos, listed, configs };
+  // A folder of repositories also has loose files, but need not appear as a repository when none are charted.
+  const roots = repos.filter((repo) => !repo.isPlain || repos.length === 1 || listed.some((file) => file.repo === repo.path));
+  return { repos: roots, listed, configs };
 }
 
 export const countFiles = async (folder) => (await listedIn(await realpath(folder))).listed.length;

@@ -101,3 +101,58 @@ describe("scan of what may not be read", () => {
     }
   });
 });
+
+describe("scan across repositories", () => {
+  const work = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-repos-")));
+  const write = (root, path, text = "export {};\n") => {
+    mkdirSync(join(root, path, ".."), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  const git = (root, ...args) => {
+    const result = Bun.spawnSync(["git", "-C", root, ...args]);
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+    return result.stdout.toString().trim();
+  };
+  const repo = (root, path) => {
+    mkdirSync(root, { recursive: true });
+    git(root, "init", "-q");
+    write(root, path);
+    write(root, ".gitignore", "ignored/\n");
+    write(root, "ignored/not-charted.ts");
+    git(root, "add", ".");
+    git(root, "-c", "user.name=Chartroom Test", "-c", "user.email=test@example.test", "commit", "-qm", "fixture");
+  };
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+  test("charts an initialized git submodule and honours its ignore rules", async () => {
+    const root = join(work, "submodule");
+    const shared = join(work, "shared");
+    repo(root, "main.ts");
+    repo(shared, "shared.ts");
+    git(root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", shared, "libs/shared");
+    write(join(root, "libs/shared"), "ignored/not-charted.ts");
+    const { files, repos } = await scan(root);
+    expect(files.map(({ path, repo }) => [path, repo])).toEqual([["libs/shared/shared.ts", "libs/shared"], ["main.ts", ""]]);
+    expect(repos.map(({ path }) => path).sort()).toEqual(["", "libs/shared"]);
+  });
+
+  test("charts a nested repository without scanning ignored folders", async () => {
+    const root = join(work, "nested");
+    repo(root, "main.ts");
+    repo(join(root, "services/billing"), "invoice.ts");
+    repo(join(root, "ignored/repo"), "secret.ts");
+    const { files, repos } = await scan(root);
+    expect(files.map(({ path, repo }) => [path, repo])).toEqual([["main.ts", ""], ["services/billing/invoice.ts", "services/billing"]]);
+    expect(repos.map(({ path }) => path).sort()).toEqual(["", "services/billing"]);
+  });
+
+  test("charts loose code beside repositories, without walking their ignored files", async () => {
+    const root = join(work, "mixed");
+    repo(join(root, "api"), "handler.ts");
+    repo(join(root, "web"), "page.ts");
+    write(root, "run.ts");
+    write(root, "scripts/build.ts");
+    const { files } = await scan(root);
+    expect(files.map(({ path, repo }) => [path, repo])).toEqual([["api/handler.ts", "api"], ["run.ts", ""], ["scripts/build.ts", ""], ["web/page.ts", "web"]]);
+  });
+});
