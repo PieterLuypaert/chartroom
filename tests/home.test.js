@@ -2018,6 +2018,35 @@ describe("opening from home", () => {
       expect(nowOn(panel)).toEqual([false, null, "Buoys"]);
     });
 
+    test("a click opens it at once, on the level you left", async () => {
+      terminalIn("/code/tide/src");
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      Object.assign(panel, { focus: "api", selected: "n:api.routes" });
+      press(panel, "h");
+      await goTo(panel, "/code/tide/tools/buoys");
+      expect(panel.chart.name).toBe("Buoys");
+      click(panel.render(cx), "home-:/code/tide", cx);
+      const now = () => [...nowOn(panel), panel.focus, panel.selected];
+      expect(now()).toEqual([false, "/code/tide", "Tide tables", "api", "n:api.routes"]);
+      await settle();
+      expect(now()).toEqual([false, "/code/tide", "Tide tables", "api", "n:api.routes"]);
+      expect(panel.kept().map((one) => one.folder)).not.toContain("/code/tide/tools/buoys");
+    });
+
+    test("a click before the terminal's chart is read opens it on the level you left", async () => {
+      terminalIn("/code/tide/src");
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      panel.focus = "api";
+      press(panel, "h");
+      await goTo(panel, "/code/ferry");
+      terminalIn("/code/tide/tools/buoys");
+      click(panel.render(cx), "home-:/code/tide", cx);
+      await settle();
+      expect([...nowOn(panel), panel.focus]).toEqual([false, "/code/tide", "Tide tables", "api"]);
+    });
+
     test("a click while the disk does not answer says so, and is over once you go home", async () => {
       terminalIn("/code/ferry");
       const panel = await ready();

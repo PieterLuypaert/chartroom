@@ -116,10 +116,7 @@ export class Home {
     const place = this.where();
     const context = JSON.stringify(place);
     if (isLoaded) Object.assign(this, { context, place });
-    else if (!this.views.has(context)) {
-      const seen = [...this.views].find(([key, view]) => isThis(view.folder, JSON.parse(key).on));
-      if (seen) this.views.set(context, seen[1]);
-    }
+    else this.takeView(context, one);
     const isKnown = isLoaded || isThis(this.views.get(context)?.folder, one.on);
     Object.assign(this, { homeAt: one.id, homeError: "", opening: context, drawFor: isDraw ? context : null, aim: this.pinned ? null : { context, one } });
     this.closeMenus();
@@ -127,6 +124,12 @@ export class Home {
     this.refresh(cx);
     if (isKnown) this.leaveHome();
     cx.notify();
+  }
+
+  takeView(context, one) {
+    if (this.views.has(context)) return;
+    const seen = [...this.views].find(([key, view]) => view.folder && keyOf({ folder: view.folder, on: JSON.parse(key).on }) === keyOf(one));
+    if (seen) this.views.set(context, seen[1]);
   }
 
   pinAimed(place, { code, stdout }) {
@@ -140,6 +143,7 @@ export class Home {
     this.pinned = { folder: one.folder, on: one.on, label: one.label };
     store(PINNED, this.pinned);
     const pinned = JSON.stringify(this.where());
+    this.takeView(pinned, one);
     if (this.opening === context) this.opening = pinned;
     this.isStale = true;
     return true;
