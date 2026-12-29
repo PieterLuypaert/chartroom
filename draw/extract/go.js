@@ -1,4 +1,5 @@
 import { withoutGoComments } from "./comments.js";
+import { goNames } from "./go-names.js";
 import { all, joinUrl, lineFinder, METHODS, urlOf } from "./text.js";
 
 export function extractGo(_path, source) {
@@ -25,7 +26,7 @@ export function extractGo(_path, source) {
     const url = urlOf(m[2]);
     if (url) requests.push({ m: METHODS.includes(m[1].toUpperCase()) ? m[1].toUpperCase() : "ANY", ...url, line: lineAt(m.index) });
   }
-  return { imports, defs: [...new Set(defs)], routes, requests };
+  return { imports, defs: [...new Set(defs)], routes, requests, ...goNames(text) };
 }
 
 // Gin, Echo and Fiber: orders := r.Group("/orders"). A short name is known in its own function only, s.api everywhere.
