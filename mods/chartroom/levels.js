@@ -51,13 +51,13 @@ export class Levels {
     const asked = `${key}:${width}`;
     if (kept?.width !== width && cx && !this.plainLaying.has(asked)) {
       this.plainLaying.add(asked);
-      const version = this.chartVersion;
+      const { chart, chartVersion: version } = this;
       cx.spawn(async (cx) => {
         await Promise.resolve();
         try {
           if (version !== this.chartVersion) return;
           this.plain.set(key, { width, laid: layOut(level, width) });
-          if (!kept && this.levelKey(this.focus, this.direction()) === key) this.reveal(this.selected);
+          if (!kept && this.isOnLevel(chart, key)) this.reveal(this.selected);
         } finally {
           this.plainLaying.delete(asked);
           cx.notify();
