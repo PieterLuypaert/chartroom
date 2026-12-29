@@ -12,6 +12,9 @@ const ACROSS = 860;
 const MAX_LAY_ARG = 400 * 1024;
 const MAX_AHEAD = 12;
 
+// What showLevel is told when the level is back where it was left.
+const IN_PLACE = "in place";
+
 const fitZoom = (elk, width) => Math.min(1, Math.max(MIN_FIT, width / elk.width));
 
 export class Levels {
@@ -52,6 +55,7 @@ export class Levels {
         try {
           if (version !== this.chartVersion) return;
           this.plain.set(key, { width, laid: layOut(level, width) });
+          if (!kept && this.levelKey(this.focus, this.direction()) === key) this.reveal(this.selected);
         } finally {
           this.plainLaying.delete(asked);
           cx.notify();
@@ -81,6 +85,7 @@ export class Levels {
         for (const one of wanted) this.layouts.set(one.key, layouts[one.key] ?? { error: "ELK sent no layout for it" });
         if (wanted.some((one) => one.key === this.levelKey(this.focus, this.direction()))) {
           this.enter(cx);
+          this.reveal(this.selected);
           this.layAhead(cx);
         }
       } catch (error) {
@@ -132,7 +137,9 @@ export class Levels {
   }
 
   foldDetails(isFolded, cx) {
-    this.detailsFolded = isFolded;
+    this.keepInView(() => {
+      this.detailsFolded = isFolded;
+    });
     store(FOLDED_SETTING, isFolded);
     this.moving(cx);
     cx.notify();
@@ -142,11 +149,7 @@ export class Levels {
     return [...view.level.inside, ...view.level.outside].find((card) => card.id === id) ?? null;
   }
 
-  pick(card, isOpening, cx) {
-    if (this.didDrag) {
-      this.didDrag = false;
-      return;
-    }
+  pick(card, isOpening, cx, isOnChart = false) {
     if (isOpening && card.isOpenable) return this.open(card, cx);
     if (!isOpening && this.selected === card.id) return this.unpick(cx);
     if (this.selected !== card.id) this.light(cx);
@@ -154,13 +157,17 @@ export class Levels {
     this.selected = card.id;
     if (isNew && this.liveImpact()) this.showImpact(card.id, cx);
     if (isNew) this.explainSoon(cx);
-    if (isNew && this.detailsFolded) this.foldDetails(false, cx);
+    const isUnfolding = isNew && this.detailsFolded;
+    if (isUnfolding) this.foldDetails(false, cx);
+    if (isNew && (isUnfolding || !isOnChart)) this.reveal(card.id);
     cx.notify();
   }
 
+  // The release that ends a drag is a click too.
   pickOnChart(card, isOpening, cx) {
     this.isCardClick = true;
-    this.pick(card, isOpening, cx);
+    if (this.didDrag) this.didDrag = false;
+    else this.pick(card, isOpening, cx, true);
   }
 
   unpick(cx) {
@@ -189,7 +196,7 @@ export class Levels {
       this.focus = focus;
       this.selected = picked;
       this.enter(cx);
-      after(cx);
+      if (after(cx) !== IN_PLACE) this.reveal(picked);
       cx.notify();
     };
     if (isLevelReady(chart, focus)) return go(cx);
@@ -265,9 +272,10 @@ export class Levels {
     const step = this.stepTo(by);
     if (!step) return;
     const arrive = (cx) => {
-      this.settleAt(step);
+      const isInPlace = this.settleAt(step);
       this.light(cx);
       this.explainSoon(cx);
+      return isInPlace ? IN_PLACE : null;
     };
     this.showLevel(step.focus, step.selected, cx, arrive, () => {
       this.steps = stepsTaken(this.steps, by, step, this.placeNow());
@@ -276,20 +284,21 @@ export class Levels {
 
   settleAt({ zoom, pan, layout, width, view }) {
     const elk = layout === this.levelKey(this.focus, this.direction()) ? this.layouts.get(layout) : null;
-    if (!elk) return;
+    if (!elk) return false;
     const now = this.visible();
     const isSameWidth = width === this.chartWidth();
     if (isSameWidth && view.width === now.width && view.height === now.height) {
       Object.assign(this, { zoom, pan });
-      return;
+      return true;
     }
-    if (elk.error && !isSameWidth) return;
+    if (elk.error && !isSameWidth) return false;
     const fitAt = (room) => (elk.error ? 1 : fitZoom(elk, room));
     this.view(null);
     this.zoom = zoom === null ? null : this.zoomWithin(zoom);
     this.view(null);
     const scale = (this.zoom ?? fitAt(this.chartWidth())) / (zoom ?? fitAt(width));
     this.panTo(pan.x * scale, pan.y * scale);
+    return true;
   }
 
   step(view, by) {
@@ -298,5 +307,6 @@ export class Levels {
     const at = cards.findIndex((card) => card.id === this.selected);
     const next = at < 0 ? (by > 0 ? 0 : cards.length - 1) : Math.min(cards.length - 1, Math.max(0, at + by));
     this.selected = cards[next].id;
+    this.reveal(this.selected);
   }
 }

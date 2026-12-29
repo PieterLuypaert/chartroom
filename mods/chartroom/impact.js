@@ -101,6 +101,7 @@ export class Impact {
     this.selected = id;
     this.explainSoon(cx);
     if (this.detailsFolded) this.foldDetails(false, cx);
+    this.reveal(id);
     cx.notify();
   }
 

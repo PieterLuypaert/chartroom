@@ -2713,3 +2713,53 @@ describe("the home model", () => {
     }
   });
 });
+
+describe("the picked card after an update", () => {
+  const updated = async (panel, change) => {
+    const chart = JSON.parse(disk["/code/tide"].chart);
+    change(chart);
+    disk["/code/tide"].chart = JSON.stringify(chart);
+    panel.refresh(cx);
+    await settle();
+    panel.render(cx);
+    await settle();
+  };
+  const PORTS = "f:api/src/routes/ports.ts";
+  const pickedIn = async () => {
+    const { panel } = await laidOut();
+    panel.jumpTo({ focus: "api.routes", ref: PORTS }, cx);
+    await settle();
+    expect([panel.focus, panel.selected]).toEqual(["api.routes", PORTS]);
+    return panel;
+  };
+
+  test("is no longer picked when it is gone or in another part, so a question and the impact are not about it", async () => {
+    const changes = [
+      (chart) => (chart.files = chart.files.filter((file) => `f:${file.p}` !== PORTS)),
+      (chart) => (chart.files.find((file) => `f:${file.p}` === PORTS).n = "api.store"),
+    ];
+    for (const change of changes) {
+      const panel = await pickedIn();
+      await updated(panel, change);
+      expect([panel.focus, panel.selected]).toEqual(["api.routes", null]);
+      press(panel, "i");
+      expect([panel.statusNote, panel.liveImpact()]).toEqual(["Pick a card first: i lights what depends on it", null]);
+      disk["/code/tide"].chart = chartOf("Tide tables", 2);
+    }
+  });
+
+  test("is no longer picked when its whole part is gone, and the top level shows", async () => {
+    const panel = await pickedIn();
+    await updated(panel, (chart) => {
+      chart.nodes = chart.nodes.filter((node) => node.id !== "api.routes");
+      chart.files = chart.files.filter((file) => file.n !== "api.routes");
+    });
+    expect([panel.focus, panel.selected]).toEqual([null, null]);
+  });
+
+  test("stays picked when it is still there", async () => {
+    const panel = await pickedIn();
+    await updated(panel, (chart) => (chart.files.find((file) => `f:${file.p}` === PORTS).d = "Lists the ports, by name."));
+    expect([panel.focus, panel.selected]).toEqual(["api.routes", PORTS]);
+  });
+});

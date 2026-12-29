@@ -1,5 +1,5 @@
 import { settings } from "herdr";
-import { leastZoom, wholeFit } from "./fit.js";
+import { leastZoom, panToShow, wholeFit } from "./fit.js";
 import { FADE } from "./lines.js";
 
 const ENTER_MS = 30;
@@ -18,6 +18,7 @@ export class Viewport {
     this.pan = { x: 0, y: 0 };
     this.isEntering = true;
     this.dive = null;
+    this.shownCard = null;
     this.levelFade = FADE;
     cx.timer.after(ENTER_MS, (cx) => {
       if (this.levelCount !== count) return;
@@ -45,7 +46,9 @@ export class Viewport {
   resized(reported, cx) {
     const size = this.unzoomed(reported);
     const isChange = this.hasSize && Math.round(size.width) !== Math.round(this.size.width);
-    this.size = size;
+    this.keepInView(() => {
+      this.size = size;
+    });
     this.hasSize = true;
     this.fitQuestion();
     if (isChange && this.chart) this.moving(cx);
@@ -62,9 +65,65 @@ export class Viewport {
     });
   }
 
+  isLevelShown() {
+    return Boolean(this.memo?.laid) && this.memo.chart === this.chart && this.memo.focus === this.focus;
+  }
+
+  // The pan is in pixels of the zoom it was made at.
+  zoomedFrom(before) {
+    if (!this.isLevelShown()) return 1;
+    this.view(null);
+    const scale = this.zoomNow() / before;
+    if (this.headingHeight && !this.dive) this.headingHeight *= scale;
+    return scale;
+  }
+
+  keepInView(change) {
+    const layoutNow = () => this.levelKey(this.focus, this.direction());
+    const before = this.isLevelShown() && !this.dive ? { layout: layoutNow(), zoom: this.zoomNow() } : null;
+    change();
+    if (!before) return;
+    const layout = layoutNow();
+    if (layout === before.layout) {
+      const scale = this.zoomedFrom(before.zoom);
+      this.panTo(this.pan.x * scale, this.pan.y * scale);
+    } else if (this.layouts.has(layout)) {
+      Object.assign(this, { zoom: null, pan: { x: 0, y: 0 } });
+      this.zoomedFrom(before.zoom);
+      this.reveal(this.selected);
+    }
+  }
+
+  reveal(id) {
+    const card = this.dive ? null : this.view(null).laid?.cards.find((one) => one.id === id);
+    if (!card) return;
+    this.shownCard = id;
+    const { width, height } = this.visible();
+    const top = this.isWide() ? this.headingNow() : 0;
+    const x = panToShow(this.pan.x, card.x, card.w, Math.min(width, this.chartWidth()));
+    const y = panToShow(this.pan.y, top + card.y, card.h, height);
+    if (x !== this.pan.x || y !== this.pan.y) this.panTo(x, y);
+  }
+
+  // The heading and the chart are measured after the draw that shows a card.
+  revealAgain() {
+    if (this.shownCard && this.shownCard === this.selected) this.reveal(this.shownCard);
+  }
+
+  viewSized(size, cx) {
+    this.viewSize = this.unzoomed(size);
+    if (this.isLevelShown() && !this.dive) this.panTo(this.pan.x, this.pan.y);
+    this.revealAgain();
+    cx.notify();
+  }
+
   zoomTo(next, cx) {
+    const before = this.zoomNow();
+    this.shownCard = null;
     this.zoom = next === null ? null : this.zoomWithin(next);
+    const scale = this.zoomedFrom(before);
     if (next === null) this.pan = { x: 0, y: 0 };
+    else this.panTo(this.pan.x * scale, this.pan.y * scale);
     this.moving(cx);
     cx.notify();
   }
@@ -89,20 +148,21 @@ export class Viewport {
   fitLevel(cx) {
     const whole = this.wholeNext();
     if (!whole) return this.zoomTo(null, cx);
-    Object.assign(this, whole);
+    const before = this.zoomNow();
+    Object.assign(this, whole, { shownCard: null });
+    this.zoomedFrom(before);
     this.moving(cx);
     cx.notify();
   }
 
   wheelZoom(next, around, cx) {
     const before = this.zoomNow();
+    const left = this.memo?.laid?.left ?? 0;
+    this.shownCard = null;
     this.zoom = this.zoomWithin(next);
-    if (around) {
-      const scale = this.zoom / before;
-      const left = this.memo?.laid?.left ?? 0;
-      const leftNext = Math.max(0, (this.chartWidth() - this.levelAtOne().width * this.zoom) / 2);
-      this.panTo((this.pan.x + around.x - left) * scale + leftNext - around.x, (this.pan.y + around.y) * scale - around.y);
-    }
+    const scale = this.zoomedFrom(before);
+    const at = around ?? { x: left, y: 0 };
+    this.panTo((this.pan.x + at.x - left) * scale + (this.memo?.laid?.left ?? 0) - at.x, (this.pan.y + at.y) * scale - at.y);
     const count = ++this.wheelCount;
     this.isWheeling = true;
     cx.timer.after(WHEEL_REST_MS, (cx) => {
@@ -126,6 +186,7 @@ export class Viewport {
     this.drag = { x: e.position.x, y: e.position.y, pan: { ...this.pan } };
     this.didDrag = false;
     this.isCardClick = false;
+    this.shownCard = null;
   }
 
   dragged(e, cx) {
@@ -152,6 +213,7 @@ export class Viewport {
     const height = this.unzoomed(size).height;
     if (!this.dive && Math.round(height) === Math.round(this.headingHeight ?? -1)) return;
     this.headingHeight = height;
+    this.revealAgain();
     if (!this.dive) cx.notify();
   }
 
@@ -182,6 +244,7 @@ export class Viewport {
     if (!(m.shift || m.platform) && this.memo.laid.lines) {
       if (Math.abs(dy) >= 0.5) this.wheelZoom(this.zoomNow() * Math.pow(1.0025, dy), e.local_position ?? null, cx);
     } else {
+      this.shownCard = null;
       this.panTo(this.pan.x - dx, this.pan.y - dy);
       cx.notify();
     }

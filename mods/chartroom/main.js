@@ -96,7 +96,7 @@ export default class Chartroom extends View {
     this.searchField.on("submit", (_e, cx) => this.jumpTo(this.found[this.foundCursor], cx));
     this.searchField.on("blur", (_e, cx) => this.leaveSearch(cx));
     cx.bind_keys([...SEARCH_KEYS, ...ASK_KEYS]);
-    Object.assign(this, { pan: { x: 0, y: 0 }, drag: null, didDrag: false, viewSize: null, isWheeling: false, wheelCount: 0 });
+    Object.assign(this, { pan: { x: 0, y: 0 }, drag: null, didDrag: false, shownCard: null, viewSize: null, isWheeling: false, wheelCount: 0 });
     this.isCardClick = false;
     Object.assign(this, { impact: null, impactAsked: 0, impactPlaced: new WeakMap(), statusNote: "", noteCount: 0, isKeysOpen: false });
     this.impactDirection = stored(IMPACT_WAY_SETTING, "usedBy") === "uses" ? "uses" : "usedBy";
@@ -210,6 +210,7 @@ export default class Chartroom extends View {
     this.isSaveMenuOpen = false;
     this.big = null;
     this.isOldChartShown = false;
+    this.shownCard = null;
     this.watchCount = (this.watchCount ?? 0) + 1;
     this.watched = null;
     if (view) Object.assign(this, view, { isChecked: true });
