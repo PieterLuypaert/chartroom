@@ -71,7 +71,7 @@ export function connect(files, resolve) {
       for (const to of found.files) link(file.path, to, "import", names.slice(0, 4).join(", "));
       if (found.pkg) packages.add(found.pkg);
     }
-    for (const name of file.refs ?? []) for (const to of resolve.inScope?.(file, name) ?? []) link(file.path, to, "import", name);
+    for (const name of file.refs ?? []) for (const to of resolve.inScope?.(file, name) ?? []) link(file.path, to, "import", name.split("\\").pop());
     const hosts = new Set();
     for (const request of file.requests) {
       if (request.host && !/^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/.test(request.host)) hosts.add(request.host);
@@ -79,7 +79,7 @@ export function connect(files, resolve) {
       const route = request.host && !/^(localhost|127\.0\.0\.1)$/.test(request.host) ? null : endpointFor({ ...request, file: file.path }, routes);
       if (route) link(file.path, route.file, "http", `${route.m === "ANY" ? request.m : route.m} ${route.p}`);
     }
-    const { imports, requests, mounts, prefix, refs, actions, draws, usings, declares, opens, aliases, prefixes, types, bindings, exported, passes, routers, ...kept } = file;
+    const { imports, requests, mounts, prefix, refs, actions, draws, usings, declares, opens, aliases, prefixes, types, bindings, exported, passes, routers, uses, ...kept } = file;
     return { ...kept, packages: [...packages], hosts: [...hosts], requestCount: requests.length };
   });
   return { files: out, routes, links: [...links.values()] };

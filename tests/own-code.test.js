@@ -45,3 +45,27 @@ describe("an alias no tsconfig.json names", () => {
     expect((await read({ "package.json": "{}", "src/shop/page.js": "import { cn } from '@/utils';\n", "src/shop/utils.js": "", "src/utils.js": "" })).links).toEqual(["src/shop/page.js > src/utils.js"]);
   });
 });
+
+describe("PHP classes of one namespace", () => {
+  const php = (namespace, code) => `<?php\nnamespace ${namespace};\n${code}\n`;
+  const POST = php("App\\Models", "class Post {}");
+
+  test("draw a line where one uses another", async () => {
+    const uses = ["class User { function posts() { return $this->hasMany(Post::class); } }", "class User { function add() { return new Post; } }", "class User extends Post {}", "class User { function add(Post $post) {} }", "class User { function add(): ?Post {} }", "class User { function all() { return Post::all(); } }", "class User { private readonly Post|null $post; }", "function f($x) { return $x instanceof Post; }", "class User { use Post; }", "$x = new \\App\\Models\\Post();"];
+    for (const code of uses) expect([code, (await read({ "app/Models/Post.php": POST, "app/Models/User.php": php("App\\Models", code) })).links]).toEqual([code, ["app/Models/User.php > app/Models/Post.php"]]);
+  });
+
+  test("draw none for a name in a string, a comment, the page or another namespace, or of a method", async () => {
+    for (const code of ["$x = 'Post';", '$x = "a Post";', "// new Post\n/* new Post */\n/** @see Post */", "$this->Post(); self::Post; $Post = 1;", "$x = <<<A\n  Post\n  A;", "function Post() {}", "?> <b>Post</b> <?php"]) {
+      expect([code, (await read({ "app/Models/Post.php": POST, "app/Models/User.php": php("App\\Models", code) })).links]).toEqual([code, []]);
+    }
+    expect((await read({ "app/Models/Post.php": POST, "app/Http/User.php": php("App\\Http", "class User extends Post {}") })).links).toEqual([]);
+  });
+
+  test("leave a name brought in with use to that class", async () => {
+    const files = { "composer.json": '{"autoload":{"psr-4":{"App\\\\":"app/"}}}', "app/Models/Post.php": POST, "app/Forum/Post.php": php("App\\Forum", "class Post {}"), "app/Forum/Mail/Sent.php": php("App\\Forum\\Mail", "class Sent {}") };
+    expect((await read({ ...files, "app/Forum/User.php": php("App\\Forum", "use App\\Models\\Post;\nclass User extends Post {}") })).links).toEqual(["app/Forum/User.php > app/Models/Post.php"]);
+    expect((await read({ ...files, "app/Forum/User.php": php("App\\Forum", "use App\\Models\\Post as Article;\nclass User extends Post { function a(): Article {} }") })).links).toEqual(["app/Forum/User.php > app/Forum/Post.php", "app/Forum/User.php > app/Models/Post.php"]);
+    expect((await read({ ...files, "app/Forum/User.php": php("App\\Forum", "use App\\Models;\nclass User extends Models\\Post { function a(): Mail\\Sent {} }") })).links).toEqual(["app/Forum/User.php > app/Forum/Mail/Sent.php", "app/Forum/User.php > app/Models/Post.php"]);
+  });
+});
