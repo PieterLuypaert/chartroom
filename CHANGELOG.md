@@ -58,6 +58,9 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - `a` unfolds the details before it puts the cursor in the question box. With the details folded, the keys stopped working.
 - A saved picture or web page only replaces the same view of the same chart. The answers to one question about two cards, and two projects with a chart of the same name, replaced each other's.
 - An answer that takes more than half an hour, because the computer slept meanwhile, is shown when it comes. The question said "it stopped before it was done" for good.
+- **Stop** ends a question or an explanation whose process is gone, as after a restart. It did nothing, and there was no Reply or Explain for half an hour.
+- A question stays when its process is slow to begin, and says why when it never does. It disappeared after two seconds, also when the answer did come.
+- A question asked in the side panel, and its answer, show in the full-size tab on the same chart too, and the other way round.
 
 ## [1.5.0] - 2026-12-24
 

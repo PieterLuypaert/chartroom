@@ -1209,8 +1209,8 @@ describe("questions and explanations stay on the chart they are about", () => {
     await go(panel, FERRY);
     await goOn();
     await go(panel, HERE);
-    expect(panel.asks.map((one) => one.question)).toEqual(["Which tides?"]);
-    const { id } = panel.asks[0];
+    expect(panel.asks.map((one) => one.question)).toEqual(["Why?", "Which tides?"]);
+    const { id } = panel.asks[1];
     answers[FIND_ASKS]["/code/tide"] = { ...said, id: String(Date.now()), card: null, focus: null, question: "Why?", status: "asking", startedAt: before(0) };
     panel.loadAsks(cx);
     await settle();

@@ -1,15 +1,14 @@
 import { exec, notify } from "herdr";
 import { cardIdOn, isExplanationCurrent } from "./level-model.js";
 import { MODELS } from "./models.js";
-import { asksFor, asksFrom, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK } from "./find.js";
-import { ASK_MODEL, isFar, store } from "./shared.js";
+import { asksFor, asksFrom, END_ASK, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK, WHY_NOT_ASKED } from "./find.js";
+import { ASK_MODEL, isFar, isOpen, store } from "./shared.js";
 import { suggestionsFor } from "./asking-view.js";
 import { conversationsOf } from "./conversations.js";
 import { waitFor } from "./lookout.js";
-import { settled } from "./ready.js";
+import { NOT_BEGUN, settled, START_MS } from "./ready.js";
 
 const ASK_POLL_MS = 1500;
-const START_MS = 20 * 1000;
 const ARRIVE_MS = 40;
 const QUESTION_ROWS = 5;
 const NEWEST_ANSWER = 2;
@@ -19,6 +18,14 @@ const isKept = (chart, card, record) => record?.card === card && (record.status 
 const asksIn = async (folder) => asksFrom((await exec("sh", ["-c", FIND_ASKS, "asks", folder])).stdout).map((one) => settled(one));
 
 const explanationIn = async (folder, card) => settled(asksFrom((await exec("sh", ["-c", FIND_EXPLAIN, "explain", folder, explainKey(card)])).stdout)[0] ?? null);
+
+const whyNotBegun = async (folder, id) => (await exec("sh", ["-c", WHY_NOT_ASKED, "why", folder, id])).stdout.trim() || NOT_BEGUN;
+
+const neverBegan = (one) => one.isUnasked && one.status === "asking" && Date.now() - (one.sentAt ?? Infinity) >= START_MS;
+
+// How often something was asked or stopped on a chart, for the other panels and tabs that show it.
+const told = new Map();
+const tell = (folder) => told.set(folder, (told.get(folder) ?? 0) + 1);
 
 const makingKey = (folder, card) => `${folder}:${card}`;
 
@@ -49,9 +56,14 @@ export class Asking {
       this.asks = [];
       return;
     }
+    this.toldHere = told.get(folder);
+    const turn = (this.askTurn = (this.askTurn ?? 0) + 1);
     cx.spawn(async (cx) => {
       try {
         const asks = await asksIn(folder);
+        const lost = this.asks.filter((one) => neverBegan(one) && !asks.some(({ id }) => id === one.id));
+        const reasons = await Promise.all(lost.map((one) => whyNotBegun(folder, one.id)));
+        lost.forEach((one, at) => this.changeAsk(folder, one.id, { status: "failed", error: reasons[at] }));
         if (this.folder !== folder || this.chartOn !== chartOn) return;
         const waited = new Set(this.asks.filter((one) => one.status === "asking").map((one) => one.id));
         this.asks = withUnasked(asks, this.asks.filter((one) => one.isUnasked));
@@ -61,12 +73,17 @@ export class Asking {
           this.waitingFor = null;
           if (answered.status === "done") this.shownAnswer = answered.id;
         }
-        if (this.asks.some((one) => one.status === "asking")) cx.timer.after(ASK_POLL_MS, (cx) => this.loadAsks(cx));
+        if (this.asks.some((one) => one.status === "asking")) cx.timer.after(ASK_POLL_MS, (cx) => turn === this.askTurn && this.loadAsks(cx));
       } catch (error) {
         console.log(`chartroom: the answers in ${folder} could not be read: ${error.message ?? error}`);
       }
       cx.notify();
     });
+  }
+
+  hearAsks(cx) {
+    const { folder } = this;
+    if (isOpen() && folder && folder === this.asksFolder && !this.asksOn && this.toldHere !== told.get(folder)) this.loadAsks(cx);
   }
 
   submitted(e, cx) {
@@ -92,7 +109,8 @@ export class Asking {
         const since = Date.now();
         const started = await exec("sh", ["-c", START_ASK, "ask", folder, await this.script("ask.js"), id, JSON.stringify(asked)]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
-        this.changeAsk(folder, id, { isUnasked: false });
+        this.changeAsk(folder, id, { sentAt: since });
+        tell(folder);
         waitFor({ kind: "ask", folder, label, id, question, card, focus, since });
         cx.timer.after(ASK_POLL_MS, (cx) => this.loadAsks(cx));
       } catch (error) {
@@ -121,7 +139,10 @@ export class Asking {
   stopAsk(one, cx) {
     const folder = this.folder;
     cx.spawn(async (cx) => {
-      await this.stopReading(one.pid ?? (await asksIn(folder)).find((other) => other.id === one.id)?.pid);
+      const kept = one.pid ? one : (await asksIn(folder)).find((other) => other.id === one.id);
+      const isStopped = await this.stopReading(kept?.pid, folder, `asks/${one.id}`);
+      if (!isStopped && !kept) this.changeAsk(folder, one.id, { status: "stopped" });
+      tell(folder);
       this.loadAsks(cx);
     });
   }
@@ -130,7 +151,7 @@ export class Asking {
     const { folder, explanation: one } = this;
     if (one?.status !== "asking") return;
     cx.spawn(async (cx) => {
-      const isStopped = await this.stopReading(one.pid ?? (await explanationIn(folder, one.card))?.pid);
+      const isStopped = await this.stopReading(one.pid ?? (await explanationIn(folder, one.card))?.pid, folder, `explains/${explainKey(one.card)}`);
       if (!isStopped) return;
       this.readingEnded(folder, one.card);
       if (this.folder !== folder) return;
@@ -139,11 +160,13 @@ export class Asking {
     });
   }
 
-  async stopReading(pid) {
-    if (!pid) return false;
-    const stopped = await exec("sh", ["-c", STOP_ASK, "stop", String(pid)]);
-    if (stopped.code !== 0) console.log(`chartroom: ${stopped.stderr.trim()}`);
-    return stopped.code === 0;
+  async stopReading(pid, folder, record) {
+    if (pid) {
+      const stopped = await exec("sh", ["-c", STOP_ASK, "stop", String(pid)]);
+      if (stopped.code === 0) return true;
+      console.log(`chartroom: ${stopped.stderr.trim()}`);
+    }
+    return (await exec("sh", ["-c", END_ASK, "end", folder, record])).code === 0;
   }
 
   askedHere() {
