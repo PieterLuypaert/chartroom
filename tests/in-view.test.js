@@ -310,3 +310,25 @@ describe("with Herdr zoomed in", () => {
     expect(under()).toBeCloseTo(before, 6);
   });
 });
+
+describe("a card found with Find on the level in view", () => {
+  test("keeps the zoom, and moves nothing when it is in view", () => {
+    opened(NARROW, { detailsFolded: false });
+    panel.zoomTo(1.4, cx);
+    panel.panTo(0, 600);
+    const { pan } = panel;
+    const { id } = draw().cards.find((card) => isWhole(card.id));
+    panel.jumpTo({ focus: "api", ref: id }, cx);
+    expect([panel.selected, panel.pan, panel.zoomNow()]).toEqual([id, pan, 1.4]);
+    panel.jumpTo({ focus: "api", ref: LAST }, cx);
+    expect([panel.selected, isWhole(LAST), panel.zoomNow()]).toEqual([LAST, true, 1.4]);
+  });
+
+  test("unfolds the details, and is a step to go back from", () => {
+    opened(NARROW, { selected: "f:api/file00.ts" });
+    panel.jumpTo({ focus: "api", ref: "f:api/file02.ts" }, cx);
+    expect(panel.detailsFolded).toBe(false);
+    panel.travel(-1, cx);
+    expect([panel.focus, panel.selected]).toEqual(["api", "f:api/file00.ts"]);
+  });
+});
