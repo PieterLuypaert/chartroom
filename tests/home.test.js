@@ -3199,6 +3199,18 @@ describe("a project opened from home, seen from more than one folder", () => {
     expect(panel.focus).toBe("site");
   });
 
+  test("stays on the level in view for a message about its chart, also in the side panel", async () => {
+    const panel = await opened();
+    await goTo(panel, "api");
+    press(panel, "h");
+    await settle();
+    await openCard(panel, "/code/tide");
+    await goTo(panel, "site");
+    panel.openGoal({ kind: "chart", folder: "/code/tide", label: "Tide tables", focus: null, card: null }, cx);
+    await settle();
+    expect([panel.isHome, panel.chart.name, panel.focus]).toEqual([false, "Tide tables", "site"]);
+  });
+
   test("shows its newest chart on that level when it was updated meanwhile", async () => {
     const panel = await opened();
     await goTo(panel, "site");
