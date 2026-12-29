@@ -142,6 +142,25 @@ describe("saving the level in view", () => {
     expect(readFileSync(join(folder, "tide-tables-whole-app-uses-server.svg"), "utf8")).toContain("What Server relies on");
   });
 
+  test("keeps the answers to one question about two cards apart, and each replaces its own", async () => {
+    const ask = (id, card) => ({ id, card, question: "How does it work?" });
+    const saved = "tide-tables-whole-app-answer-how-does-it-work";
+    Object.assign(panel, { asks: [ask("1", "n:api"), ask("2", "n:site")] });
+    for (const [selected, shownAnswer] of [["n:api", "1"], ["n:site", "2"], ["n:api", "1"], ["n:site", "2"]]) {
+      Object.assign(panel, { selected, shownAnswer });
+      await save();
+    }
+    expect(files()).toEqual(named(saved, `${saved}-2`));
+  });
+
+  test("keeps the pictures of two projects with a chart of the same name apart, also on two machines", async () => {
+    for (const [at, on] of [["/code/tide", null], ["/code/tide-fix", null], ["/code/tide", "laptop"], ["/code/tide", null]]) {
+      Object.assign(panel, { folder: at, chartOn: on });
+      await save();
+    }
+    expect(files()).toEqual(named("tide-tables-whole-app", "tide-tables-whole-app-2", "tide-tables-whole-app-3"));
+  });
+
   test("keeps a picture with what is new apart from one without", async () => {
     panel.chart = readChart(JSON.stringify({ ...raw, changes: [{ p: "api/src/index.ts", c: "changed" }] }));
     panel.view = () => ({ level: levelOf(panel.chart, panel.focus), elk: layouts[String(panel.focus)], laid: { lines: [], cards: [{}] } });

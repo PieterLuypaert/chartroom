@@ -5,7 +5,7 @@ import { elkLevel } from "./layout.js";
 import { levelInSlices } from "./level-model.js";
 import { cardNumbers, listedLevelOf, pageInSlices, pageWords, partsWithLevel } from "./page.js";
 import { liveLevelInSlices } from "./picture.js";
-import { iconsFor, markFor, pictureName, tellSaved } from "./saving.js";
+import { iconsFor, markFor, pictureName, projectKeyOf, tellSaved } from "./saving.js";
 import { SAVE_WAYS } from "./saving-view.js";
 import { pauseOn } from "./shared.js";
 import { plural } from "./ui-kit.js";
@@ -74,13 +74,14 @@ export class PageSaving {
   savePage(cx) {
     if (!this.isAskingPage()) return;
     const { chart } = this;
+    const project = projectKeyOf(this);
     const saving = { name: chart.name, done: 0, total: partsWithLevel(chart).length };
     Object.assign(this, { pageAsked: null, savingPage: saving });
     cx.notify();
     cx.spawn(async (cx) => {
       try {
         const folder = await pickFolder({ prompt: "Save here" });
-        if (folder) await this.writePage({ t: { ...theme() }, chart, saving, folder }, cx);
+        if (folder) await this.writePage({ t: { ...theme() }, chart, project, saving, folder }, cx);
       } catch (error) {
         notify({ title: "Chartroom", body: `The web page could not be saved: ${error.message ?? error}`, level: "error" });
       } finally {
@@ -90,7 +91,7 @@ export class PageSaving {
     });
   }
 
-  async writePage({ t, chart, saving, folder }, cx) {
+  async writePage({ t, chart, project, saving, folder }, cx) {
     const pause = pauseOn(cx);
     const [view, style] = await Promise.all(["view.js", "style.css"].map(async (name) => {
       const path = await this.script(`page/${name}`);
@@ -99,7 +100,7 @@ export class PageSaving {
       return text;
     }));
     const drawn = await this.drawLevels({ t, chart, saving, pause }, cx);
-    const mark = markFor([chart.name, "web page"]);
+    const mark = markFor([project, chart.name, "web page"]);
     const html = await pageInSlices({ t, chart, ...drawn, view, style, savedAt: Date.now(), mark, nonce: nonceOf() }, pause);
     const path = await this.putPage(html, `${folder}/${pictureName([chart.name, "chart"])}`, mark);
     const listed = drawn.levels.filter((one) => !one.isDrawn).length;

@@ -144,6 +144,14 @@ describe("saving the page", () => {
     expect(page().length).toBeLessThan(before.length);
   });
 
+  test("keeps the pages of two projects with a chart of the same name apart, and each replaces its own", async () => {
+    for (const at of ["/code/tide", "/code/tide-fix", "/code/tide"]) {
+      panel.folder = at;
+      await save();
+    }
+    expect(files()).toEqual(["tide-tables-chart-2.html", "tide-tables-chart.html"]);
+  });
+
   test("leaves a page of someone else, a link and a folder with that name alone", async () => {
     writeFileSync(join(folder, "tide-tables-chart.html"), "<p>mine</p>");
     await save();
