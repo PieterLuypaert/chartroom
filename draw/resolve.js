@@ -44,7 +44,7 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
   const resolve = (file, spec, names = []) => {
     if (file.lang === "js") return resolveJs(file, spec, jsFile, around(aliases, file.path), around(apps, file.path));
     if (file.lang === "python") return resolvePython(file, spec, pythonModules, names);
-    if (file.lang === "go") return resolveGo(spec, goDirs, around(goModules, file.path)[0]);
+    if (file.lang === "go") return resolveGo(file, spec, goDirs, goModules);
     if (file.lang === "php") return resolvePhp(spec, paths, around(psr4, file.path));
     if (file.lang === "jvm") return resolveJvm(file, spec, jvm, index);
     if (file.lang === "rust") return resolveRust(file, spec, rust);

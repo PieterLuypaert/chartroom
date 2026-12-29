@@ -1,16 +1,26 @@
 import { joinPath } from "./paths.js";
 import { packageOf } from "./packages.js";
 
-export function goModuleOf(goModText, dir) {
+const REPLACED = /^(?:replace\s+|[ \t]+)(\S+)(?:\s+v\S+)?\s+=>\s+(\.\.?\/\S*)/gm;
+
+// A replace gives a folder the name it is imported by, whatever the go.mod there says.
+export function goModulesOf(goModText, dir) {
   const module = /^module\s+(\S+)/m.exec(goModText)?.[1];
-  return module ? { dir, module } : null;
+  if (!module) return [];
+  return [{ dir, module }, ...[...goModText.matchAll(REPLACED)].map((m) => ({ dir: joinPath(dir, m[2]), module: m[1], replacedIn: dir }))];
 }
 
-export function resolveGo(spec, goDirs, found) {
-  const module = found?.module;
-  if (module && (spec === module || spec.startsWith(`${module}/`))) {
-    const dir = joinPath(found.dir, spec.slice(module.length + 1));
-    return { files: goDirs.get(dir) ?? [], pkg: null };
-  }
-  return { files: [], pkg: packageOf(spec, "go") };
+const isIn = (path, dir) => !dir || path.startsWith(`${dir}/`);
+
+function moduleOf(file, spec, modules) {
+  const known = modules.filter((one) => (spec === one.module || spec.startsWith(`${one.module}/`)) && (one.replacedIn === undefined || isIn(file.path, one.replacedIn)));
+  const nearness = (one) => (one.replacedIn !== undefined ? Infinity : isIn(file.path, one.dir) ? one.dir.length + 1 : 0);
+  return known.reduce((best, one) => (!best || one.module.length > best.module.length || (one.module.length === best.module.length && nearness(one) > nearness(best)) ? one : best), null);
+}
+
+export function resolveGo(file, spec, goDirs, modules) {
+  const found = moduleOf(file, spec, modules);
+  const files = found && goDirs.get(joinPath(found.dir, spec.slice(found.module.length + 1)));
+  const isOutside = !found || (!files && found.replacedIn !== undefined);
+  return { files: files ?? [], pkg: isOutside ? packageOf(spec, "go") : null };
 }
