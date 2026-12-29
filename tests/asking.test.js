@@ -62,6 +62,7 @@ const answersTo = {
   [FIND_EXPLAIN]: ([, key]) => (explains.has(key) ? JSON.stringify(explains.get(key)) : ""),
   [START_ASK]: () => "started",
   [STOP_ASK]: () => "",
+  [WHY_NOT_ASKED]: () => "",
 };
 const ranScript = (script) => ran.filter((one) => one.script === script).map((one) => one.args);
 
@@ -676,13 +677,49 @@ describe("an explanation", () => {
     expect(panel.explanation).toMatchObject({ status: "done", answer: "It answers." });
   });
 
-  test("one that never starts is given up", async () => {
+  test("one that never starts is given up, with the reason from its log", async () => {
+    answersTo[WHY_NOT_ASKED] = ([, key]) => (key === explainKey(API) ? "ENOSPC: no space left on device" : "");
     await start();
     await pass(15 * 1000);
     expect(panel.explanation.status).toBe("asking");
     await pass(10 * 1000);
-    expect(panel.explanation).toEqual({ card: API, status: "none" });
+    answersTo[WHY_NOT_ASKED] = () => "";
+    expect(panel.explanation).toEqual({ card: API, status: "failed", error: "ENOSPC: no space left on device" });
     expect(timers).toEqual([]);
+  });
+
+  const LIMIT = "Your Claude's usage limit was reached. It resets at 3pm.";
+  const offered = () => [wordsIn(withId(details(), "explain"))[0], wordsIn(details()).find((words) => words.startsWith("Not explained"))];
+
+  test("that fails says why beside Try again, also when you come back to its card", async () => {
+    await start();
+    explaining(API);
+    await pass(POLL);
+    explaining(API, { status: "failed", error: LIMIT });
+    await pass(POLL);
+    expect(offered()).toEqual(["Try again", `Not explained: ${LIMIT}`]);
+    expect([...panel.cardsRead()]).toEqual([]);
+    await pick(SITE);
+    expect(offered()).toEqual(["Explain", undefined]);
+    await pick(API);
+    expect(offered()).toEqual(["Try again", `Not explained: ${LIMIT}`]);
+    click(details(), "explain", cx);
+    await settle();
+    expect(panel.explanation).toEqual({ card: API, status: "asking" });
+    await pass(POLL);
+    expect(panel.explanation.status).toBe("asking");
+    explained(API);
+    await pass(POLL);
+    expect(panel.explanation.status).toBe("done");
+  });
+
+  test("that you stopped, or that is about an older chart, goes back to Explain", async () => {
+    explaining(API, { status: "stopped" });
+    await pick(API);
+    expect(offered()).toEqual(["Explain", undefined]);
+    explaining(API, { status: "done", answer: "Old.", cards: [], chart: "older" });
+    await pick(API);
+    expect(offered()).toEqual(["Explain", undefined]);
   });
 });
 

@@ -15,6 +15,11 @@ const NEWEST_ANSWER = 2;
 
 const isKept = (chart, card, record) => record?.card === card && (record.status === "asking" || (record.status === "done" && isExplanationCurrent(chart, record)));
 
+function explanationFrom(chart, card, record) {
+  if (isKept(chart, card, record)) return record;
+  return record?.card === card && record.status === "failed" ? { card, status: "failed", error: record.error } : { card, status: "none" };
+}
+
 const asksIn = async (folder) => asksFrom((await exec("sh", ["-c", FIND_ASKS, "asks", folder])).stdout).map((one) => settled(one));
 
 const explanationIn = async (folder, card) => settled(asksFrom((await exec("sh", ["-c", FIND_EXPLAIN, "explain", folder, explainKey(card)])).stdout)[0] ?? null);
@@ -288,7 +293,7 @@ export class Asking {
           return;
         }
         if (!isAsked) {
-          if (isShown()) this.explanation = { card, status: "none" };
+          if (isShown()) this.explanation = explanationFrom(chart, card, record);
           return;
         }
         if (isShown()) this.explanation = { card, status: "asking" };
@@ -328,15 +333,18 @@ export class Asking {
         const record = await explanationIn(asked.folder, card);
         if (!isFollowed()) return;
         const since = asked.reading.get(card);
-        const isStarting = since && Date.now() - since < START_MS && (!record || Date.parse(record.startedAt) < since);
+        const isUnbegun = since && (!record || Date.parse(record.startedAt) < since);
+        const isStarting = isUnbegun && Date.now() - since < START_MS;
         if (isStarting || record?.status === "asking") {
           if (!isStarting && isHere()) this.explanation = record;
           this.readExplaining(card, asked, cx);
           return;
         }
+        const why = isUnbegun ? await whyNotBegun(asked.folder, explainKey(card)) : null;
+        if (!isFollowed()) return;
         this.readingEnded(asked.folder, card);
-        if (isHere()) this.explanation = isKept(this.chart, card, record) ? record : { card, status: "none" };
-        if (record?.status === "done") this.arrived(card, card, cx);
+        if (isHere()) this.explanation = why ? { card, status: "failed", error: why } : explanationFrom(this.chart, card, record);
+        if (!isUnbegun && record?.status === "done") this.arrived(card, card, cx);
       } catch (error) {
         if (!isFollowed()) return;
         this.readingEnded(asked.folder, card);
