@@ -51,6 +51,17 @@ describe("searchChart", () => {
     expect(searchChart(many, "Start 12")[0].label).toBe("Start 12");
   });
 
+  test("puts a file whose file name is typed exactly right after a whole path and a name", () => {
+    const beside = ["create", "delete", "update", "find", "list", "invite", "block", "merge", "export", "import", "verify", "notify", "archive", "restore", "search", "lock", "unlock", "rename", "ban", "sync", "count"];
+    const file = (p, name) => ({ p, n: "users", name, d: "" });
+    const files = [...beside.map((one) => file(`src/actions/${one}-user.ts`, `${one} one`)), file("src/models/user.ts", "Everyone with an account"), file("src/user.ts/notes.ts", "user.ts and more"), file("a/User.ts", "The person who signs in to the app")];
+    const first = (more, query) => searchChart(searchIndexOf(readChart(JSON.stringify({ schema: "chartroom/chart@1", nodes: [{ id: "users", parent: null, label: "Users" }], files: [...files, ...more], routes: [], links: [] }))), query).map((one) => one.ref);
+    expect(first([], "user.ts").slice(0, 3)).toEqual(["f:src/models/user.ts", "f:a/User.ts", "f:src/user.ts/notes.ts"]);
+    expect(first([], "USER.ts")[0]).toBe("f:src/models/user.ts");
+    expect(first([file("user.ts", "Where all that there is to know about a user is kept"), file("z.ts", "user.ts")], "user.ts").slice(0, 3)).toEqual(["f:z.ts", "f:user.ts", "f:src/models/user.ts"]);
+    expect(first([], "models/user.ts")).toEqual(["f:src/models/user.ts"]);
+  });
+
   test("lists at most twenty", () => {
     const files = Array.from({ length: 30 }, (_, at) => ({ p: `ports/port-${at}.ts`, n: "ports", name: `Port ${at}`, d: "" }));
     const many = readChart(JSON.stringify({ schema: "chartroom/chart@1", nodes: [{ id: "ports", parent: null, label: "Ports" }], files, links: [] }));
