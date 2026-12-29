@@ -197,11 +197,22 @@ export function asksFor(asks, { focus = null, card = null }) {
   return asks.filter((one) => !one.card && (one.focus ?? null) === focus);
 }
 
-export const CHANGED = `root=$1; chart=$2; shift 2; commits=0; files=0;
-while [ $# -ge 2 ]; do d="$root\${1:+/$1}"; h=$2; shift 2;
-  n=$(git -C "$d" rev-list --count "$h..HEAD" 2>/dev/null) || n=1;
-  f=$(git -C "$d" status --porcelain 2>/dev/null | cut -c4- | while IFS= read -r p; do case "$p" in (.chartroom*) ;; (*) if [ "$d/$p" -nt "$chart" ]; then echo x; fi ;; esac; done | wc -l | tr -d " ");
+// A line for each file that is gone, as only the chart knows whether it had it, and then the commits and the files changed since.
+export const CHANGED = `root=$1; chart=$2; shift 2; commits=0; files=0; export LC_ALL=C;
+while [ $# -ge 2 ]; do d="$root\${1:+/$1}"; at="\${1:+$1/}"; h=$2; shift 2;
+  n=$(git -C "$d" rev-list --count "$h..HEAD" -- . 2>/dev/null) || n=1;
+  if [ "$n" = 0 ] && ! git -C "$d" diff --quiet "$h" HEAD -- . 2>/dev/null; then n=$(git -C "$d" rev-list --count "HEAD..$h" -- .); [ "$n" != 0 ] || n=1; fi;
+  top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null); in=$(git -C "$d" rev-parse --show-prefix 2>/dev/null);
+  found=$(git -C "$d" -c status.renames=false status --porcelain -z --untracked-files=all -- . 2>/dev/null | tr "\\0\\n" "\\n?" | cut -b4- | while IFS= read -r p; do case "$p" in (.chartroom*|*/.chartroom*|*/) ;; (*)
+    if [ ! -e "$top/$p" ] && [ ! -L "$top/$p" ]; then printf "gone %s\\n" "$at\${p#"$in"}"; elif [ "$top/$p" -nt "$chart" ]; then echo changed; fi ;; esac; done);
+  f=$(printf "%s\\n" "$found" | grep -c "^changed$"); printf "%s\\n" "$found" | sed -n "s/^gone //p";
   commits=$((commits + n)); files=$((files + f)); done; echo "$commits $files"`;
+
+export function changedFrom(stdout, chart) {
+  const lines = stdout.trimEnd().split("\n");
+  const [commits, files] = lines.pop().split(" ").map(Number);
+  return { commits: commits || 0, files: (files || 0) + lines.filter((path) => chart.files.has(path)).length };
+}
 
 export function explainKey(card) {
   let hash = 0x811c9dc5;

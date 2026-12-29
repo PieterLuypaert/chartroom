@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asksFor, asksFrom, CHANGED, chartedFrom, chartInParts, endedFrom, FIND_ASKS, FIND_CHARTS, FIND_ENDED, FIND_HOME, FIND_MAP, fromScratchWords, homeFrom, INLINE_BYTES, SAME_ROOT, mapFrom, START_ASK, START_DRAW, STOP_ASK, STOP_DRAW } from "../mods/chartroom/find.js";
+import { asksFor, asksFrom, CHANGED, changedFrom, chartedFrom, chartInParts, endedFrom, FIND_ASKS, FIND_CHARTS, FIND_ENDED, FIND_HOME, FIND_MAP, fromScratchWords, homeFrom, INLINE_BYTES, SAME_ROOT, mapFrom, START_ASK, START_DRAW, STOP_ASK, STOP_DRAW } from "../mods/chartroom/find.js";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-")));
 const write = (path, text) => {
@@ -260,6 +260,89 @@ describe("CHANGED", () => {
 
   test("counts a head git no longer knows as a commit", () => {
     expect(sh(CHANGED, repo, chartFile, "", "0000000000000000000000000000000000000000").stdout).toBe("1 1\n");
+  });
+});
+
+describe("CHANGED, one change at a time", () => {
+  const who = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  const FILES = ["plain.ts", "with space.ts", "café.ts", "app/a.ts", "app/b.ts", "other/c.ts"];
+  let count = 0;
+  let repo;
+  const git = (...args) => Bun.spawnSync(["git", "-C", repo, ...args], { env: { ...process.env, ...who } }).stdout.toString().trim();
+  const edit = (path, year = 2030) => {
+    write(join(repo, path), `changed ${count++}`);
+    Bun.spawnSync(["touch", "-t", `${year}01010000`, join(repo, path)]);
+  };
+  const commit = (path) => (edit(path, 2021), git("add", "."), git("commit", "-q", "-m", path));
+  const charted = (folder = "", files = FILES) => {
+    write(join(repo, folder, ".chartroom", "chart.json"), "{}");
+    write(join(repo, folder, ".chartroom", ".gitignore"), "*\n");
+    const chart = { files: new Map(files.map((path) => [path, {}])) };
+    const head = git("rev-parse", "HEAD");
+    return () => changedFrom(sh(CHANGED, join(repo, folder), join(repo, folder, ".chartroom", "chart.json"), "", head).stdout, chart);
+  };
+  const started = () => {
+    repo = project(`changed-${count++}`, {});
+    git("init", "-q", "-b", "main");
+    for (const path of FILES) edit(path, 2020);
+    git("add", ".");
+    git("commit", "-q", "-m", "all");
+  };
+
+  const rows = {
+    "an edited file": [() => edit("plain.ts"), { commits: 0, files: 1 }],
+    "an edited file with a space in its name": [() => edit("with space.ts"), { commits: 0, files: 1 }],
+    "an edited file with an accent in its name": [() => edit("café.ts"), { commits: 0, files: 1 }],
+    "a deleted file": [() => rmSync(join(repo, "plain.ts")), { commits: 0, files: 1 }],
+    "a deleted file with an accent in its name, taken out of git too": [() => git("rm", "-q", "café.ts"), { commits: 0, files: 1 }],
+    "a renamed file": [() => git("mv", "plain.ts", "new name.ts"), { commits: 0, files: 1 }],
+    "a file in a folder that is not in git yet": [() => (edit("jobs/run.ts"), edit("jobs/deep/er.ts")), { commits: 0, files: 2 }],
+    "a commit": [() => commit("plain.ts"), { commits: 1, files: 0 }],
+    "nothing": [() => {}, { commits: 0, files: 0 }],
+  };
+  for (const [name, [change, expected]] of Object.entries(rows)) {
+    test(`sees ${name}`, () => {
+      started();
+      const changed = charted();
+      change();
+      expect(changed()).toEqual(expected);
+    });
+  }
+
+  test("sees an older branch checked out, and a commit thrown away", () => {
+    started();
+    git("switch", "-q", "-c", "feature");
+    commit("app/a.ts");
+    commit("app/b.ts");
+    const changed = charted();
+    git("switch", "-q", "main");
+    expect(changed()).toEqual({ commits: 2, files: 0 });
+    git("switch", "-q", "feature");
+    expect(changed()).toEqual({ commits: 0, files: 0 });
+    git("reset", "-q", "--hard", "HEAD~1");
+    expect(changed()).toEqual({ commits: 1, files: 0 });
+  });
+
+  test("does not count what changed or went before the chart was written", () => {
+    started();
+    edit("app/a.ts", 2020);
+    edit("jobs/old.ts", 2020);
+    rmSync(join(repo, "plain.ts"));
+    expect(charted("", [...FILES.filter((path) => path !== "plain.ts"), "jobs/old.ts"])()).toEqual({ commits: 0, files: 0 });
+  });
+
+  test("counts only what is in its folder for a chart of a folder inside a repository", () => {
+    started();
+    const changed = charted("app", ["a.ts", "b.ts"]);
+    edit("other/c.ts");
+    commit("other/c.ts");
+    rmSync(join(repo, "plain.ts"));
+    expect(changed()).toEqual({ commits: 0, files: 0 });
+    edit("app/a.ts");
+    rmSync(join(repo, "app/b.ts"));
+    expect(changed()).toEqual({ commits: 0, files: 2 });
+    commit("app/a.ts");
+    expect(changed().commits).toBe(1);
   });
 });
 

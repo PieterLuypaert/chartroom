@@ -51,6 +51,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A card found with `/`, picked with the arrow keys, or opened from a row in the details or a message comes in view. It could be far below.
 - The wheel keeps what is under the pointer in its place at the end of a level too. The chart jumped there.
 - The first click on a row in the details works after you dragged the chart.
+- The strip above a chart and **Update** see every change in the code: files with a space or an accent in their name, renamed and deleted files, files in a new folder, and an older branch or commit checked out. The chart counted as current. For a folder inside a repository only changes in that folder count.
 
 ## [1.5.0] - 2026-12-24
 

@@ -1,7 +1,7 @@
 import { appHome, exec, notify, watchFolder } from "herdr";
 import { isLevelReady, levelInSlices } from "./level-model.js";
 import { readChartInSlices } from "./model.js";
-import { BIG_FILES, CHANGED, chartInParts, COUNT_FILES, FIND_MAP, mapFrom, START_DRAW, STOP_DRAW } from "./find.js";
+import { BIG_FILES, CHANGED, changedFrom, chartInParts, COUNT_FILES, FIND_MAP, mapFrom, START_DRAW, STOP_DRAW } from "./find.js";
 import { DRAW_WAYS } from "./drawing.js";
 import { cursorAfter, NO_ROW } from "./dropdown.js";
 import { isUnfinished } from "./drawing-model.js";
@@ -143,8 +143,7 @@ export class Charting {
       try {
         const result = await exec("sh", ["-c", CHANGED, "changed", folder, file, ...repos.flatMap((repo) => [repo.path ?? "", repo.head])], { on: this.place?.on });
         if (result.code !== 0 || this.chart !== chart) return;
-        const [commits, files] = result.stdout.trim().split(" ").map(Number);
-        this.changed = { commits: commits || 0, files: files || 0 };
+        this.changed = changedFrom(result.stdout, chart);
       } catch (error) {
         console.log(`chartroom: could not tell what changed in ${folder}: ${error.message ?? error}`);
       }
