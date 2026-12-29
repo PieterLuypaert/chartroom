@@ -2063,6 +2063,17 @@ describe("opening from home", () => {
       expect(nowOn(panel)).toEqual([false, "/code/tide", "Tide tables"]);
     });
 
+    for (const cwd of ["/code/ferry", "/code/tide/tools/buoys"]) {
+      test(`a notification about it opens it on its card, coming from ${cwd}`, async () => {
+        terminalIn(cwd);
+        const panel = await ready();
+        terminalIn("/code/tide/tools/buoys");
+        panel.openGoal({ kind: "explain", folder: "/code/tide", label: "Tide tables", focus: "api", card: "n:api.routes" }, cx);
+        await settle();
+        expect([...nowOn(panel), panel.focus, panel.selected, panel.goal]).toEqual([false, "/code/tide", "Tide tables", "api", "n:api.routes", null]);
+      });
+    }
+
     for (const [what, repos] of [["", []], [", also in one repository", ["/code/tide"]]]) {
       test(`a click before the terminal's chart is read opens it too${what}`, async () => {
         roots(...repos);

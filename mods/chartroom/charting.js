@@ -37,7 +37,7 @@ export class Charting {
         await this.read(context, place, cx);
         if (context === this.context) {
           this.isChecked = true;
-          this.wasRead(context, cx);
+          if (!this.aim) this.wasRead(context, cx);
         }
       } catch (error) {
         if (context === this.context) {
