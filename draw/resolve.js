@@ -6,6 +6,7 @@ import { appsIn, resolveJs } from "./resolve/js.js";
 import { jvmIndex, jvmName, jvmTypesOf, resolveJvm } from "./resolve/jvm.js";
 import { around, dirOf, lookUp, namesIndex, push } from "./resolve/paths.js";
 import { resolvePhp } from "./resolve/php.js";
+import { phpClasses, phpName } from "./resolve/php-names.js";
 import { pythonIndex, resolvePython } from "./resolve/python.js";
 import { resolveRuby, rubyIndex } from "./resolve/ruby.js";
 import { resolveRust } from "./resolve/rust.js";
@@ -39,6 +40,7 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
   const index = namesIndex(files, (file) => [...ruby.loadedAs(file), ...swift.typesOf(file), ...jvmTypesOf(file)]);
   const elixirRoots = new Set(files.filter((file) => file.lang === "elixir").flatMap((file) => (file.declares ?? []).map((name) => name.split(".")[0])));
   const csharp = csharpScopes(files, csprojs);
+  const php = phpClasses(files);
   const resolve = (file, spec, names = []) => {
     if (file.lang === "js") return resolveJs(file, spec, jsFile, around(aliases, file.path), around(apps, file.path));
     if (file.lang === "python") return resolvePython(file, spec, pythonModules, names);
@@ -58,6 +60,7 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
     if (file.lang === "ruby") return ruby.appOf(file) === null ? [] : lookUp(index, file, name, [...(file.opens ?? []), ""], "::");
     if (file.lang === "elixir") return elixirName(file, name, index);
     if (file.lang === "swift") return swiftName(file, name, index, swift);
+    if (file.lang === "php") return phpName(file, name, php);
     if (file.lang === "jvm") return jvmName(file, name, index);
     return [];
   };

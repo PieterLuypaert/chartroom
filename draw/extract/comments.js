@@ -12,3 +12,6 @@ export const withoutGoComments = (text) => text.replace(GO, (whole, comment) => 
 
 // Symfony reads @Route in a doc comment, but no attribute there.
 export const withoutPhpComments = (text) => text.replace(PHP, (whole, _quote, _name, comment) => (comment ? blank(comment) : whole.startsWith("/**") ? whole.replaceAll("#[", "  ") : whole));
+
+// The code alone, without the page around it, for the names it writes. A string leaves an empty one.
+export const phpCode = (text) => text.replace(PHP, (whole) => (/^(?:["']|<<<)/.test(whole) ? "''" : " "));
