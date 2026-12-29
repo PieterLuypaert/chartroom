@@ -18,6 +18,10 @@ if (isPast(process.env.FAKE_CLAUDE_LIMIT_AFTER) || (process.env.FAKE_CLAUDE_LIMI
   console.log(JSON.stringify({ type: "result", subtype: "success", is_error: true, result: "You've hit your session limit · resets 3pm (Europe/Brussels)" }));
   process.exit(1);
 }
+if (isPast(process.env.FAKE_CLAUDE_BUSY_AFTER)) {
+  console.error("API Error: 529 Overloaded");
+  process.exit(1);
+}
 if (isPast(process.env.FAKE_CLAUDE_HANG_AFTER) || (process.env.FAKE_CLAUDE_HANG_ON && prompt.includes(`\nFILE ${process.env.FAKE_CLAUDE_HANG_ON} `))) {
   process.on("SIGTERM", () => {
     log("cut off");
@@ -46,7 +50,7 @@ function describedFiles() {
   const endpoints = [...prompt.matchAll(/^ {2}ENDPOINT (.+)$/gm)].map((m) => m[1]);
   log(`describe ${files.join(" ")}`);
   return {
-    files: files.map((path) => ({ path, name: `Named ${path.split("/").pop()}`, description: `What ${path} does.` })),
+    files: files.slice(Number(process.env.FAKE_CLAUDE_LEAVE_OUT ?? 0)).map((path) => ({ path, name: `Named ${path.split("/").pop()}`, description: `What ${path} does.` })),
     endpoints: endpoints.map((key) => ({ key, name: `Asks ${key.split(" ")[1]}`, description: "Answers a question." })),
   };
 }

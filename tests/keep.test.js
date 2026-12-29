@@ -3,6 +3,10 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { limitIn } from "../draw/claude.js";
+import { undescribedIn } from "../mods/chartroom/drawing-model.js";
+import "./fake-herdr.js";
+
+const { messageFor, outcomeOf } = await import("../mods/chartroom/ready.js");
 
 const FILES = 800;
 const BATCH = 40;
@@ -165,6 +169,41 @@ describe("a drawing that ends early", () => {
     writeFileSync(join(project, "api", "berth0.ts"), "export const berth = null;\n");
     expect(draw(["--update"])).toBe(0);
     expect(read("chart.json").changes).toBeUndefined();
+  }, 30000);
+});
+
+describe("a drawing that ends with files left undescribed", () => {
+  const missing = () => [undescribedIn(read("chart.json"), null), undescribedIn(null, read("progress.json"))];
+  const message = () => {
+    const one = { kind: "chart", folder: project, label: "harbour", since: 0 };
+    return messageFor(one, outcomeOf(one, { state: "idle", record: read("progress.json"), log: "", name: "Harbour" }));
+  };
+
+  test("because some calls failed says how many, until an update has described them", () => {
+    expect(draw([], { FAKE_CLAUDE_BUSY_AFTER: "6" })).toBe(0);
+    const described = read("chart.json").files.filter((file) => file.name.startsWith("Named ")).length;
+    expect(described).toBeGreaterThan(0);
+    expect(described).toBeLessThan(FILES);
+    expect(missing()).toEqual([FILES - described, FILES - described]);
+    expect(message()).toMatchObject({ title: "The chart of Harbour is ready", body: `${FILES - described} files have no description yet. Update asks for them. Click to open the chart.` });
+    expect(draw(["--update"])).toBe(0);
+    expect(filesAsked().length).toBe(FILES - described);
+    expect(missing()).toEqual([0, 0]);
+    expect(message().body).toBe("Click to open it.");
+  }, 30000);
+
+  test("because an answer left files out says how many", () => {
+    expect(draw([], { FAKE_CLAUDE_LEAVE_OUT: "10" })).toBe(0);
+    const left = 10 * (FILES / BATCH);
+    expect(missing()).toEqual([left, left]);
+    expect(message().body).toStartWith(`${left} files have no description yet.`);
+  }, 30000);
+
+  test("still says so on its chart after an update that ended early", () => {
+    expect(draw([], { FAKE_CLAUDE_LEAVE_OUT: "10" })).toBe(0);
+    const [left] = missing();
+    expect(draw(["--update"], { FAKE_CLAUDE_FAIL: "1" })).toBe(1);
+    expect(undescribedIn(read("chart.json"), read("progress.json"))).toBe(left);
   }, 30000);
 });
 

@@ -1,5 +1,6 @@
 import { explainKey } from "./find.js";
 import { keyOf } from "./home-model.js";
+import { undescribedAfter, undescribedWords } from "./drawing-model.js";
 
 const START_MS = 20 * 1000;
 const LONGEST_ANSWER_MS = 31 * 60 * 1000;
@@ -23,7 +24,8 @@ export const isWaiting = (all, one) => all.some((other) => isSame(other, one));
 export const recordOf = ({ kind, card, id }) => ({ chart: "progress.json", explain: `explains/${explainKey(card ?? "")}.json`, ask: `asks/${id}.json` })[kind];
 
 function outcomeOfChart({ record, log, name }) {
-  if (record.step === "done") return { end: "done", name, isUpdate: record.isUpdate === true };
+  const undescribed = undescribedAfter(record);
+  if (record.step === "done") return { end: "done", name, isUpdate: record.isUpdate === true, ...(undescribed && { undescribed }) };
   if (record.step === "stopped") return { end: "stopped" };
   return { end: "failed", name, why: record.error || log || NOT_DONE };
 }
@@ -62,11 +64,16 @@ function titleOf({ kind, name, question }, outcome, chart) {
   return `The chart of ${chart} is ${outcome.isUpdate ? "up to date" : "ready"}`;
 }
 
+function bodyOf(one, { undescribed = 0 }, chart) {
+  if (one.kind !== "chart") return `On the chart of ${chart}. Click to read it.`;
+  return undescribed ? `${undescribedWords(undescribed)} Update asks for ${undescribed === 1 ? "it" : "them"}. Click to open the chart.` : "Click to open it.";
+}
+
 export function messageFor(one, outcome) {
   const chart = outcome.name ?? one.label;
   const title = titleOf(one, outcome, chart);
   if (outcome.end !== "done") return { title, body: asSentence(outcome.why), level: "warning" };
-  return { title, body: one.kind === "chart" ? "Click to open it." : `On the chart of ${chart}. Click to read it.`, level: "success" };
+  return { title, body: bodyOf(one, outcome, chart), level: "success" };
 }
 
 export function withTarget(all, { kind, folder, label, card = null, focus = null, id = null, isTab, space }) {
