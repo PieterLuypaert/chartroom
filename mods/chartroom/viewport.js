@@ -11,6 +11,8 @@ const WHEEL_REST_MS = 160;
 const HEADING_HEIGHT = 130;
 const SAME_ZOOM = 0.005;
 
+const appZoom = () => Number(settings()?.zoom) || 1;
+
 export class Viewport {
   enter(cx) {
     const count = ++this.levelCount;
@@ -37,10 +39,15 @@ export class Viewport {
     });
   }
 
-  // The app reports sizes without its zoom applied.
+  // The app reports sizes, places and distances in the window's points, and draws in its own zoomed ones.
   unzoomed(size) {
-    const zoom = Number(settings()?.zoom) || 1;
+    const zoom = appZoom();
     return { width: size.width / zoom, height: size.height / zoom };
+  }
+
+  unzoomedPoint(point) {
+    const zoom = appZoom();
+    return { x: point.x / zoom, y: point.y / zoom };
   }
 
   resized(reported, cx) {
@@ -183,7 +190,7 @@ export class Viewport {
   }
 
   pressed(e) {
-    this.drag = { x: e.position.x, y: e.position.y, pan: { ...this.pan } };
+    this.drag = { ...this.unzoomedPoint(e.position), pan: { ...this.pan } };
     this.didDrag = false;
     this.isCardClick = false;
     this.shownCard = null;
@@ -191,8 +198,9 @@ export class Viewport {
 
   dragged(e, cx) {
     if (!this.drag) return;
-    const dx = e.position.x - this.drag.x;
-    const dy = e.position.y - this.drag.y;
+    const at = this.unzoomedPoint(e.position);
+    const dx = at.x - this.drag.x;
+    const dy = at.y - this.drag.y;
     if (!this.didDrag && Math.hypot(dx, dy) < DRAG_STEP) return;
     this.didDrag = true;
     this.panTo(this.drag.pan.x - dx, this.drag.pan.y - dy);
@@ -239,13 +247,13 @@ export class Viewport {
   wheel(e, cx) {
     if (!this.memo?.laid || this.isSearching || this.isPicking || this.isKeysOpen || this.isSaveMenuOpen) return;
     const m = e.modifiers ?? {};
-    const dx = e.delta?.x ?? 0;
-    const dy = e.delta?.y ?? 0;
+    const delta = { x: e.delta?.x ?? 0, y: e.delta?.y ?? 0 };
     if (!(m.shift || m.platform) && this.memo.laid.lines) {
-      if (Math.abs(dy) >= 0.5) this.wheelZoom(this.zoomNow() * Math.pow(1.0025, dy), e.local_position ?? null, cx);
+      if (Math.abs(delta.y) >= 0.5) this.wheelZoom(this.zoomNow() * Math.pow(1.0025, delta.y), e.local_position ? this.unzoomedPoint(e.local_position) : null, cx);
     } else {
+      const { x, y } = this.unzoomedPoint(delta);
       this.shownCard = null;
-      this.panTo(this.pan.x - dx, this.pan.y - dy);
+      this.panTo(this.pan.x - x, this.pan.y - y);
       cx.notify();
     }
     cx.stop_propagation();
