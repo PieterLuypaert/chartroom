@@ -1,4 +1,4 @@
-import { all, lineFinder, urlOf } from "./text.js";
+import { all, lineFinder, methodsIn, urlOf } from "./text.js";
 
 export function extractPython(_path, text) {
   const lineAt = lineFinder(text);
@@ -13,10 +13,9 @@ export function extractPython(_path, text) {
   }
   const defs = all(/^(?:async\s+)?(?:def|class)\s+(\w+)/gm, text).map((m) => m[1]).filter((name) => !name.startsWith("_"));
   const routes = [];
-  for (const m of all(/@\w+\.(get|post|put|patch|delete|route|api_route)\(\s*['"](\/[^'"]*)['"]([^)]*)\)/g, text)) {
-    const listed = /methods\s*=\s*\[\s*['"](\w+)['"]/.exec(m[3])?.[1]?.toUpperCase();
-    const method = ["route", "api_route"].includes(m[1]) ? listed ?? "GET" : m[1].toUpperCase();
-    routes.push({ m: method, p: m[2].replace(/<(?:\w+:)?(\w+)>/g, ":$1").replace(/\{(\w+)\}/g, ":$1"), line: lineAt(m.index) });
+  for (const m of all(/@\w+\.(get|post|put|patch|delete|route|api_route)\(\s*['"](\/[^'"]*|)['"]([^)]*)\)/g, text)) {
+    const methods = ["route", "api_route"].includes(m[1]) ? methodsIn(m[3], "GET") : [m[1].toUpperCase()];
+    for (const method of methods) routes.push({ m: method, p: m[2].replace(/<(?:\w+:)?(\w+)>/g, ":$1").replace(/\{(\w+)\}/g, ":$1"), line: lineAt(m.index) });
   }
   const requests = [];
   for (const m of all(/\b(?:requests|httpx|client|session|self\.client|self\.session)\.(get|post|put|patch|delete)\(\s*f?(['"])([^'"]+)\2/g, text)) {

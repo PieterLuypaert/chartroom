@@ -9,7 +9,7 @@ function prefixesOf(files, resolve) {
     for (const mount of file.mounts ?? []) {
       const imported = mount.spec ? { spec: mount.spec, names: [] } : file.imports.find((one) => one.names.includes(mount.name));
       if (!imported) continue;
-      for (const to of resolve(file, imported.spec, imported.names).files) if (to !== file.path) mounted.push({ from: file.path, to, prefix: mount.prefix });
+      for (const to of resolve(file, imported.spec, mount.spec ? [] : [mount.name]).files) if (to !== file.path) mounted.push({ from: file.path, to, prefix: mount.prefix });
     }
   }
   const prefixOf = new Map();

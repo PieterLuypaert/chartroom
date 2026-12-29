@@ -1,4 +1,4 @@
-import { all, lineFinder } from "./text.js";
+import { all, lineFinder, methodsIn } from "./text.js";
 
 // Symfony: a class's own #[Route] or @Route is the prefix of its methods' routes.
 export function extractPhp(_path, text) {
@@ -8,11 +8,11 @@ export function extractPhp(_path, text) {
   const classAt = /^(?:final\s+|abstract\s+|readonly\s+)*class\s+\w+/m.exec(text)?.index ?? -1;
   const found = all(/(?:#\[Route\(|@Route\()\s*(?:path:\s*)?['"](\/?[^'"]*)['"]([^\]\n]*)/g, text).map((m) => ({
     p: m[1],
-    m: /methods\s*[:=]\s*[\[{]\s*['"](\w+)['"]/.exec(m[2])?.[1]?.toUpperCase() ?? "ANY",
+    methods: methodsIn(m[2], "ANY"),
     isPrefix: m.index < classAt,
     line: lineAt(m.index),
   }));
   const prefix = found.find((one) => one.isPrefix)?.p ?? "";
-  const routes = found.filter((one) => !one.isPrefix).map((one) => ({ m: one.m, p: `/${[prefix, one.p].join("/").split("/").filter(Boolean).join("/")}`.replace(/\{(\w+)\}/g, ":$1"), line: one.line }));
+  const routes = found.filter((one) => !one.isPrefix).flatMap((one) => one.methods.map((method) => ({ m: method, p: `/${[prefix, one.p].join("/").split("/").filter(Boolean).join("/")}`.replace(/\{(\w+)\}/g, ":$1"), line: one.line })));
   return { imports, defs: [...new Set(defs)], routes, requests: [] };
 }

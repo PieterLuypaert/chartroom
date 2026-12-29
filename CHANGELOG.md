@@ -37,6 +37,9 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - Files saved with a byte order mark, as Visual Studio saves C#, are read from their first line, and so is a `tsconfig.json` with one. Lines between C# files went missing.
 - `from app import models` in Python draws its line to the module, as `from . import models` does, and the project's own package is no longer listed as an outside one.
 - An import in a repository with several Python services stays in its own service, and a file named after a package, such as `clients/redis.py`, no longer hides that package.
+- FastAPI routers imported on one line each keep their own path. They all got the path of the last one.
+- FastAPI routes at the router's own path, `@router.get("")`, have their endpoint and lines.
+- A Flask or Symfony route with several methods has an endpoint for each, so the request that posts a form finds it.
 
 ## [1.5.0] - 2026-12-24
 

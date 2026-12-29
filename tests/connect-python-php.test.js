@@ -62,6 +62,36 @@ describe("Python's imports", () => {
   });
 });
 
+describe("Python's routes", () => {
+  const ROUTER = (name, id) => `from fastapi import APIRouter\nrouter = APIRouter()\n\n@router.get("/{${id}}")\ndef one(${id}): ...\n`;
+
+  test("get the path of their own router when several are imported on one line", () => {
+    for (const from of [".routers", "app.routers"]) {
+      const { routes, http } = linked({
+        "app/__init__.py": "", "app/routers/__init__.py": "",
+        "app/main.py": `from ${from} import orders, users\napp.include_router(orders.router, prefix="/orders")\napp.include_router(users.router, prefix="/users")\n`,
+        "app/routers/orders.py": ROUTER("orders", "order_id"), "app/routers/users.py": ROUTER("users", "user_id"),
+        "web/client.ts": "fetch(`/orders/${id}`);\nfetch(`/users/${id}`);\n",
+      });
+      expect(routes).toEqual(["GET /orders/:order_id", "GET /users/:user_id"]);
+      expect(http).toEqual(["web/client.ts > app/routers/orders.py GET /orders/:order_id", "web/client.ts > app/routers/users.py GET /users/:user_id"]);
+    }
+  });
+
+  test("at the router's own path are read", () => {
+    const { routes, http } = linked({ "orders.py": "router = APIRouter(prefix='/orders')\n@router.get('')\ndef all(): ...\n@router.post(\"\", status_code=201)\ndef add(): ...\n", "web.ts": "axios.get('/orders');\naxios.post('/orders');\n" });
+    expect(routes).toEqual(["GET /orders", "POST /orders"]);
+    expect(http).toEqual(["web.ts > orders.py GET /orders, POST /orders"]);
+  });
+
+  test("answer every method they list, in Flask and in Symfony", () => {
+    const web = "axios.post('/login');\n";
+    for (const listed of ["['GET', 'POST']", "('GET', 'POST')", "[\n  \"GET\",\n  \"POST\",\n]"]) expect(linked({ "app.py": `@app.route('/login', methods=${listed})\ndef login(): ...\n`, "web.ts": web })).toMatchObject({ routes: ["GET /login", "POST /login"], http: ["web.ts > app.py POST /login"] });
+    expect(linked({ "src/Login.php": "<?php\nfinal class Login {\n  #[Route('/login', name: 'login', methods: ['GET', 'POST'])]\n  public function login() {}\n}\n", "web.ts": web })).toMatchObject({ routes: ["GET /login", "POST /login"], http: ["web.ts > src/Login.php POST /login"] });
+    expect(linked({ "app.py": "@app.route('/')\ndef home(): ...\n" }).routes).toEqual(["GET /"]);
+  });
+});
+
 describe("a byte order mark at the start of a file", () => {
   const work = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-mark-")));
   afterAll(() => rmSync(work, { recursive: true, force: true }));
