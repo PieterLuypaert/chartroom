@@ -51,6 +51,29 @@ const asked = () => readFileSync(claudeLog, "utf8").trim().split("\n");
 const filesAsked = () => asked().filter((line) => line.startsWith("describe ")).flatMap((line) => line.split(" ").slice(1));
 const filesKept = () => Object.keys(read("state.json").files);
 
+describe("a drawing from scratch of a finished chart", () => {
+  const names = () => read("chart.json").files.filter((file) => file.name.startsWith("Named ") && file.d.startsWith("What ")).length;
+
+  test("keeps the descriptions of the files Claude was too busy for", () => {
+    expect(draw()).toBe(0);
+    writeFileSync(join(project, "api", "berth399.ts"), "export const berth = 'moved';\n");
+    expect(draw(["--fresh"], { FAKE_CLAUDE_BUSY_AFTER: "6" })).toBe(0);
+    const described = filesAsked();
+    expect(described.length).toBeLessThan(FILES);
+    expect(described).not.toContain("api/berth399.ts");
+    expect([names(), filesKept().length, read("progress.json").undescribed]).toEqual([FILES, FILES, 1]);
+    expect(draw(["--update"])).toBe(0);
+    expect(filesAsked()).toEqual(["api/berth399.ts"]);
+  });
+
+  test("keeps them too when it was asked for without a flag and ends at the usage limit", () => {
+    expect(draw()).toBe(0);
+    expect(draw([], { FAKE_CLAUDE_LIMIT_AFTER: "6" })).toBe(1);
+    expect(filesAsked().length).toBeLessThan(FILES);
+    expect(filesKept()).toHaveLength(FILES);
+  });
+});
+
 describe("a drawing that ends early", () => {
   test("at a full usage limit stops at once, says so, and the next one asks only for the rest", () => {
     expect(draw([], { FAKE_CLAUDE_LIMIT_AFTER: "6" })).toBe(1);

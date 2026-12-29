@@ -64,7 +64,7 @@ export default class Chartroom extends View {
     Object.assign(this, { seen: new Map(), reads: new Map() });
     this.size = { width: 460, height: 600 };
     this.hasSize = false;
-    Object.assign(this, { layouts: new Map(), laying: new Set(), chartVersion: 0, lastVersion: 0, zoom: null, hovered: null, aheadCount: 0 });
+    Object.assign(this, { layouts: new Map(), laying: new Set(), layAlone: new Set(), chartVersion: 0, lastVersion: 0, zoom: null, hovered: null, aheadCount: 0 });
     Object.assign(this, { plain: new Map(), plainLaying: new Set() });
     Object.assign(this, { asks: [], asksFolder: null, asksOn: null, waitingFor: null, shownAnswer: null, replying: null, isTyping: false });
     Object.assign(this, { explanation: null, explainCount: 0, asked: null, arriving: null, questionRows: 0 });

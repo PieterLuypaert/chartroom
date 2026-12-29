@@ -4,13 +4,14 @@ import { elkLevel, fromElk, layOut } from "./layout.js";
 import { DIVE_FADE } from "./lines.js";
 import { FOLDED_SETTING, pauseOn, store } from "./shared.js";
 import { NO_STEPS, stepBeside, stepsAfter, stepsTaken } from "./steps-model.js";
+import { ARGUMENT_LENGTH, mostBytesOf, partsOf } from "./text-parts.js";
 
 const WIDE = 900;
 const MIN_FIT = 0.75;
 const ACROSS = 860;
-// The system keeps a process argument under a megabyte.
-const MAX_LAY_ARG = 400 * 1024;
-// What stands around the levels in that argument.
+// A Mac takes about a megabyte of arguments for a program, its environment included.
+const MAX_LAY = 400 * 1024;
+// What stands around the levels in what lay.js is given.
 const LAY_ROOM = 1024;
 const MAX_AHEAD = 12;
 const SECOND_CLICK_MS = 350;
@@ -22,7 +23,7 @@ const fitZoom = (elk, width) => Math.min(1, Math.max(MIN_FIT, width / elk.width)
 
 export class Levels {
   forget() {
-    Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isLeaving: false, explanation: null, error: "" });
+    Object.assign(this, { folder: null, chartOn: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isLeaving: false, explanation: null, error: "" });
   }
 
   view(cx) {
@@ -95,18 +96,24 @@ export class Levels {
     if (!wanted.length) return;
     for (const one of wanted) this.laying.add(one.key);
     const { chart, chartVersion: version } = this;
+    // One level can fail the others in its call, so each gets another by itself when it is opened.
+    const failed = (key, error) => (wanted.length > 1 ? this.layAlone.add(key) : this.layouts.set(key, { error }));
     cx.spawn(async (cx) => {
       try {
         const layouts = await this.laidByElk(wanted.map((one) => elkLevel(one.key, one.level, one.direction)));
         if (version !== this.chartVersion) return;
-        for (const one of wanted) this.layouts.set(one.key, layouts[one.key] ?? { error: "ELK sent no layout for it" });
+        for (const { key } of wanted) {
+          const laid = layouts[key] ?? { error: "ELK sent no layout for it" };
+          if (laid.error) failed(key, laid.error);
+          else this.layouts.set(key, laid);
+        }
         if (wanted.some((one) => this.isOnLevel(chart, one.key))) {
           this.enter(cx);
           this.reveal(this.selected);
           this.layAhead(cx);
         }
       } catch (error) {
-        if (version === this.chartVersion) for (const one of wanted) this.layouts.set(one.key, { error: error.message ?? String(error) });
+        if (version === this.chartVersion) for (const one of wanted) failed(one.key, error.message ?? String(error));
       } finally {
         for (const one of wanted) this.laying.delete(one.key);
         cx.notify();
@@ -116,8 +123,8 @@ export class Levels {
 
   async laidByElk(levels) {
     const payload = JSON.stringify({ levels });
-    if (payload.length > MAX_LAY_ARG) throw new Error("this level is too big for ELK");
-    const result = await exec("bun", [await this.script("lay.js"), payload]);
+    if (payload.length > MAX_LAY) throw new Error("this level is too big for ELK");
+    const result = await exec("bun", [await this.script("lay.js"), ...partsOf(payload, ARGUMENT_LENGTH)]);
     if (result.code !== 0) throw new Error(result.stderr.trim() || `bun ended with ${result.code}`);
     return JSON.parse(result.stdout).layouts;
   }
@@ -139,10 +146,12 @@ export class Levels {
       for (const part of queue) {
         await pause();
         if (isOver()) return;
-        const one = { key: this.levelKey(part, direction), level: await levelInSlices(chart, part, pause), direction };
-        const size = JSON.stringify(elkLevel(one.key, one.level, direction)).length;
-        if (size >= MAX_LAY_ARG / 4) continue;
-        if (length + size > MAX_LAY_ARG - LAY_ROOM) {
+        const key = this.levelKey(part, direction);
+        if (this.layAlone.has(key)) continue;
+        const one = { key, level: await levelInSlices(chart, part, pause), direction };
+        const size = mostBytesOf(JSON.stringify(elkLevel(one.key, one.level, direction)));
+        if (size >= MAX_LAY / 4) continue;
+        if (length + size > MAX_LAY - LAY_ROOM) {
           if (isOver()) return;
           this.lay(wanted, cx);
           [wanted, length] = [[], 0];

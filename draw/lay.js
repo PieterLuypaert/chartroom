@@ -72,7 +72,8 @@ export async function layOutLevels(levels) {
 
 if (import.meta.main) {
   try {
-    const { levels } = JSON.parse(process.argv[2] ?? "");
+    // Cut up over the arguments, as the system limits how long one may be.
+    const { levels } = JSON.parse(process.argv.slice(2).join(""));
     console.log(JSON.stringify({ layouts: await layOutLevels(levels) }));
   } catch (error) {
     console.error(`chartroom: the levels could not be laid out: ${error.message ?? error}`);

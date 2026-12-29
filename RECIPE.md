@@ -248,8 +248,12 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   was reached. It resets at 3pm. Update goes on where this stopped." ("The next drawing goes on …" without a
   chart; neither before the parts are named, as nothing was kept). A busy server ("not your usage limit") is no full limit.
 - **Chart behind the code.** Every 30s while open, git counts the commits past each repo's charted head
-  and the uncommitted files changed after `chart.json` was written, or gone while the chart still has them: a rename is
-  one gone, and the files of a folder that is new to git count one by one. On an older commit than the charted one it counts the commits back.
+  and the uncommitted files changed after the drawing read the code, or gone while the chart still has them: a rename is
+  one gone, and the files of a folder that is new to git count one by one. When the drawing read the code, and the git hash
+  of each file that was not committed then, are kept in `.chartroom/uncommitted` (its date, and a line per file): such a file counts once it
+  is changed, deleted, renamed, undone or stashed, and not when its own work is committed, as the commit counts. A chart from
+  before the first commit counts all commits once its code differs. A chart without that file is compared with the date of `chart.json`.
+  On an older commit than the charted one it counts the commits back.
   Only what is in the charted folder counts. The check runs git without its optional locks, so a commit or rebase of the person
   or an agent never fails on `index.lock`. Above zero, Update lights up and the
   strip shows. `u` updates, describing only the files that changed. The drawing screen takes the chart's place,
@@ -261,7 +265,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   first in a strip: the files the chart holds, about how many calls (one for the parts, one per 40 files)
   and about how long (four calls at once, about 20 seconds each), from `fromScratchWords` in `find.js`.
   Only **Draw again** starts it: `draw.js --fresh`, which names the parts and describes every
-  file anew. The drawing screen takes the chart's place, titled "Drawing <name> again", with the same
+  file anew. A file whose call failed keeps the name and description it had. The drawing screen takes the chart's place, titled "Drawing <name> again", with the same
   way to the old chart and back as an update. `esc` or **Not now** drops the strip, and so
   does another project. Only for the Chartroom's own chart, on this computer.
 - **What is new.** A chart drawn after another one knows which files are new, changed (their code, not their description
@@ -425,6 +429,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - **A machine that does not answer** leaves the chart you had in view, under the reason. What you do with that chart goes
   to the machine it is from, not to the terminal's (`placeInView`): `f`, `o`, **Stop** and the changed check. When **Stop**
   cannot reach it, a message says so.
+  From home, a card of a machine that does not answer opens its project as you left it, with the reason above it, or, when it was
+  not open before, home stays and says why. A chart is kept for home under the machine it was read from (`chartOn`), whatever the
+  terminal is on.
 - The last 8 places shown come back at the level and card they were left on. The same folder on another machine
   is another place (`chartOn` is the machine the chart was read from, `asksOn` the one the questions are for). Each
   place gets its own questions and the explanation of its card again, and what still comes in for the one before is
@@ -630,7 +637,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   actions (`get :preview`) then reach its controller (a draw in a drawn file looks in `config/routes/` too), the drawing file links to the drawn one, and the
   drawn file to its controllers; a file there that nothing draws has no routes; left out: `node_modules`,
   `vendor`, `dist` and the like, `build`, `out` and the like where git does not know the folder,
-  `.min.js`, `.map` and lockfiles, and what is not text. A project's own `.d.ts` files are read: an
+  `.min.js`, `.map` and lockfiles, what is not text, and what may not be read or is gone by then: a file, a folder or a settings
+  file, each with a line in `draw.log`. A project's own `.d.ts` files are read: an
   import leads to one only where no code file answers it, so `../types` reaches `types/index.d.ts`, while
   `./thing` with `thing.js` beside `thing.d.ts` reaches `thing.js`; and the programs a file runs, by the
   name written in the call: `spawn`, `execFile`, `execa`, `Bun.spawn`, `exec("git", [...])`, a bare `exec`
@@ -650,7 +658,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   **build** (a file is linked to an outside service by a package it imports (`import`), an address it
   calls (`http`) or a program it runs (`run`); a service named before programs were read has none; a part with no files
   in it or in a part inside it is left out, once a chart has said what was removed from it). It
-  writes `.chartroom/{chart,state,progress}.json`, `pid`, `draw.log` and a `.gitignore` of `*`.
+  writes `.chartroom/{chart,state,progress}.json`, `uncommitted`, `pid`, `draw.log` and a `.gitignore` of `*`.
   `claude.js` runs `claude -p --output-format json --no-session-persistence --strict-mcp-config
   --setting-sources "" --tools … --json-schema …`. `ask.js <folder> <id> <json>` writes
   `.chartroom/asks/<id>.json` (or `explains/<hash>.json` for an explanation, model `sonnet`), status asking
@@ -738,8 +746,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `exec` returns at most 8 MiB. A chart up to 7 MiB comes with `FIND_MAP`; a bigger one, in parts of 7 MiB
   (`READ_PART`, through `dd`), and only when its stamp (size and when it was written) changed since the last
   read. A part whose stamp is not the first part's means the chart was written again while it was read: it
-  is read again after. `lay.js` gets its levels as an argument, kept under 400 KiB (`MAX_LAY_ARG`), else the
-  plain layout. Up to 12 levels one click away are laid out ahead, each under 100 KiB: worked out in slices
+  is read again after. `lay.js` gets its levels as one text of at most 400 KiB (`MAX_LAY`), else the
+  plain layout, cut up over arguments (`text-parts.js`), as Linux takes none of 128 KiB or more. A level that fails in a call with others
+  gets one by itself when it is opened. Up to 12 levels one click away are laid out ahead, each under 100 KiB: worked out in slices
   in a task, then laid out by ELK together; a later run, another chart or another level shown stops it.
   A layout that is done once its project was left is kept for when you come back, and moves nothing on screen (`isOnLevel`):
   a project without a chart, or one still being read, keeps the version of the chart before it.
