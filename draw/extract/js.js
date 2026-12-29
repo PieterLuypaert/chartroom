@@ -1,5 +1,6 @@
 import { addressAt, argumentsAfter, jsStringAt } from "./address.js";
 import { withoutJsComments } from "./js-comments.js";
+import { jsImports } from "./js-names.js";
 import { routersMade, routesOn, TYPED } from "./js-routers.js";
 import { all, lineFinder, METHODS, urlOf } from "./text.js";
 
@@ -12,16 +13,7 @@ const METHOD_NAMED = /(?<![\w$.])(['"]?)method\1\s*:\s*(['"`])(\w+)\2/g;
 export function extractJs(path, source) {
   const text = withoutJsComments(source);
   const made = routersMade(text);
-  const imports = [];
-  for (const m of all(/(?:^|[;\n])\s*import\s+(?:type\s+)?([\w*{}\s,$]+?)\s+from\s+['"]([^'"]+)['"]/g, text)) imports.push({ spec: m[2], names: importNames(m[1]) });
-  for (const m of all(/(?:^|[;\n])\s*import\s+['"]([^'"]+)['"]/g, text)) imports.push({ spec: m[1], names: [] });
-  for (const m of all(/(?:^|[;\n])\s*export\s+(?:type\s+)?(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s+from\s+['"]([^'"]+)['"]/g, text)) imports.push({ spec: m[1], names: [] });
-  const bound = new Set();
-  for (const m of all(/\b(?:const|let|var)\s+([\w$]+)\s*=\s*require\(\s*['"]([^'"]+)['"]\s*\)/g, text)) {
-    imports.push({ spec: m[2], names: [m[1]] });
-    bound.add(m[2]);
-  }
-  for (const m of all(/\b(?:require|import)\(\s*['"]([^'"]+)['"]\s*\)/g, text)) if (!bound.has(m[1])) imports.push({ spec: m[1], names: [] });
+  const { imports } = jsImports(text);
   for (const spec of typesInDocs(source)) if (!imports.some((one) => one.spec === spec)) imports.push({ spec, names: [] });
   const defs = all(/(?:^|\n)\s*export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|interface|type|enum)\s+([\w$]+)/g, text).map((m) => m[1]);
   return { imports, defs: [...new Set(defs)], routes: jsRoutes(path, text, made), requests: jsRequests(text, made), mounts: jsMounts(text) };
@@ -45,18 +37,6 @@ function jsMounts(text) {
 function withoutCalls(args) {
   const outer = args.replace(/\([^()]*\)/g, "#");
   return outer === args ? args : withoutCalls(outer);
-}
-
-function importNames(clause) {
-  const names = [];
-  const braces = /\{([^}]*)\}/.exec(clause);
-  if (braces) for (const part of braces[1].split(",")) {
-    const name = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim();
-    if (name) names.push(name);
-  }
-  const lead = clause.replace(/\{[^}]*\}/, "").split(",")[0].trim();
-  if (lead && !lead.startsWith("*")) names.unshift(lead);
-  return names;
 }
 
 function jsRoutes(path, text, made) {

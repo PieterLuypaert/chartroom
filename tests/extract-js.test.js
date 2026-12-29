@@ -45,6 +45,12 @@ describe("comments in JavaScript and TypeScript", () => {
   });
 });
 
+test("what a require or an import takes is named as the other file calls it", () => {
+  const names = (code) => extract("a.js", code).imports;
+  expect(names("const { pay, refund: giveBack, total = 0 } = require('./pay');\nconst db = require('../db');\nconst log = require('./log').debug;\nrequire('./setup');\n")).toEqual([{ spec: "./pay", names: ["pay", "refund", "total"] }, { spec: "../db", names: ["db"] }, { spec: "./log", names: ["log"] }, { spec: "./setup", names: [] }]);
+  expect(names("import pay, { type Order, refund as giveBack } from './pay';\nimport { default as db } from './db';\nimport * as log from './log';\n")).toEqual([{ spec: "./pay", names: ["pay", "Order", "refund"] }, { spec: "./db", names: ["db"] }, { spec: "./log", names: [] }]);
+});
+
 describe("requests in JavaScript and TypeScript", () => {
   const LIST = "router.get('/api/orders', list);\nrouter.get('/api/orders/:id', one);\n";
   const askedBy = (code) => linked({ "server.ts": LIST, "web.ts": code }).http;
