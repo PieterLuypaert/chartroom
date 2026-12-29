@@ -51,9 +51,16 @@ async function pathsIn(repo) {
   return [...new Set(listed.out.split("\0").filter(Boolean))];
 }
 
+const leftOut = (path, error) => console.log(`chartroom: ${path} was left out: ${error.message}`);
+
 async function walk(dir, prefix) {
   const out = [];
-  for (const entry of await readdir(join(dir, prefix), { withFileTypes: true })) {
+  const entries = await readdir(join(dir, prefix), { withFileTypes: true }).catch((error) => {
+    if (!prefix) throw error;
+    leftOut(prefix, error);
+    return [];
+  });
+  for (const entry of entries) {
     if (SKIPPED.has(entry.name) || SKIPPED_WITHOUT_GIT.has(entry.name) || entry.name.startsWith(".")) continue;
     const path = prefix ? `${prefix}/${entry.name}` : entry.name;
     if (entry.isDirectory()) out.push(...(await walk(dir, path)));
@@ -62,11 +69,16 @@ async function walk(dir, prefix) {
   return out;
 }
 
-async function readText(path) {
-  const info = await stat(path).catch(() => null);
+async function readText(root, path) {
+  const info = await stat(join(root, path)).catch(() => null);
   if (!info?.isFile()) return null;
-  const text = await readFile(path, "utf8");
-  return text.includes("\0") ? null : text;
+  try {
+    const text = await readFile(join(root, path), "utf8");
+    return text.includes("\0") ? null : text;
+  } catch (error) {
+    leftOut(path, error);
+    return null;
+  }
 }
 
 // Visual Studio starts a file with a byte order mark, which hides the start of its first line.
@@ -101,10 +113,7 @@ export async function scan(folder, { onFile = () => {} } = {}) {
   listed.sort((a, b) => a.path.localeCompare(b.path));
   let read = 0;
   const files = (await inBatches(listed, async (file) => {
-    const text = await readText(join(root, file.path)).catch((error) => {
-      console.log(`chartroom: ${file.path} was left out: ${error.message}`);
-      return null;
-    });
+    const text = await readText(root, file.path);
     onFile(++read, listed.length);
     if (text === null) return null;
     return { ...file, ...extract(file.path, withoutMark(text)), loc: text.split("\n").length, hash: Bun.hash(text).toString(16) };
@@ -126,7 +135,7 @@ async function configsOf(root, paths) {
       packages.push(dirOf(path));
       continue;
     }
-    const read = await readText(join(root, path));
+    const read = await readText(root, path);
     if (read === null) continue;
     const text = withoutMark(read);
     const dir = dirOf(path);
