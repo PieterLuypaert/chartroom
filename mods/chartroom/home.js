@@ -137,8 +137,12 @@ export class Home {
     if (code !== 0 && code !== 3) return false;
     const { one, context } = aim;
     let isThere = isIn(one.folder, code === 0 ? mapFrom(stdout).folder : place.cwd);
-    if (!isThere && code === 3) isThere = (await exec("sh", ["-c", SAME_ROOT, "same", place.cwd, one.folder], { on: place.on })).code === 0;
-    if (this.aim !== aim) return false;
+    if (!isThere && code === 3) {
+      const same = await exec("sh", ["-c", SAME_ROOT, "same", place.cwd, one.folder], { on: place.on });
+      if (this.aim !== aim) return false;
+      if (same.code !== 0 && same.code !== 1) throw new Error(same.stderr.trim() || `looking for its repository ended with ${same.code}`);
+      isThere = same.code === 0;
+    }
     if (isThere) {
       this.aim = null;
       return false;

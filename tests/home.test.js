@@ -2067,6 +2067,18 @@ describe("opening from home", () => {
       expect([nowOn(panel), started]).toEqual([[false, "/code/ferry", "Ferry planner"], []]);
     });
 
+    test("a check of its repository that fails says so and pins nothing", async () => {
+      spaceAt("/code/shop");
+      terminalIn("/code/shop/src");
+      const panel = await ready();
+      const { exec } = herdr;
+      herdr.exec = async (command, args, options) => (args[1] === SAME_ROOT ? { code: 255, stdout: "", stderr: "the line was cut" } : exec(command, args, options));
+      click(panel.render(cx), "home-draw-:/code/shop", cx);
+      await settle();
+      expect([panel.isHome, panel.pinned, started]).toEqual([true, null, []]);
+      expect(panel.homeError).toContain("the line was cut");
+    });
+
     test("going home right after wins", async () => {
       const { panel, goOn } = await clickedShop();
       panel.goHome(cx);
