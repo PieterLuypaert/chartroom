@@ -1,5 +1,5 @@
 import { exec, home, props, setShared, shared } from "herdr";
-import { FIND_HOME, homeFrom, mapFrom } from "./find.js";
+import { FIND_HOME, homeFrom, SAME_ROOT, mapFrom } from "./find.js";
 import { atOf, CHOOSE, homeOf, homeSources, isIn, keyOf, movedAt, rowOf, withOpened } from "./home-model.js";
 import { homeRoom, homeScreen } from "./home-view.js";
 import { belongsTo } from "./lookout.js";
@@ -132,10 +132,13 @@ export class Home {
     if (seen) this.views.set(context, seen[1]);
   }
 
-  pinAimed(place, { code, stdout }) {
+  async pinAimed(place, { code, stdout }) {
+    const { aim } = this;
     if (code !== 0 && code !== 3) return false;
-    const { one, context } = this.aim;
-    const isThere = isIn(one.folder, code === 0 ? mapFrom(stdout).folder : one.folder);
+    const { one, context } = aim;
+    let isThere = isIn(one.folder, code === 0 ? mapFrom(stdout).folder : place.cwd);
+    if (!isThere && code === 3) isThere = (await exec("sh", ["-c", SAME_ROOT, "same", place.cwd, one.folder], { on: place.on })).code === 0;
+    if (this.aim !== aim) return false;
     if (isThere) {
       this.aim = null;
       return false;
@@ -145,6 +148,7 @@ export class Home {
     const pinned = JSON.stringify(this.where());
     this.takeView(pinned, one);
     if (this.opening === context) this.opening = pinned;
+    if (this.drawFor === context) this.drawFor = pinned;
     this.isStale = true;
     return true;
   }

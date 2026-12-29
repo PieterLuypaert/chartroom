@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { allIn, called, click, element, nested, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
-const { FIND_ASKS, FIND_EXPLAIN, FIND_HOME, FIND_MAP, START_ASK, START_DRAW, STOP_ASK, COUNT_FILES } = await import("../mods/chartroom/find.js");
+const { FIND_ASKS, FIND_EXPLAIN, FIND_HOME, FIND_MAP, START_ASK, START_DRAW, STOP_ASK, COUNT_FILES, SAME_ROOT } = await import("../mods/chartroom/find.js");
 const { agoWords, atOf, homeOf, homeSources, movedAt, rowOf, shortened, withOpened } = await import("../mods/chartroom/home-model.js");
 const { levelOf } = await import("../mods/chartroom/level-model.js");
 const { default: Chartroom } = await import("../mods/chartroom/main.js");
@@ -1987,11 +1987,106 @@ describe("opening from home", () => {
     const { exec } = herdr;
     const rootOf = (folder) => repos.find((one) => `${folder}/`.startsWith(`${one}/`));
     herdr.exec = async (command, args, options) => {
+      if (args[1] === SAME_ROOT) return { code: (rootOf(args[3]) ?? args[3]) === (rootOf(args[4]) ?? args[4]) ? 0 : 1, stdout: "", stderr: "" };
       if (command !== "git") return exec(command, args, options);
       const root = rootOf(options.cwd);
       return root ? { code: 0, stdout: `${root}\n`, stderr: "" } : { code: 128, stdout: "", stderr: "fatal: not a git repository" };
     };
   };
+
+  describe("a project without a chart, with the terminal in a folder of it", () => {
+    const inside = {
+      "a folder of repositories": { folder: "/code/shop", cwd: "/code/shop/api", repos: ["/code/shop/api", "/code/shop/web"], pinned: "/code/shop" },
+      "a folder without git": { folder: "/code/notes", cwd: "/code/notes/src/deep", repos: [], pinned: "/code/notes" },
+      "a repository": { folder: "/code/shop", cwd: "/code/shop/src", repos: ["/code/shop"], pinned: null },
+    };
+
+    for (const [what, { folder, cwd, repos, pinned }] of Object.entries(inside)) {
+      test(`Draw beside ${what} draws that one`, async () => {
+        spaceAt(folder);
+        terminalIn(cwd);
+        roots(...repos);
+        const panel = await ready();
+        click(panel.render(cx), `home-draw-:${folder}`, cx);
+        await settle();
+        expect([started, panel.pinned?.folder ?? null]).toEqual([[folder], pinned]);
+        expect(words(panel)).toContain(`Drawing the chart of ${folder.slice("/code/".length)}`);
+      });
+
+      test(`${what} opens on its own screen, and u draws that one`, async () => {
+        spaceAt(folder);
+        terminalIn(cwd);
+        roots(...repos);
+        const panel = await ready();
+        await openCard(panel, folder);
+        expect([panel.isHome, started, panel.pinned?.folder ?? null]).toEqual([false, [], pinned]);
+        press(panel, "u");
+        await settle();
+        expect(started).toEqual([folder]);
+      });
+    }
+
+    const held = (script) => {
+      const { exec } = herdr;
+      let goOn;
+      const waiting = new Promise((resolve) => (goOn = resolve));
+      herdr.exec = async (command, args, options) => {
+        const answer = await exec(command, args, options);
+        if (args[1] === script) await waiting;
+        return answer;
+      };
+      return goOn;
+    };
+    const clickedShop = async (from = "/code/shop/api") => {
+      spaceAt("/code/shop");
+      terminalIn(from);
+      roots("/code/shop/api");
+      const panel = await ready();
+      await goTo(panel, "/code/shop/api");
+      const goOn = held(SAME_ROOT);
+      click(panel.render(cx), "home-draw-:/code/shop", cx);
+      await settle();
+      return { panel, goOn: async () => {
+        goOn();
+        await settle();
+      } };
+    };
+
+    test("Draw beside it draws it, also while the chart the terminal is in is being read", async () => {
+      disk["/code/shop/api"] = { chart: chartOf("Shop api", 1) };
+      spaceAt("/code/shop");
+      terminalIn("/code/ferry");
+      roots("/code/shop/api");
+      const panel = await ready();
+      terminalIn("/code/shop/api");
+      const { show } = panel;
+      let goOn;
+      const waiting = new Promise((resolve) => (goOn = resolve));
+      panel.show = async (...all) => {
+        await waiting;
+        return show.apply(panel, all);
+      };
+      panel.render(cx);
+      await settle();
+      click(panel.render(cx), "home-draw-:/code/shop", cx);
+      goOn();
+      await settle();
+      expect([started, panel.isHome, panel.pinned?.folder]).toEqual([["/code/shop"], false, "/code/shop"]);
+      expect(panel.kept().map((one) => one.folder)).not.toContain("/code/shop/api");
+    });
+
+    test("its first drawing stays in view when the terminal goes to another folder of it", async () => {
+      spaceAt("/code/shop");
+      terminalIn("/code/shop/api");
+      roots("/code/shop/api", "/code/shop/web");
+      const panel = await ready();
+      click(panel.render(cx), "home-draw-:/code/shop", cx);
+      await settle();
+      disk["/code/shop"] = { isDrawing: true, progress: { step: "parts" } };
+      await goTo(panel, "/code/shop/web");
+      expect(nowOn(panel)).toEqual([false, "/code/shop", "Drawing the chart of shop"]);
+    });
+  });
 
   describe("a card of a folder inside the chart, as home did not hear of that chart yet", () => {
     const cardOf = async (cwd) => {

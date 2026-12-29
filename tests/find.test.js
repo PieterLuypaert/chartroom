@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asksFor, asksFrom, CHANGED, chartedFrom, chartInParts, endedFrom, FIND_ASKS, FIND_CHARTS, FIND_ENDED, FIND_HOME, FIND_MAP, fromScratchWords, homeFrom, INLINE_BYTES, mapFrom, START_ASK, START_DRAW, STOP_ASK, STOP_DRAW } from "../mods/chartroom/find.js";
+import { asksFor, asksFrom, CHANGED, chartedFrom, chartInParts, endedFrom, FIND_ASKS, FIND_CHARTS, FIND_ENDED, FIND_HOME, FIND_MAP, fromScratchWords, homeFrom, INLINE_BYTES, SAME_ROOT, mapFrom, START_ASK, START_DRAW, STOP_ASK, STOP_DRAW } from "../mods/chartroom/find.js";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-")));
 const write = (path, text) => {
@@ -63,6 +63,25 @@ describe("FIND_MAP", () => {
 
   test("does not hand a project to a folder above it that has only a failed drawing", () => {
     expect(sh(FIND_MAP, bare).code).toBe(3);
+  });
+});
+
+describe("SAME_ROOT", () => {
+  const repo = project("shipyard/dock-api", {});
+  const other = project("shipyard/dock-web", {});
+  for (const one of [repo, other]) Bun.spawnSync(["git", "init", "-q", one]);
+  const isSame = (from, to) => sh(SAME_ROOT, from, to).code === 0;
+
+  test("holds for the repository around a folder, and for two folders of one repository", () => {
+    expect(isSame(join(repo, "src", "deep"), repo)).toBe(true);
+    expect(isSame(join(repo, "src", "deep"), join(repo, "src"))).toBe(true);
+  });
+
+  test("does not hold for a folder of repositories, for another repository, or without git", () => {
+    expect(isSame(repo, join(home, "code", "shipyard"))).toBe(false);
+    expect(isSame(repo, other)).toBe(false);
+    expect(isSame(join(bare, "src"), bare)).toBe(false);
+    expect(isSame(bare, bare)).toBe(true);
   });
 });
 
