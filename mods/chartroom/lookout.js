@@ -1,7 +1,7 @@
 import { exec, layout, notify, panes, playSound, props, run, setShared, settings, shared, spaces, window as herdrWindow } from "herdr";
 import { endedFrom, FIND_ENDED } from "./find.js";
 import { keyOf } from "./home-model.js";
-import { isWaiting, messageFor, outcomeOf, recordOf, withoutWaiting, withTarget, withWaiting } from "./ready.js";
+import { isWaiting, messageFor, outcomeOf, recordOf, waitingKey, withoutWaiting, withTarget, withWaiting } from "./ready.js";
 import { BLOCK, BUTTON, MOD, find, isOpen, isShown, isTab, location, panel } from "./shared.js";
 
 const WAITING = "chartroom.waiting";
@@ -31,6 +31,10 @@ export function belongsTo(own, { space, folder, on }) {
 
 export function waitFor(one) {
   setShared(WAITING, withWaiting(waiting(), { ...one, isTab: isTab(), space: (isTab() && props().space) || location().space }));
+}
+
+export function stopWaiting(one) {
+  setShared(WAITING, waiting().filter((other) => waitingKey(other) !== waitingKey(one)));
 }
 
 function take(one) {

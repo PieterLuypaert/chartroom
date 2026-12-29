@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readChart } from "../mods/chartroom/model.js";
 import { askPrompt, checkAnswer, KEPT, KEPT_EACH, MAX_EARLIER } from "../draw/ask.js";
+import { CALL_OFF, explainKey, stopMark } from "../mods/chartroom/find.js";
 
 const fixture = join(import.meta.dir, "tide-tables.json");
 const chart = readChart(readFileSync(fixture, "utf8"));
@@ -236,5 +237,34 @@ describe("draw/ask.js explaining a card", () => {
   test("refuses an explanation under another card's key", () => {
     const run = Bun.spawnSync(["bun", join(import.meta.dir, "..", "draw", "ask.js"), project, "abc", JSON.stringify({ explain: true, card: "n:api" })], { env: { ...process.env, CHARTROOM_CLAUDE: fakeClaude } });
     expect(run.exitCode).not.toBe(0);
+  });
+});
+
+describe("draw/ask.js called off before it began", () => {
+  const logged = () => (existsSync(claudeLog) ? readFileSync(claudeLog, "utf8") : "");
+  const callOff = (mark) => Bun.spawnSync(["sh", "-c", CALL_OFF, "off", project, mark]).exitCode;
+  const isMarked = (mark) => existsSync(join(project, ".chartroom", "asks", `${mark}.stop`));
+  const start = (id, payload) => Bun.spawnSync(["bun", join(import.meta.dir, "..", "draw", "ask.js"), project, id, JSON.stringify(payload)], { env: { ...process.env, CHARTROOM_CLAUDE: fakeClaude, FAKE_CLAUDE_LOG: claudeLog } });
+  const kept = (path) => JSON.parse(readFileSync(join(project, ".chartroom", path), "utf8"));
+
+  test("asks Claude nothing, and keeps the question as stopped", () => {
+    const before = logged();
+    expect(callOff("900001")).toBe(0);
+    expect(start("900001", { question: "What breaks?" }).exitCode).toBe(0);
+    expect([logged(), kept("asks/900001.json").status, isMarked("900001")]).toEqual([before, "stopped", false]);
+  });
+
+  test("asks Claude for no explanation, keeps the one from before, and makes the next one", () => {
+    const [card, key] = ["n:api", explainKey("n:api")];
+    expect(start(key, { explain: true, card, since: 1 }).exitCode).toBe(0);
+    const [before, made] = [logged(), kept(`explains/${key}.json`)];
+    expect(made.status).toBe("done");
+    expect(callOff(stopMark(key, 2))).toBe(0);
+    expect(start(key, { explain: true, card, since: 2 }).exitCode).toBe(0);
+    expect([logged(), kept(`explains/${key}.json`), isMarked(stopMark(key, 2))]).toEqual([before, made, false]);
+    callOff(stopMark(key, 2));
+    expect(start(key, { explain: true, card, since: 3 }).exitCode).toBe(0);
+    expect(logged()).not.toBe(before);
+    expect(kept(`explains/${key}.json`).startedAt > made.startedAt).toBe(true);
   });
 });

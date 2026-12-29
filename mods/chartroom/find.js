@@ -186,6 +186,11 @@ export const FIND_ASKS = `${FUNCTIONS} ls -t "$1/.chartroom/asks" 2>/dev/null | 
 
 export const STOP_ASK = 'ps -p "$1" -o command= 2>/dev/null | grep -q "draw/ask.js" || { echo "that question is answered already" >&2; exit 1; }; kill "$1"';
 
+// Tells a process that has not begun yet not to ask: it looks for this mark once its record is there. Each explanation of a card
+// goes by the same key, so its mark says when it was asked for.
+export const stopMark = (id, since = null) => (since ? `${id}-${since}` : id);
+export const CALL_OFF = 'mkdir -p "$1/.chartroom/asks" && : >"$1/.chartroom/asks/$2.stop"';
+
 // A restart of the computer takes the process along, but not the record that says it still answers.
 export const END_ASK = `${FUNCTIONS} f="$1/.chartroom/$2.json"; ! answering "$f" && asking "$f" || exit 1;
 sed 's/"status":"asking"/"status":"stopped"/' "$f" > "$f.tmp" && mv "$f.tmp" "$f"`;
