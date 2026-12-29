@@ -42,6 +42,8 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A Flask or Symfony route with several methods has an endpoint for each, so the request that posts a form finds it.
 - `use App\Entity\{Order, User};` in PHP draws a line to each class.
 - A pattern with a `*` between braces, such as `{*.config.js,*.config.ts}`, no longer ends the drawing with "Invalid regular expression". Every try asked your Claude for the parts again.
+- Deleting or renaming a file while a drawing runs leaves only that file out. The drawing failed, or 40 files went without a description.
+- An endpoint whose path changes in another file, such as the one its router is mounted in, gets its name and description at the next update. It lost them for good.
 
 ## [1.5.0] - 2026-12-24
 

@@ -60,7 +60,7 @@ export function runningWords(progress, now = Date.now()) {
   return lasted && `running ${lasted}`;
 }
 
-export const undescribedAfter = (progress) => (progress?.step === "done" ? Math.max(0, progress.files - progress.kept) || 0 : 0);
+export const undescribedAfter = (progress) => (progress?.step === "done" ? progress.undescribed ?? (Math.max(0, progress.files - progress.kept) || 0) : 0);
 
 export const undescribedIn = (chart, progress) => chart?.meta?.counts?.undescribed ?? undescribedAfter(progress);
 

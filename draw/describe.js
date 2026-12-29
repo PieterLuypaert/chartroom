@@ -77,7 +77,7 @@ export function headOf(source) {
     .map((line) => line.slice(0, MAX_LINE));
 }
 
-export async function describeAll({ root, project, parts, batches, scan, onBatch, onTurn }) {
+export async function describeAll({ root, project, parts, batches, scan, onBatch, onTurn, onGone }) {
   const { uses, usedBy } = usesOf(scan.links);
   const routesOf = new Map();
   for (const route of scan.routes) push(routesOf, route.file, route);
@@ -93,8 +93,11 @@ export async function describeAll({ root, project, parts, batches, scan, onBatch
       if (!batch) return;
       let answer = { files: [], endpoints: [] };
       try {
-        const digests = await Promise.all(batch.files.map(async (file) => digestOf(file, { uses: uses.get(file.path) ?? [], usedBy: usedBy.get(file.path) ?? 0, routes: routesOf.get(file.path) ?? [], head: headOf(await readFile(join(root, file.path), "utf8")) })));
-        answer = await askClaude({ cwd: root, prompt: describePrompt({ project, part: parts.get(batch.part), digests }), schema: DESCRIBE_SCHEMA, model: MODEL });
+        const digests = (await Promise.all(batch.files.map(async (file) => {
+          const source = await readFile(join(root, file.path), "utf8").catch((error) => onGone(file, error));
+          return typeof source === "string" ? digestOf(file, { uses: uses.get(file.path) ?? [], usedBy: usedBy.get(file.path) ?? 0, routes: routesOf.get(file.path) ?? [], head: headOf(source) }) : null;
+        }))).filter(Boolean);
+        if (digests.length) answer = await askClaude({ cwd: root, prompt: describePrompt({ project, part: parts.get(batch.part), digests }), schema: DESCRIBE_SCHEMA, model: MODEL });
       } catch (error) {
         if (error.isFinal) throw error;
         errors.push(error.message);

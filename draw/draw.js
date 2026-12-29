@@ -101,7 +101,10 @@ async function describedFor(scanned, parts, owner, earlier, before) {
   working = { parts, files, endpoints, before };
   await keepWork();
   const isDescribed = ({ path, hash }) => files[path]?.hash === hash && Boolean(files[path].name);
-  const fresh = scanned.files.filter((file) => !isDescribed(file));
+  const unnamed = new Set(scanned.routes.filter((route) => !endpoints[routeKey(route)]?.name).map((route) => route.file));
+  const fresh = scanned.files.filter((file) => !isDescribed(file) || unnamed.has(file.path));
+  const waiting = new Set(fresh.map((file) => file.path));
+  const gone = new Set();
   const hashOf = new Map(fresh.map((file) => [file.path, file.hash]));
   const shown = shownParts(scanned.files, parts.parts, owner, (file) => hashOf.has(file.path));
   let kept = scanned.files.length - fresh.length;
@@ -116,37 +119,55 @@ async function describedFor(scanned, parts, owner, earlier, before) {
   const onBatch = async (answer) => {
     for (const file of answer.files) {
       if (!hashOf.has(file.path)) continue;
-      if (file.name && !isDescribed({ path: file.path, hash: hashOf.get(file.path) })) {
+      if (file.name && waiting.delete(file.path)) {
         kept += 1;
         shown.shownFor(owner.get(file.path)).done += 1;
       }
-      files[file.path] = { hash: hashOf.get(file.path), name: file.name, d: file.description };
+      if (!isDescribed({ path: file.path, hash: hashOf.get(file.path) })) files[file.path] = { hash: hashOf.get(file.path), name: file.name, d: file.description };
     }
     for (const endpoint of answer.endpoints) endpoints[endpoint.key] = { name: endpoint.name, d: endpoint.description };
     batches += 1;
     if (batches % SAVE_EVERY === 0) await keepWork();
   };
-  const errors = await describeAll({ root: scanned.root, project: parts.project, parts: partsById, batches: batchesOf(fresh, owner), scan: scanned, onBatch, onTurn });
+  const onGone = (file, error) => {
+    console.log(`chartroom: ${file.path} was left out, as it could not be read any more: ${error.message}`);
+    gone.add(file.path);
+  };
+  const errors = await describeAll({ root: scanned.root, project: parts.project, parts: partsById, batches: batchesOf(fresh, owner), scan: scanned, onBatch, onTurn, onGone });
   if (fresh.length && errors.length && kept === scanned.files.length - fresh.length) throw new Error(errors[0]);
-  const paths = new Set(scanned.files.map((file) => file.path));
+  const left = scanned.files.filter((file) => !gone.has(file.path));
+  const paths = new Set(left.map((file) => file.path));
   const keys = new Set(scanned.routes.map(routeKey));
   return {
     files: Object.fromEntries(Object.entries(files).filter(([path]) => paths.has(path))),
     endpoints: Object.fromEntries(Object.entries(endpoints).filter(([key]) => keys.has(key))),
-    undescribed: scanned.files.length - kept,
+    gone,
+    undescribed: left.filter((file) => !isDescribed(file)).length,
     note: errors.length ? `${errors.length} batch${errors.length === 1 ? "" : "es"} could not be described; an update asks again` : "",
   };
 }
 
+function withoutGone(scanned, gone) {
+  if (!gone.size) return scanned;
+  return {
+    ...scanned,
+    files: scanned.files.filter((file) => !gone.has(file.path)),
+    routes: scanned.routes.filter((route) => !gone.has(route.file)),
+    links: scanned.links.filter((link) => !gone.has(link.a) && !gone.has(link.b)),
+  };
+}
+
 async function draw() {
-  const scanned = await scan(folder, { onFile: (done, total) => (done % 250 === 0 || done === total) && report({ done, total }) });
-  if (!scanned.files.length) throw new Error("there is no code here to chart");
+  const found = await scan(folder, { onFile: (done, total) => (done % 250 === 0 || done === total) && report({ done, total }) });
+  if (!found.files.length) throw new Error("there is no code here to chart");
   const state = await readJson("state.json");
   drawn = drawnBefore(state);
   const earlier = isUpdate || (state?.isPartial && !isFresh) ? state : null;
-  const { parts, owner } = await partsFor(scanned, earlier);
-  const described = await describedFor(scanned, parts, owner, earlier, isFresh ? state : null);
-  await report({ step: "build", note: described.note });
+  const { parts, owner } = await partsFor(found, earlier);
+  const described = await describedFor(found, parts, owner, earlier, isFresh ? state : null);
+  const scanned = withoutGone(found, described.gone);
+  if (!scanned.files.length) throw new Error("there is no code left here to chart");
+  await report({ step: "build", note: described.note, undescribed: described.undescribed });
   const changes = changesSince(drawn, scanned.files, {
     nameOf: (path) => state.files?.[path]?.name || nameFromPath(path),
     ownersOf: (paths) => assign(paths.map((path) => ({ path })), parts.parts),
