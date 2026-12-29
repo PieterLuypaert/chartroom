@@ -183,7 +183,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - **Opening.** The button or ⌥⌘F opens the space's Chartroom tab full size: it selects the tab when there
   is one, else opens a new "Chartroom" tab on the space's project. Pressed again from that tab, it goes back
   to the tab you came from, whatever opened it (after a restart it knows none, and its tooltip promises none). ⌥⇧⌘F shows or hides the side panel. In the panel, `f` opens full size on the
-  same level and card: in the Chartroom tab of this space or of the project's own when there is one, which then goes there, else in a new one; × (or `esc` at the top level) closes it and gives the keyboard back to the pane
+  same level and card: in the Chartroom tab of this space or of the project's own when there is one, which then goes there and with `b` back to where it was, else in a new one; × (or `esc` at the top level) closes it and gives the keyboard back to the pane
   that had it.
 - **Which project.** It follows the focused pane's folder in the active space. The project button or `p`
   opens a dropdown under the button, over the chart, which stays (the search dropdown's frame: as wide as
@@ -409,7 +409,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   were left out), "Your Claude explained Server", or `Your Claude answered "What does this part do?"`.
   At home, on another chart and behind another tab count as not in view. One that ended early says so, with why ("The
   chart of Tide tables is not finished"); one the person stopped says nothing. A click opens the chart where it was
-  started, in the side panel or in a tab, and on the card or level it is about, with the answer lit: in a tab, first
+  started, in the side panel or in a tab, and on the card or level it is about, with the answer lit (one about the chart
+  itself leaves the level and the card in view as they are): in a tab, first
   the one that has that chart, then one in the space it was started in, then one in this space. With Herdr behind another
   app the message waits until Herdr is in front again. The end of a drawing plays Herdr's `done` sound at once
   (`blocked` when it ended early), unless its sounds are off; explanations and answers are silent. What ends while Herdr
