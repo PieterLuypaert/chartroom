@@ -1,17 +1,17 @@
 import { exec, focused, run, spaces } from "herdr";
 import { editorArgv, editorFrom, opensWindow, placeFor } from "./editor.js";
 import { FIND_EDITOR } from "./find.js";
-import { baseName } from "./shared.js";
+import { baseName, placeInView } from "./shared.js";
 
 export class Editing {
   editorPlace() {
-    return this.folder ? placeFor({ on: this.place?.on ?? null, folder: this.folder, spaces: spaces(), isBlockFocused: focused()?.pane === null }) : null;
+    return this.folder ? placeFor({ on: placeInView(this)?.on ?? null, folder: this.folder, spaces: spaces(), isBlockFocused: focused()?.pane === null }) : null;
   }
 
   openFile(card, line, cx) {
     const place = card?.kind === "file" ? this.editorPlace() : null;
     if (!place || this.isOpeningFile) return;
-    const file = { path: `${this.folder}/${card.path}`, line, folder: this.folder, on: this.place?.on ?? null };
+    const file = { path: `${this.folder}/${card.path}`, line, folder: this.folder, on: placeInView(this)?.on ?? null };
     this.isOpeningFile = true;
     cx.spawn(async (cx) => {
       try {
