@@ -1,7 +1,13 @@
 import { dirOf, joinPath } from "./paths.js";
 import { packageOf } from "./packages.js";
 
-export function resolveJs(file, spec, jsFile, aliases) {
+// SvelteKit writes the paths of $lib to a folder git leaves out; Vite and Nuxt keep those of @/ and ~/ in code. Nuxt 4 has them in app/.
+const IN_APP = /^(?:[~@#]\/|\$lib(?:\/|$))/;
+const CONFIG = /(?:^|\/)(?:vite|nuxt|svelte|astro|next|vue|webpack)\.config\.[cm]?[jt]s$/;
+
+export const appsIn = (files, packages) => [...new Set([...packages, ...files.filter((file) => CONFIG.test(file.path)).map((file) => dirOf(file.path))])].map((dir) => ({ dir }));
+
+export function resolveJs(file, spec, jsFile, aliases, apps) {
   if (spec.startsWith(".")) {
     const found = jsFile(joinPath(dirOf(file.path), spec));
     return { files: found ? [found] : [], pkg: null };
@@ -13,11 +19,13 @@ export function resolveJs(file, spec, jsFile, aliases) {
       if (found) return { files: [found], pkg: null };
     }
   }
-  if (/^[~@#]\//.test(spec)) {
-    for (const root of ["src", ""]) {
-      const found = jsFile(joinPath(file.repo, root, spec.slice(2)));
+  if (IN_APP.test(spec)) {
+    const wanted = spec.startsWith("$lib") ? [`src/lib${spec.slice(4)}`] : ["src/", "", "app/"].map((root) => `${root}${spec.slice(2)}`);
+    for (const dir of [...apps.map((app) => app.dir), file.repo]) {
+      const found = wanted.map((path) => jsFile(joinPath(dir, path))).find(Boolean);
       if (found) return { files: [found], pkg: null };
     }
+    return { files: [], pkg: null };
   }
   return { files: [], pkg: packageOf(spec, "js") };
 }
