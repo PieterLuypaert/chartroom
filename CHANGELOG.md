@@ -77,6 +77,8 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A Go route in a group of Gin, Echo or Fiber stands under the path of its group, also in a group inside a group.
 - A Symfony route shows its methods wherever they stand in the attribute. It showed as `ANY` with other options before them, or over several lines.
 - Routes and requests that are commented out in Python, Go and PHP no longer count as real.
+- A router renamed where it is mounted, such as `from .orders import router as orders_router`, taken from a `require` with `{ }`, or passed on by an index file keeps its path.
+- A router mounted at two paths has its endpoints at both, and two routers in one file have each their own path. Only the last path counted, for all of them.
 
 ## [1.5.0] - 2026-12-24
 

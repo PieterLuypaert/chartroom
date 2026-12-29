@@ -1,20 +1,7 @@
 import { joinUrl } from "./extract/text.js";
 import { endpointFor } from "./resolve/endpoints.js";
+import { prefixesOf } from "./resolve/mounts.js";
 import { dirOf, joinPath } from "./resolve/paths.js";
-
-function prefixesOf(files, resolve) {
-  const mounted = [];
-  for (const file of files) {
-    for (const mount of file.mounts ?? []) {
-      const imported = mount.spec ? { spec: mount.spec, names: [] } : file.imports.find((one) => one.names.includes(mount.name));
-      if (!imported) continue;
-      for (const to of resolve(file, imported.spec, mount.spec ? [] : [mount.name]).files) if (to !== file.path) mounted.push({ from: file.path, to, prefix: mount.prefix });
-    }
-  }
-  const prefixOf = new Map();
-  for (let depth = 0; depth < 5; depth += 1) for (const one of mounted) prefixOf.set(one.to, joinUrl(prefixOf.get(one.from) ?? "", one.prefix));
-  return prefixOf;
-}
 
 function routesAnswered(file, byPath) {
   if (file.lang !== "ruby" || !/(^|\/)config\/routes(\.rb$|\/)/.test(file.path)) return { routes: file.routes.map((route) => ({ ...route, file: file.path, from: file.path })), drawn: [] };
@@ -63,15 +50,15 @@ export function connect(files, resolve) {
     if (label && !one.labels.includes(label)) one.labels.push(label);
     links.set(key, one);
   };
-  const prefixOf = prefixesOf(files, resolve);
+  const prefixesFor = prefixesOf(files, resolve);
   const byPath = new Map(files.map((file) => [file.path, file]));
   const routes = [];
   for (const file of files) {
     const answered = routesAnswered(file, byPath);
     for (const one of answered.drawn) link(one.from, one.to, "import", one.name);
     const linked = new Set();
-    for (const { className, from, ...route } of answered.routes) {
-      routes.push({ ...route, p: joinUrl(prefixOf.get(file.path) ?? "", file.prefix ?? "", route.p) });
+    for (const { className, from, on, ...route } of answered.routes) {
+      for (const prefix of prefixesFor(file, on)) routes.push({ ...route, p: joinUrl(prefix, route.p) });
       if (!className || linked.has(`${from}>${route.file}`)) continue;
       link(from, route.file, "import", className);
       linked.add(`${from}>${route.file}`);
@@ -92,7 +79,7 @@ export function connect(files, resolve) {
       const route = request.host && !/^(localhost|127\.0\.0\.1)$/.test(request.host) ? null : endpointFor({ ...request, file: file.path }, routes);
       if (route) link(file.path, route.file, "http", `${route.m === "ANY" ? request.m : route.m} ${route.p}`);
     }
-    const { imports, requests, mounts, prefix, refs, actions, draws, usings, declares, opens, aliases, prefixes, types, ...kept } = file;
+    const { imports, requests, mounts, prefix, refs, actions, draws, usings, declares, opens, aliases, prefixes, types, bindings, exported, passes, routers, ...kept } = file;
     return { ...kept, packages: [...packages], hosts: [...hosts], requestCount: requests.length };
   });
   return { files: out, routes, links: [...links.values()] };
