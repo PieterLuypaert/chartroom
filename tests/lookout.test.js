@@ -472,6 +472,27 @@ describe("an explanation and an answer", () => {
     });
   }
 
+  test("a question that is slow to be written down still shows in the tab that looked before", async () => {
+    const side = await open(start(), "/sea/tide");
+    const tab = await open(start(TAB("tide", "/sea/tide")), "/sea/tide");
+    Object.assign(side.view.question, { value: () => "Which tides?", set_value() {} });
+    await does(side, (view, cx) => view.ask(cx));
+    const { files } = disk["/sea/tide"];
+    const file = Object.keys(files).find((name) => name.startsWith("asks/"));
+    const record = files[file];
+    delete files[file];
+    hide(true);
+    spaceTab("tide", "chart-1", true);
+    await look();
+    expect(tab.view.asks).toEqual([]);
+    files[file] = record;
+    await look();
+    expect(tab.view.asks.map((one) => [one.question, one.status])).toEqual([["Which tides?", "asking"]]);
+    done(file);
+    await look();
+    expect(tab.view.asks.map((one) => one.status)).toEqual(["done"]);
+  });
+
   test("a question about a level opens that level with its answer lit", async () => {
     const side = await open(start(), "/sea/tide");
     await pick(side, "api", null);
@@ -739,7 +760,9 @@ describe("the lookout", () => {
     const side = await open(start(), "/sea/tide");
     await does(side, (view, cx) => view.draw(cx));
     let answer;
-    herdr.exec = () => {
+    const { exec } = herdr;
+    herdr.exec = (command, args) => {
+      if (args[1] !== FIND_ENDED) return exec(command, args);
       looks += 1;
       return new Promise((resolve) => (answer = resolve));
     };

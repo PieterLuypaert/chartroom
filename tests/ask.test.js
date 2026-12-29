@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readChart } from "../mods/chartroom/model.js";
 import { askPrompt, checkAnswer, KEPT, KEPT_EACH, MAX_EARLIER } from "../draw/ask.js";
+import { CALL_OFF, explainKey, stopMark } from "../mods/chartroom/find.js";
 
 const fixture = join(import.meta.dir, "tide-tables.json");
 const chart = readChart(readFileSync(fixture, "utf8"));
@@ -41,6 +42,29 @@ describe("askPrompt", () => {
     expect(prompt).toContain("CARD f:api/src/routes/tides.ts  Tide times — The tides of one port.");
     expect(prompt).toContain("It uses:\n  Storage (n:api.store)");
     expect(prompt).toContain("It is used by:\n  Website (n:site): GET /tides/:port, GET /ports");
+  });
+
+  test("names the part a question is asked inside, with its files, the parts in it and what is around it", () => {
+    const routes = askPrompt(chart, { question: "Where do I start reading?", card: null, focus: "api.routes" });
+    expect(routes).toContain("The question is asked inside this part, and is about it: CARD n:api.routes  Requests");
+    expect(routes).toContain("Its own files:\nCARD f:api/src/routes/");
+    expect(routes).toContain("CARD f:api/src/routes/tides.ts  Tide times — The tides of one port.");
+    expect(routes).toContain("It uses:\n  Storage (n:api.store)");
+    const api = askPrompt(chart, { question: "Where do I start reading?", card: null, focus: "api" });
+    expect(api).toContain("The question is asked inside this part, and is about it: CARD n:api  Server");
+    const inside = [...chart.nodes.values()].filter((node) => node.parent === "api");
+    expect(inside.length).toBeGreaterThan(1);
+    expect(api).toContain(`The parts in it: ${inside.map((node) => `${node.label} (n:${node.id})`).join(", ")}`);
+  });
+
+  test("is about the whole app at the top level, and inside a part that is gone from the chart", () => {
+    const whole = askPrompt(chart, { question: "?", card: null, focus: null });
+    expect(whole).not.toContain("The question is");
+    expect(askPrompt(chart, { question: "?", card: null, focus: "gone" })).toBe(whole);
+  });
+
+  test("is about the card picked inside a part, not about that part", () => {
+    expect(askPrompt(chart, { question: "?", card: "n:api.routes", focus: "api" })).not.toContain("asked inside this part");
   });
 
   test("lists a file's endpoints", () => {
@@ -213,5 +237,51 @@ describe("draw/ask.js explaining a card", () => {
   test("refuses an explanation under another card's key", () => {
     const run = Bun.spawnSync(["bun", join(import.meta.dir, "..", "draw", "ask.js"), project, "abc", JSON.stringify({ explain: true, card: "n:api" })], { env: { ...process.env, CHARTROOM_CLAUDE: fakeClaude } });
     expect(run.exitCode).not.toBe(0);
+  });
+});
+
+describe("draw/ask.js stopped while Claude reads", () => {
+  test("ends as stopped, not as failed by the stop, however soon claude is gone", async () => {
+    const claude = join(work, "quick-claude");
+    const begun = join(work, "begun");
+    mkdirSync(begun);
+    writeFileSync(claude, `#!/bin/sh\n: >"${begun}/$$"\nexec sleep 30\n`);
+    chmodSync(claude, 0o755);
+    const ids = Array.from({ length: 6 }, (_, at) => String(910000 + at));
+    const asked = ids.map((id) => Bun.spawn(["bun", join(import.meta.dir, "..", "draw", "ask.js"), project, id, JSON.stringify({ question: "Why?", focus: `level-${id}` })], { env: { ...process.env, CHARTROOM_CLAUDE: claude }, stdout: "ignore", stderr: "ignore" }));
+    while (readdirSync(begun).length < ids.length) await Bun.sleep(10);
+    for (const one of asked) one.kill();
+    await Promise.all(asked.map((one) => one.exited));
+    const ends = ids.map((id) => JSON.parse(readFileSync(join(project, ".chartroom", "asks", `${id}.json`), "utf8"))).map(({ status, error }) => [status, error]);
+    expect(ends).toEqual(ids.map(() => ["stopped", undefined]));
+  });
+});
+
+describe("draw/ask.js called off before it began", () => {
+  const logged = () => (existsSync(claudeLog) ? readFileSync(claudeLog, "utf8") : "");
+  const callOff = (mark) => Bun.spawnSync(["sh", "-c", CALL_OFF, "off", project, mark]).exitCode;
+  const isMarked = (mark) => existsSync(join(project, ".chartroom", "asks", `${mark}.stop`));
+  const start = (id, payload) => Bun.spawnSync(["bun", join(import.meta.dir, "..", "draw", "ask.js"), project, id, JSON.stringify(payload)], { env: { ...process.env, CHARTROOM_CLAUDE: fakeClaude, FAKE_CLAUDE_LOG: claudeLog } });
+  const kept = (path) => JSON.parse(readFileSync(join(project, ".chartroom", path), "utf8"));
+
+  test("asks Claude nothing, and keeps the question as stopped", () => {
+    const before = logged();
+    expect(callOff("900001")).toBe(0);
+    expect(start("900001", { question: "What breaks?" }).exitCode).toBe(0);
+    expect([logged(), kept("asks/900001.json").status, isMarked("900001")]).toEqual([before, "stopped", false]);
+  });
+
+  test("asks Claude for no explanation, keeps the one from before, and makes the next one", () => {
+    const [card, key] = ["n:api", explainKey("n:api")];
+    expect(start(key, { explain: true, card, since: 1 }).exitCode).toBe(0);
+    const [before, made] = [logged(), kept(`explains/${key}.json`)];
+    expect(made.status).toBe("done");
+    expect(callOff(stopMark(key, 2))).toBe(0);
+    expect(start(key, { explain: true, card, since: 2 }).exitCode).toBe(0);
+    expect([logged(), kept(`explains/${key}.json`), isMarked(stopMark(key, 2))]).toEqual([before, made, false]);
+    callOff(stopMark(key, 2));
+    expect(start(key, { explain: true, card, since: 3 }).exitCode).toBe(0);
+    expect(logged()).not.toBe(before);
+    expect(kept(`explains/${key}.json`).startedAt > made.startedAt).toBe(true);
   });
 });

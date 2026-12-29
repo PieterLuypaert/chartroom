@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { END_ASK, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK, WHY_NOT_ASKED } from "../mods/chartroom/find.js";
+import { CALL_OFF, END_ASK, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK, WHY_NOT_ASKED } from "../mods/chartroom/find.js";
 import { levelOf } from "../mods/chartroom/level-model.js";
 import { readChart } from "../mods/chartroom/model.js";
 import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
@@ -62,6 +62,8 @@ const answersTo = {
   [FIND_EXPLAIN]: ([, key]) => (explains.has(key) ? JSON.stringify(explains.get(key)) : ""),
   [START_ASK]: () => "started",
   [STOP_ASK]: () => "",
+  [WHY_NOT_ASKED]: () => "",
+  [CALL_OFF]: () => "",
 };
 const ranScript = (script) => ran.filter((one) => one.script === script).map((one) => one.args);
 
@@ -272,6 +274,122 @@ describe("the wait for an answer", () => {
     expect(settled({ status: "asking" }, START)).toEqual({ status: "asking" });
     expect(settled({ status: "done", startedAt: at() }, START * 2)).toMatchObject({ status: "done" });
     expect(settled(null)).toBeNull();
+  });
+});
+
+describe("Stop before the process has begun", () => {
+  const waited = () => herdr.shared("chartroom.waiting") ?? [];
+  let said;
+  beforeEach(() => {
+    const kept = new Map();
+    said = [];
+    Object.assign(herdr, { shared: (key) => kept.get(key), setShared: (key, value) => void kept.set(key, value), notify: (message) => void said.push(message) });
+    const { exec } = herdr;
+    herdr.exec = async (command, args) => (args[1] === END_ASK ? { code: 1, stdout: "", stderr: "" } : exec(command, args));
+  });
+  const holdStart = () => {
+    let begin;
+    answersTo[START_ASK] = () => new Promise((resolve) => (begin = () => resolve("started")));
+    return async () => {
+      answersTo[START_ASK] = () => "started";
+      begin();
+      await settle();
+    };
+  };
+  const ask = async () => {
+    field.words = "What breaks?";
+    panel.ask(cx);
+    await settle();
+    return panel.asks[0].id;
+  };
+  const stopAsk = async (id) => {
+    click(details(), `answer-${id}-stop`, cx);
+    await settle();
+  };
+  const statuses = () => panel.asks.map((one) => one.status);
+
+  test("calls the question off, waits for nothing more, and gives no message", async () => {
+    const id = await ask();
+    expect(waited()).toHaveLength(1);
+    await stopAsk(id);
+    expect([ranScript(CALL_OFF), statuses(), waited()]).toEqual([[["/tide", id]], ["stopped"], []]);
+    await pass(25 * 1000);
+    expect([statuses(), said, timers]).toEqual([["stopped"], [], []]);
+  });
+
+  test("does so too while the question is still being started", async () => {
+    const begin = holdStart();
+    const id = await ask();
+    await stopAsk(id);
+    await begin();
+    await pass(25 * 1000);
+    expect([ranScript(CALL_OFF), statuses(), waited(), said, timers]).toEqual([[["/tide", id]], ["stopped"], [], [], []]);
+  });
+
+  test("starts no question that is called off by then", async () => {
+    let found;
+    panel.script = () => new Promise((resolve) => (found = resolve));
+    const id = await ask();
+    await stopAsk(id);
+    found("/draw/ask.js");
+    await settle();
+    expect([ranScript(START_ASK), statuses(), waited()]).toEqual([[], ["stopped"], []]);
+  });
+
+  test("ends the process that began just before", async () => {
+    const id = await ask();
+    answersTo[CALL_OFF] = () => {
+      asks = [{ id, question: "What breaks?", card: null, focus: null, status: "asking", pid: 42, startedAt: at() }];
+      return "";
+    };
+    await stopAsk(id);
+    answersTo[CALL_OFF] = () => "";
+    expect(ranScript(STOP_ASK)).toEqual([["42"]]);
+  });
+
+  test("puts Explain back at once, and leaves an explanation asked for after that alone", async () => {
+    await pick(API);
+    const explain = async () => {
+      panel.explainSoon(cx, true);
+      await settle();
+    };
+    await explain();
+    const [, , , payload] = ranScript(START_ASK)[0];
+    expect(waited()).toHaveLength(1);
+    panel.stopExplaining(cx);
+    expect(panel.explanation).toEqual({ card: API, status: "none" });
+    await settle();
+    expect(ranScript(CALL_OFF)).toEqual([["/tide", `${explainKey(API)}-${JSON.parse(payload).since}`]]);
+    expect([waited(), [...panel.cardsRead()]]).toEqual([[], []]);
+    await pass(25 * 1000);
+    expect([panel.explanation, said, timers]).toEqual([{ card: API, status: "none" }, [], []]);
+    await explain();
+    expect([panel.explanation.status, waited().length]).toEqual(["asking", 1]);
+    expect(JSON.parse(ranScript(START_ASK)[1][3]).since).toBeGreaterThan(JSON.parse(payload).since);
+  });
+
+  test("puts Explain back while the explanation is still being started", async () => {
+    await pick(API);
+    const begin = holdStart();
+    panel.explainSoon(cx, true);
+    await settle();
+    panel.stopExplaining(cx);
+    await begin();
+    await pass(25 * 1000);
+    expect([panel.explanation, waited(), said, timers]).toEqual([{ card: API, status: "none" }, [], [], []]);
+  });
+
+  test("shows an explanation that was done just before", async () => {
+    await pick(API);
+    panel.explainSoon(cx, true);
+    await settle();
+    explained(API);
+    const { exec } = herdr;
+    herdr.exec = async (command, args) => ([STOP_ASK, END_ASK].includes(args[1]) ? { code: 1, stdout: "", stderr: "that question is answered already" } : exec(command, args));
+    panel.stopExplaining(cx);
+    await settle();
+    await settle();
+    expect(panel.explanation).toMatchObject({ status: "done", answer: "It answers." });
   });
 });
 
@@ -676,13 +794,49 @@ describe("an explanation", () => {
     expect(panel.explanation).toMatchObject({ status: "done", answer: "It answers." });
   });
 
-  test("one that never starts is given up", async () => {
+  test("one that never starts is given up, with the reason from its log", async () => {
+    answersTo[WHY_NOT_ASKED] = ([, key]) => (key === explainKey(API) ? "ENOSPC: no space left on device" : "");
     await start();
     await pass(15 * 1000);
     expect(panel.explanation.status).toBe("asking");
     await pass(10 * 1000);
-    expect(panel.explanation).toEqual({ card: API, status: "none" });
+    answersTo[WHY_NOT_ASKED] = () => "";
+    expect(panel.explanation).toEqual({ card: API, status: "failed", error: "ENOSPC: no space left on device" });
     expect(timers).toEqual([]);
+  });
+
+  const LIMIT = "Your Claude's usage limit was reached. It resets at 3pm.";
+  const offered = () => [wordsIn(withId(details(), "explain"))[0], wordsIn(details()).find((words) => words.startsWith("Not explained"))];
+
+  test("that fails says why beside Try again, also when you come back to its card", async () => {
+    await start();
+    explaining(API);
+    await pass(POLL);
+    explaining(API, { status: "failed", error: LIMIT });
+    await pass(POLL);
+    expect(offered()).toEqual(["Try again", `Not explained: ${LIMIT}`]);
+    expect([...panel.cardsRead()]).toEqual([]);
+    await pick(SITE);
+    expect(offered()).toEqual(["Explain", undefined]);
+    await pick(API);
+    expect(offered()).toEqual(["Try again", `Not explained: ${LIMIT}`]);
+    click(details(), "explain", cx);
+    await settle();
+    expect(panel.explanation).toEqual({ card: API, status: "asking" });
+    await pass(POLL);
+    expect(panel.explanation.status).toBe("asking");
+    explained(API);
+    await pass(POLL);
+    expect(panel.explanation.status).toBe("done");
+  });
+
+  test("that you stopped, or that is about an older chart, goes back to Explain", async () => {
+    explaining(API, { status: "stopped" });
+    await pick(API);
+    expect(offered()).toEqual(["Explain", undefined]);
+    explaining(API, { status: "done", answer: "Old.", cards: [], chart: "older" });
+    await pick(API);
+    expect(offered()).toEqual(["Explain", undefined]);
   });
 });
 

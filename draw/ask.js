@@ -1,9 +1,10 @@
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { askClaude, stopAll } from "./claude.js";
 import { detailsOf, levelOf, revOf } from "../mods/chartroom/level-model.js";
 import { readChart } from "../mods/chartroom/model.js";
-import { explainKey } from "../mods/chartroom/find.js";
+import { explainKey, stopMark } from "../mods/chartroom/find.js";
 import { isModelName } from "../mods/chartroom/models.js";
 import { conversationsOf } from "../mods/chartroom/conversations.js";
 
@@ -56,10 +57,20 @@ function earlierLines(earlier) {
 }
 
 function subjectLines(chart, card, focus) {
-  if (!card) return [];
-  const level = levelOf(chart, focus);
-  const details = detailsOf(level, card);
-  const lines = ["", `The question is about this card: ${details ? cardLine(card, details.card.label, details.card.summary) : card}`];
+  if (card) return ["", ...aboutLines(chart, card, focus, "The question is about this card")];
+  const part = chart.nodes.get(focus);
+  if (!part) return [];
+  const inside = [...chart.nodes.values()].filter((node) => node.parent === part.id);
+  return [
+    "",
+    ...aboutLines(chart, `n:${part.id}`, part.parent ?? null, "The question is asked inside this part, and is about it"),
+    ...(inside.length ? [`The parts in it: ${inside.map((node) => `${node.label} (n:${node.id})`).join(", ")}`] : []),
+  ];
+}
+
+function aboutLines(chart, card, focus, words) {
+  const details = detailsOf(levelOf(chart, focus), card);
+  const lines = [`${words}: ${details ? cardLine(card, details.card.label, details.card.summary) : card}`];
   if (card.startsWith("n:")) {
     const files = [...chart.files.values()].filter((file) => file.n === card.slice(2)).slice(0, MAX_FILES);
     if (files.length) lines.push("Its own files:", ...files.map((file) => cardLine(`f:${file.p}`, file.name || file.p, file.d)));
@@ -130,7 +141,7 @@ async function prune(dir) {
 async function main() {
   const [folder, id, payload] = process.argv.slice(2);
   if (!folder || !/^[0-9a-f]+$/.test(id ?? "") || !payload) throw new Error("usage: bun draw/ask.js <folder> <id> '<question as JSON>'");
-  const { question: asked, card = null, focus = null, explain = false, model: chosen = null, follows = null } = JSON.parse(payload);
+  const { question: asked, card = null, focus = null, explain = false, model: chosen = null, follows = null, since = null } = JSON.parse(payload);
   if (explain && (!card || id !== explainKey(card))) throw new Error("an explanation is kept under its card's key");
   const question = explain ? EXPLAIN : asked;
   // null: Claude Code's default model.
@@ -140,21 +151,33 @@ async function main() {
   await mkdir(dir, { recursive: true });
   await writeFile(join(folder, ".chartroom", ".gitignore"), "*\n");
   const record = { id, question, card, focus, explain, model, ...(follows && { follows }), status: "asking", pid: process.pid, startedAt: new Date().toISOString() };
-  await writeWhole(path, record);
+  const mark = join(folder, ".chartroom", "asks", `${stopMark(id, Number(since))}.stop`);
+  let isStopped = false;
+  const end = async (more) => {
+    // A claude that is stopped fails the question too, and that is not how it ended.
+    if (isStopped && more.status !== "stopped") return;
+    await writeWhole(path, { ...record, ...more, endedAt: new Date().toISOString() });
+    await rm(mark, { force: true });
+  };
+  // The record of an explanation can be that of one asked for later by now.
+  if (existsSync(mark) && explain) return rm(mark, { force: true });
   process.on("SIGTERM", async () => {
+    isStopped = true;
     stopAll();
-    await writeWhole(path, { ...record, status: "stopped", endedAt: new Date().toISOString() });
+    await end({ status: "stopped" });
     process.exit(1);
   });
+  await writeWhole(path, record);
+  if (existsSync(mark)) return end({ status: "stopped" });
   try {
     if (!explain && !isModelName(chosen)) throw new Error(`${JSON.stringify(chosen)} is not a model the Chartroom asks on`);
     const chart = await chartIn(folder);
     const earlier = await earlierIn(dir, follows);
     const answer = await askClaude({ cwd: folder, prompt: askPrompt(chart, { question, card, focus, earlier }), schema: ASK_SCHEMA, tools: ASK_TOOLS, model });
-    await writeWhole(path, { ...record, status: "done", chart: chart.meta.generatedAt ?? null, rev: revOf(chart, card), ...checkAnswer(chart, answer), endedAt: new Date().toISOString() });
+    await end({ status: "done", chart: chart.meta.generatedAt ?? null, rev: revOf(chart, card), ...checkAnswer(chart, answer) });
   } catch (error) {
     console.error(error);
-    await writeWhole(path, { ...record, status: "failed", error: error.message, endedAt: new Date().toISOString() });
+    await end({ status: "failed", error: error.message });
     process.exitCode = 1;
   } finally {
     if (!explain) await prune(dir);
