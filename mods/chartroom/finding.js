@@ -47,6 +47,11 @@ export class Finding {
     if (!one || !this.chart) return;
     this.closeSearch(cx);
     const focus = one.focus !== null && this.chart.nodes.has(one.focus) ? one.focus : null;
+    if (focus === this.focus && this.isLevelShown() && !this.dive) {
+      this.levelAsked += 1;
+      this.leaveFor({ focus, selected: one.ref });
+      return this.pickKeepingImpact(one.ref, cx);
+    }
     this.showLevel(focus, one.ref, cx, (cx) => {
       this.light(cx);
       this.explainSoon(cx);

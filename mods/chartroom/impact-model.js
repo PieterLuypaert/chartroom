@@ -1,30 +1,46 @@
 import { straight, inSlices, sliceClock } from "./slices.js";
-import { push, endOf, baseName, MAX_DEPTH } from "./model.js";
+import { push, endOf, baseName, lineage, MAX_DEPTH } from "./model.js";
 import { cardsOn, trailOf } from "./level-model.js";
 
 export const impactOf = (chart, ref, options = {}) => straight(impactSteps(chart, ref, options));
 
 export const impactInSlices = (chart, ref, options, pause, sliceMs) => inSlices(impactSteps(chart, ref, options, sliceMs), pause);
 
+// A link the scan found joins files, one your Claude added joins two parts. The chart cannot tell which file in a part that one is about, so it counts for each of them.
 function* impactSteps(chart, ref, { direction = "usedBy" } = {}, sliceMs) {
   const clock = sliceClock(sliceMs);
   const next = direction === "uses" ? chart.used : chart.users;
   const sources = sourcesOf(chart, ref);
+  const known = new Set(sources);
   const affected = new Map();
   const groups = new Map();
-  let ring = [...sources];
+  const around = new Map();
+  const partsAround = (end) => {
+    const part = partOfEnd(chart, end);
+    if (!around.has(part)) around.set(part, lineage(chart, part).map((id) => `n:${id}`));
+    return around.get(part);
+  };
+  const startsAt = (end) => [[end, end], ...partsAround(end).filter((part) => part !== end && next.has(part)).map((part) => [part, end])];
+  for (const end of sources) for (const part of partsAround(end)) known.add(part);
+  let ring = [...sources].flatMap(startsAt);
   for (let steps = 1; ring.length; steps += 1) {
     const reached = [];
-    for (const at of ring) {
+    for (const [at, from] of ring) {
       for (const one of next.get(at) ?? []) {
-        if (sources.has(one.ref) || affected.has(one.ref)) continue;
-        affected.set(one.ref, { steps, from: at, via: one.via });
-        reached.push(one.ref);
+        if (known.has(one.ref)) continue;
+        known.add(one.ref);
+        affected.set(one.ref, { steps, from, via: one.via });
+        reached.push(...startsAt(one.ref));
         const part = partOfEnd(chart, one.ref);
         const group = groups.get(part) ?? { steps, files: 0, refs: [] };
         if (one.ref.startsWith("f:")) group.files += 1;
         group.refs.push([one.ref, steps]);
         groups.set(part, group);
+        for (const inside of sourcesOf(chart, one.ref)) {
+          if (known.has(inside)) continue;
+          known.add(inside);
+          reached.push([inside, one.ref]);
+        }
       }
       if (clock.isDue()) {
         yield;

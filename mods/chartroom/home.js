@@ -155,8 +155,10 @@ export class Home {
   backToSeen(one, cx) {
     const seen = this.seen.get(keyOf(one));
     if (!seen || (seen.chartVersion === this.chartVersion && seen.focus === this.focus && seen.selected === this.selected)) return;
-    const { focus, selected, steps, isSeen, zoom, pan, layouts, plain } = seen;
-    Object.assign(this, seen.chartVersion === this.chartVersion ? { focus, selected, steps, isSeen, zoom, pan, layouts, plain } : seen);
+    const { room, ...view } = seen;
+    const { focus, selected, steps, isSeen, zoom, pan, layouts, plain } = view;
+    Object.assign(this, seen.chartVersion === this.chartVersion ? { focus, selected, steps, isSeen, zoom, pan, layouts, plain } : view);
+    this.backInRoom(seen);
     this.explainSoon(cx);
   }
 
