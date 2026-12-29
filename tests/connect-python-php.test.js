@@ -51,6 +51,15 @@ describe("Python's imports", () => {
     expect(leads("from .models import Order", "app/main.py", ["admin/app/models.py"])).toEqual({ to: [], packages: [] });
   });
 
+  test("by a bare name lead to a file at the top of the repository, also when it has an __init__.py", () => {
+    const sources = { "main.py": "from db import connect\nimport models\n", "db.py": "import models\n", "models.py": "", "tests/test_main.py": "from main import app\n" };
+    for (const more of [{}, { "__init__.py": "" }, { "__init__.py": "from .main import app\n" }]) {
+      const { imports, packages } = linked({ ...sources, ...more });
+      for (const line of ["main.py > db.py", "main.py > models.py", "db.py > models.py", "tests/test_main.py > main.py"]) expect(imports).toContain(line);
+      expect(Object.values(packages).flat()).toEqual([]);
+    }
+  });
+
   test("by a bare name count in and below the folder of that file only, so no file hides a package", () => {
     expect(leads("import redis", "app/jobs.py", ["app/clients/redis.py"])).toEqual({ to: [], packages: ["redis"] });
     expect(leads("import redis", "app/clients/redis.py", [])).toEqual({ to: [], packages: ["redis"] });
