@@ -595,7 +595,10 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   else to the package; JS/TS is read without its comments
   (`js-comments.js`, which leaves every line its number), save the `import("./types")` of a type in a doc comment; its
   routers are `app`, `router` and the like, and whatever a file makes with `Router()`, `express()`, `fastify()` or
-  `new Hono()`, each under the path it is mounted at, by name or with `require` in place; what is joined to a path
+  `new Hono()`, each under the path it is mounted at, by name or with `require` in place, and their calls are followed along a chain
+  (`router.route("/").get(all).post(create)`, `new Hono().get(…).post(…)`, `js-routers.js`); Python, Go and PHP are read without their
+  comments too (`comments.js`), save Symfony's `@Route` in a doc comment; a Go route stands under the `Group("/orders")` it is made on,
+  within one function or on a field such as `s.api`; what is joined to a path
   (`"/orders/" + id`) counts as a variable part, as in a template, and in Python as in JS/TS (`address.js`); a base before the path
   (`API_URL + "/orders"`) and a variable right after a name (`/orders${query}`) are left out; a `fetch` that names no method is a
   GET, and one whose method can come from a variable any; web requests matched to the endpoints that answer them,

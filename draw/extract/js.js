@@ -1,10 +1,9 @@
 import { addressAt, argumentsAfter, jsStringAt } from "./address.js";
 import { withoutJsComments } from "./js-comments.js";
+import { routersMade, routesOn, TYPED } from "./js-routers.js";
 import { all, lineFinder, METHODS, urlOf } from "./text.js";
 
-const TYPED = String.raw`(?:\s*<(?:[^<>()]|<(?:[^<>()]|<[^<>()]*>)*>)*>)?`;
 const ARGUMENTS = String.raw`((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*)`;
-const MADE = new RegExp(String.raw`\b(?:const|let|var)\s+([\w$]+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:new\s+)?(?:[\w$]+\.)?(?:Router|KoaRouter|express|[Ff]astify|Hono)${TYPED}\(`, "g");
 const MOUNTED = new RegExp(String.raw`\.(?:use|route)\(\s*(['"\x60])(\/[^'"\x60]*)\1\s*,${ARGUMENTS}\)`, "g");
 const FETCHED = new RegExp(String.raw`\b(?:fetch|\$fetch|ofetch|useFetch)${TYPED}\(`, "g");
 const ASKED = new RegExp(String.raw`\b(axios|ky|got|api|apiClient|client|http|request|instance|\$api)\.(get|post|put|patch|delete)${TYPED}\(`, "g");
@@ -12,7 +11,7 @@ const METHOD_NAMED = /(?<![\w$.])(['"]?)method\1\s*:\s*(['"`])(\w+)\2/g;
 
 export function extractJs(path, source) {
   const text = withoutJsComments(source);
-  const made = new Set(all(MADE, text).map((m) => m[1]));
+  const made = routersMade(text);
   const imports = [];
   for (const m of all(/(?:^|[;\n])\s*import\s+(?:type\s+)?([\w*{}\s,$]+?)\s+from\s+['"]([^'"]+)['"]/g, text)) imports.push({ spec: m[2], names: importNames(m[1]) });
   for (const m of all(/(?:^|[;\n])\s*import\s+['"]([^'"]+)['"]/g, text)) imports.push({ spec: m[1], names: [] });
@@ -62,10 +61,7 @@ function importNames(clause) {
 
 function jsRoutes(path, text, made) {
   const lineAt = lineFinder(text);
-  const known = String.raw`\b(?:app|router|server|fastify|hono|routes|r)`;
-  const routers = made.size ? String.raw`(?:${known}|(?<![\w$])(?:${[...made].map((name) => name.replaceAll("$", "\\$")).join("|")}))` : known;
-  const routes = all(new RegExp(String.raw`${routers}\.(get|post|put|patch|delete|all)${TYPED}\(\s*(['"\x60])(\/[^'"\x60]*)\2`, "gi"), text)
-    .map((m) => ({ m: m[1].toUpperCase() === "ALL" ? "ANY" : m[1].toUpperCase(), p: m[3], line: lineAt(m.index) }));
+  const routes = routesOn(text, made).map(({ index, ...route }) => ({ ...route, line: lineAt(index) }));
   const appRoute = /(?:^|\/)app\/(.*?)\/?route\.[cm]?[jt]sx?$/.exec(path);
   if (appRoute) {
     const url = nextPath(appRoute[1]);

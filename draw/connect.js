@@ -1,7 +1,6 @@
+import { joinUrl } from "./extract/text.js";
 import { endpointFor } from "./resolve/endpoints.js";
 import { dirOf, joinPath } from "./resolve/paths.js";
-
-const joinUrl = (...parts) => `/${parts.join("/").split("/").filter(Boolean).join("/")}`;
 
 function prefixesOf(files, resolve) {
   const mounted = [];

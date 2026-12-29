@@ -1,0 +1,78 @@
+import { describe, expect, test } from "bun:test";
+import { connect } from "../draw/connect.js";
+import { extract } from "../draw/extract.js";
+import { resolverFor } from "../draw/resolve.js";
+
+const read = (sources) => {
+  const files = Object.entries(sources).map(([path, text]) => ({ path, repo: "", ...extract(path, text) }));
+  const { routes, links } = connect(files, resolverFor(files));
+  return { routes: routes.map((route) => `${route.m} ${route.p}`), http: links.filter((link) => link.k === "http").map((link) => `${link.b} ${link.labels.join(", ")}`) };
+};
+const routesOf = (path, text) => extract(path, text).routes.map((route) => `${route.m} ${route.p}`);
+const requestsOf = (path, text) => extract(path, text).requests.map((request) => `${request.m} ${request.path}`);
+
+describe("what is commented out", () => {
+  const cases = {
+    "a.py": ["# @app.get('/orders/old')\n# client.get('/ports/old')\n", "@app.get('/orders')  # @app.get('/orders/old')\ndef all(): client.get('/ports')  # client.get('/ports/old')\n"],
+    "a.go": ['// r.GET("/orders/old", old)\n/* r.GET("/orders/older", old)\nhttp.Get("http://localhost/ports/old") */\n', 'r.GET("/orders", all) // r.GET("/orders/old", old)\nhttp.Get("http://localhost/ports")\n'],
+    "a.php": ["<?php\n// #[Route('/orders/old')]\n# #[Route('/orders/old')]\n/* #[Route('/orders/older')] */\n/** #[Route('/orders/oldest')] */\n", "#[Route('/orders', methods: ['GET'])]\n"],
+  };
+  for (const [path, [old, code]] of Object.entries(cases)) {
+    test(`gives no endpoint and no request in ${path.slice(2)}, and every line keeps its number`, () => {
+      expect([routesOf(path, old), requestsOf(path, old)]).toEqual([[], []]);
+      expect([routesOf(path, old + code), requestsOf(path, old + code)]).toEqual([["GET /orders"], path === "a.php" ? [] : ["GET /ports"]]);
+      expect(extract(path, old + code).routes[0].line).toBe(old.split("\n").length);
+    });
+  }
+
+  test("is told from a # or // inside a string", () => {
+    expect(requestsOf("a.py", `x = "# no comment"; client.get("http://localhost/ports#top"); s = '''\n# text "quoted"\n'''; client.get('/orders')\n`)).toEqual(["GET /ports", "GET /orders"]);
+    expect(routesOf("a.go", 'docs := "http://ports.test"; r.GET("/ports", all); raw := `// "`; r.GET("/orders", all); c := \'"\'; r.GET("/tides", all)\n')).toEqual(["GET /ports", "GET /orders", "GET /tides"]);
+    expect(routesOf("a.php", `<a href=http://ports.test>it's</a> <?php $a = 'http://x'; $b = "# \\" //"; $c = <<<SQL\n  it's # here\n  SQL; ?> don't // <?php\n// #[Route('/old')]\n#[Route('/orders', methods: ['GET'])] ?>\nit's <?php\n// #[Route('/old')]\n`)).toEqual(["GET /orders"]);
+  });
+
+  test("still holds Symfony's @Route in a doc comment", () => {
+    expect(routesOf("a.php", '<?php\n/**\n * Shows // one.\n * @Route("/orders/{id}", methods={"GET"})\n */\n')).toEqual(["GET /orders/:id"]);
+  });
+});
+
+describe("Symfony's routes", () => {
+  test("have their methods wherever these stand", () => {
+    const code = ["<?php", "#[Route('/orders')]", "class OrderController {", "  #[Route('/{id}', name: 'order_show', requirements: ['id' => '\\d+)'], methods: ['GET'])]", "  public function show() {}", "  #[Route(", "    '/{id}/refund',", "    name: 'order_refund',", "    methods: ['GET', 'POST'],", "  )]", "  public function refund() {}", "  /**", '   * @Route("/{id}/label",', '   *   requirements={"id"="\\d+"},', '   *   methods={"PUT"}', "   * )", "   */", "  public function label() {}", "  #[Route('/{id}', methods: 'DELETE')]", "  public function remove() {}", "  #[Route('/any', requirements: ['methods' => 'x'])]", "  public function any() {}", "}"].join("\n");
+    expect(routesOf("src/OrderController.php", code)).toEqual(["GET /orders/:id", "GET /orders/:id/refund", "POST /orders/:id/refund", "PUT /orders/:id/label", "DELETE /orders/:id", "ANY /orders/any"]);
+  });
+});
+
+describe("Go's routes", () => {
+  test("stand under the path of their group, also of a group in a group", () => {
+    const server = ["func Orders(r *gin.Engine) {", '  orders := r.Group("/api/orders", auth())', '  orders.GET("", all)', '  orders.GET("/:id", one)', '  admin := orders.Group("/admin")', "  {", '    admin.POST("/refund", refund)', "  }", '  r.GET("/health", ok)', "}", "func Ports(e *echo.Echo) {", '  orders := e.Group("/api/ports")', '  orders.GET("", ports)', '  cache.Get("")', '  cache.Get("key")', "}", "func (s *Server) Setup() {", '  s.api = s.app.Group("/v1")', '  s.api.Get("/tides", tides)', "}"].join("\n");
+    const { routes, http } = read({ "main.go": server, "web.ts": "axios.get('/api/orders'); axios.get(`/api/orders/${id}`); axios.post('/api/orders/admin/refund');" });
+    expect(routes).toEqual(["GET /api/orders", "GET /api/orders/:id", "POST /api/orders/admin/refund", "GET /health", "GET /api/ports", "GET /v1/tides"]);
+    expect(http).toEqual(["main.go GET /api/orders, GET /api/orders/:id, POST /api/orders/admin/refund"]);
+  });
+});
+
+describe("Express and Hono routes", () => {
+  const mountedAt = (code, name = "orders") => read({ "server.ts": `import ${name} from './routes/${name}';\nconst app = express();\napp.use('/api/${name}', ${name});\n`, [`routes/${name}.ts`]: `${code}\nexport default ${name};\n` }).routes;
+
+  test("written as route(path) have an endpoint for each method", () => {
+    const code = "const orders = Router();\norders.route('/').get(all).post(auth(')'), create);\norders\n  .route('/:id')\n  .get((req, res) => res.json(find(req.params.id)))\n  .put(validate(/[)'\"]/), update)\n  .delete(remove);\norders.get('/last', last);\n";
+    expect(mountedAt(code)).toEqual(["GET /api/orders", "POST /api/orders", "GET /api/orders/:id", "PUT /api/orders/:id", "DELETE /api/orders/:id", "GET /api/orders/last"]);
+    expect(extract("a.ts", code).routes.map((route) => route.line)).toEqual([2, 2, 5, 6, 7, 8]);
+  });
+
+  test("of a router made with require in place are read", () => {
+    expect(mountedAt("const users = require('express').Router();\nusers.get('/', all);\n", "users")).toEqual(["GET /api/users"]);
+  });
+
+  test("chained to a router, or to one that is just made, are read", () => {
+    for (const code of ["const orders = new Hono()\n  .get('/', (c) => c.json([]))\n  .use('*', cors())\n  .post('/', (c) => c.json({}, 201));", "const orders = new Hono<{ Bindings: Env }>();\nexport const routes = orders.get('/', list).post('/', make);"]) {
+      expect([code, mountedAt(code)]).toEqual([code, ["GET /api/orders", "POST /api/orders"]]);
+    }
+    expect(routesOf("a.ts", "export default new Hono().get('/ports', all);")).toEqual(["GET /ports"]);
+  });
+
+  test("are not taken from what is no router, a mount or a client", () => {
+    for (const code of ["cache.route('/').get(all);", "router.route('/v2', v2).with(x);", "axios.create().get('/orders');", "app.get('env');", "new Map().get('/x');", "router.route(path).get(all);"]) expect([code, routesOf("a.ts", code)]).toEqual([code, []]);
+  });
+});
