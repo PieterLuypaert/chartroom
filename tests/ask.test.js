@@ -43,6 +43,29 @@ describe("askPrompt", () => {
     expect(prompt).toContain("It is used by:\n  Website (n:site): GET /tides/:port, GET /ports");
   });
 
+  test("names the part a question is asked inside, with its files, the parts in it and what is around it", () => {
+    const routes = askPrompt(chart, { question: "Where do I start reading?", card: null, focus: "api.routes" });
+    expect(routes).toContain("The question is asked inside this part, and is about it: CARD n:api.routes  Requests");
+    expect(routes).toContain("Its own files:\nCARD f:api/src/routes/");
+    expect(routes).toContain("CARD f:api/src/routes/tides.ts  Tide times — The tides of one port.");
+    expect(routes).toContain("It uses:\n  Storage (n:api.store)");
+    const api = askPrompt(chart, { question: "Where do I start reading?", card: null, focus: "api" });
+    expect(api).toContain("The question is asked inside this part, and is about it: CARD n:api  Server");
+    const inside = [...chart.nodes.values()].filter((node) => node.parent === "api");
+    expect(inside.length).toBeGreaterThan(1);
+    expect(api).toContain(`The parts in it: ${inside.map((node) => `${node.label} (n:${node.id})`).join(", ")}`);
+  });
+
+  test("is about the whole app at the top level, and inside a part that is gone from the chart", () => {
+    const whole = askPrompt(chart, { question: "?", card: null, focus: null });
+    expect(whole).not.toContain("The question is");
+    expect(askPrompt(chart, { question: "?", card: null, focus: "gone" })).toBe(whole);
+  });
+
+  test("is about the card picked inside a part, not about that part", () => {
+    expect(askPrompt(chart, { question: "?", card: "n:api.routes", focus: "api" })).not.toContain("asked inside this part");
+  });
+
   test("lists a file's endpoints", () => {
     expect(askPrompt(chart, { question: "?", card: "f:api/src/routes/tides.ts", focus: "api.routes" })).toContain("Its endpoints:\n  GET /tides/:port — Tides of a port");
   });

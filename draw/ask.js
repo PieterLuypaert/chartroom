@@ -56,10 +56,20 @@ function earlierLines(earlier) {
 }
 
 function subjectLines(chart, card, focus) {
-  if (!card) return [];
-  const level = levelOf(chart, focus);
-  const details = detailsOf(level, card);
-  const lines = ["", `The question is about this card: ${details ? cardLine(card, details.card.label, details.card.summary) : card}`];
+  if (card) return ["", ...aboutLines(chart, card, focus, "The question is about this card")];
+  const part = chart.nodes.get(focus);
+  if (!part) return [];
+  const inside = [...chart.nodes.values()].filter((node) => node.parent === part.id);
+  return [
+    "",
+    ...aboutLines(chart, `n:${part.id}`, part.parent ?? null, "The question is asked inside this part, and is about it"),
+    ...(inside.length ? [`The parts in it: ${inside.map((node) => `${node.label} (n:${node.id})`).join(", ")}`] : []),
+  ];
+}
+
+function aboutLines(chart, card, focus, words) {
+  const details = detailsOf(levelOf(chart, focus), card);
+  const lines = [`${words}: ${details ? cardLine(card, details.card.label, details.card.summary) : card}`];
   if (card.startsWith("n:")) {
     const files = [...chart.files.values()].filter((file) => file.n === card.slice(2)).slice(0, MAX_FILES);
     if (files.length) lines.push("Its own files:", ...files.map((file) => cardLine(`f:${file.p}`, file.name || file.p, file.d)));
