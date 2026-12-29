@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asksFor, asksFrom, CHANGED, changedFrom, chartedFrom, chartInParts, END_ASK, endedFrom, FIND_ASKS, FIND_CHARTS, FIND_ENDED, FIND_EXPLAIN, FIND_HOME, FIND_MAP, fromScratchWords, homeFrom, INLINE_BYTES, SAME_ROOT, mapFrom, START_ASK, START_DRAW, STOP_ASK, STOP_DRAW, WHY_NOT_ASKED } from "../mods/chartroom/find.js";
@@ -270,6 +270,54 @@ describe("asks", () => {
 
   test("STOP_ASK leaves a pid that is no question alone", () => {
     expect(sh(STOP_ASK, String(process.pid))).toMatchObject({ code: 1, stderr: "that question is answered already\n" });
+  });
+});
+
+describe("why something did not begin", () => {
+  const CRASH = `chartroom: tmp was left out: ENOENT: no such file or directory
+135 |   const question = explain ? EXPLAIN : asked;
+140 |   await mkdir(dir, { recursive: true });
+              ^
+EACCES: permission denied, mkdir '/lamp/.chartroom/asks'
+    path: "/lamp/.chartroom/asks",
+ syscall: "mkdir",
+   errno: -13,
+    code: "EACCES"
+
+      at async main (/repo/draw/ask.js:140:9)
+
+Bun v1.4.2 (macOS arm64)
+`;
+  const NO_MODULE = "error: Cannot find module 'elkjs' from '/repo/draw/lay.js'\n\nBun v1.4.2 (macOS arm64)\n";
+  const DENIED = "EACCES: permission denied, mkdir '/lamp/.chartroom/asks'";
+
+  test("is the error in what Bun writes, not where in the code it was", () => {
+    const shore = project("shore", { ".chartroom/asks/8.log": CRASH, ".chartroom/draw.log": CRASH });
+    expect(sh(WHY_NOT_ASKED, shore, "8").stdout.trim()).toBe(DENIED);
+    expect(mapFrom(sh(FIND_MAP, shore).stdout).log).toBe(DENIED);
+    const [ask, chart] = endedFrom(sh(FIND_ENDED, shore, "asks/8.json", shore, "progress.json").stdout, [{ folder: shore, file: "asks/8.json" }, { folder: shore, file: "progress.json" }]);
+    expect([ask.log, chart.log]).toEqual([DENIED, DENIED]);
+    write(join(shore, ".chartroom/asks/8.log"), NO_MODULE);
+    expect(sh(WHY_NOT_ASKED, shore, "8").stdout.trim()).toBe("Cannot find module 'elkjs' from '/repo/draw/lay.js'");
+  });
+
+  test("is found in what Bun really writes", () => {
+    const pier = project("pier", { ".chartroom/asks/9.log": "" });
+    const script = join(pier, "ask.js");
+    write(script, 'import { mkdir } from "node:fs/promises";\nasync function main() {\n  await mkdir("/dev/null/asks");\n}\nawait main();\n');
+    write(join(pier, ".chartroom/asks/9.log"), Bun.spawnSync(["bun", script]).stderr.toString());
+    expect(sh(WHY_NOT_ASKED, pier, "9").stdout.trim()).toMatch(/^E[A-Z]+: .*'\/dev\/null\/asks'$/);
+  });
+
+  test("is what the shell says when there can be no log", () => {
+    const dune = project("dune", { ".chartroom/asks/old.json": "{}" });
+    for (const [folder, script, args] of [[".chartroom/asks", START_ASK, ["10", "{}"]], [".chartroom", START_DRAW, [""]]]) {
+      chmodSync(join(dune, folder), 0o500);
+      const started = sh(script, dune, recorder, ...args);
+      chmodSync(join(dune, folder), 0o700);
+      expect([started.stdout, started.code === 0]).toEqual(["", false]);
+      expect(started.stderr).toMatch(/\.log: [Pp]ermission denied/);
+    }
   });
 });
 
