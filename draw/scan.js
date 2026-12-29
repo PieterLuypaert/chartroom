@@ -64,6 +64,9 @@ async function readText(path) {
   return text.includes("\0") ? null : text;
 }
 
+// Visual Studio starts a file with a byte order mark, which hides the start of its first line.
+const withoutMark = (text) => text.replace(/^\uFEFF/, "");
+
 async function inBatches(items, work) {
   const out = [];
   for (let start = 0; start < items.length; start += READ_AT_ONCE) out.push(...(await Promise.all(items.slice(start, start + READ_AT_ONCE).map(work))));
@@ -99,7 +102,7 @@ export async function scan(folder, { onFile = () => {} } = {}) {
     });
     onFile(++read, listed.length);
     if (text === null) return null;
-    return { ...file, ...extract(file.path, text), loc: text.split("\n").length, hash: Bun.hash(text).toString(16) };
+    return { ...file, ...extract(file.path, withoutMark(text)), loc: text.split("\n").length, hash: Bun.hash(text).toString(16) };
   })).filter(Boolean);
   const resolve = resolverFor(files, await configsOf(root, configs));
   return { root, name: basename(root), repos: await repoFacts(repos), ...connect(files, resolve) };
@@ -113,8 +116,9 @@ async function configsOf(root, paths) {
   const dartPackages = [];
   const csprojs = [];
   for (const path of paths) {
-    const text = await readText(join(root, path));
-    if (text === null) continue;
+    const read = await readText(join(root, path));
+    if (read === null) continue;
+    const text = withoutMark(read);
     const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
     if (path.endsWith("go.mod")) {
       const module = goModuleOf(text, dir);
