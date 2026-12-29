@@ -23,9 +23,12 @@ export function chartText(chart) {
 
 export function buildChart({ scan, parts, owner, described, changes = [], generatedAt = new Date().toISOString() }) {
   const unassigned = scan.files.filter((file) => !owner.get(file.path));
-  const allParts = unassigned.length ? [...parts.parts, OTHER] : parts.parts;
+  const named = unassigned.length ? [...parts.parts, OTHER] : parts.parts;
   const ownerOf = (path) => owner.get(path) ?? OTHER.id;
-  const stats = statsOf(scan.files, allParts, ownerOf);
+  const stats = statsOf(scan.files, named, ownerOf);
+  const goneFrom = new Map(changes.filter((one) => one.c === "gone").map((one) => [one.p, one.n]));
+  const emptied = statsOf([...goneFrom.keys()].map((path) => ({ path, loc: 0 })), named, (path) => goneFrom.get(path));
+  const allParts = named.filter((part) => stats.get(part.id).files || emptied.get(part.id).files);
   const nodes = [
     ...allParts.map((part) => ({ id: part.id, parent: part.parent, label: part.label, kind: part.kind, summary: part.summary, paths: part.paths, stats: stats.get(part.id) })),
     ...parts.outside.map((one) => ({ id: one.id, parent: null, label: one.label, kind: "external", summary: one.summary, packages: one.packages, hosts: one.hosts, programs: one.programs ?? [], stats: { files: 0, loc: 0 } })),
@@ -34,7 +37,8 @@ export function buildChart({ scan, parts, owner, described, changes = [], genera
     const about = described.files[file.path];
     return { p: file.path, n: ownerOf(file.path), r: file.repo, l: file.lang, loc: file.loc, name: about?.name || nameFromPath(file.path), d: about?.d || file.doc || "" };
   });
-  const links = linksOf(scan, parts);
+  const ids = new Set(nodes.map((node) => node.id));
+  const links = linksOf(scan, { ...parts, links: parts.links.filter((link) => ids.has(link.from) && ids.has(link.to)) });
   const revs = revsOf({ nodes, files, links, hashOf: new Map(scan.files.map((file) => [file.path, file.hash])) });
   return {
     schema: CHART_SCHEMA,

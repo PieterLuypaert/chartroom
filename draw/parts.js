@@ -130,23 +130,44 @@ export function globToRegExp(written) {
   const escape = (value) => value.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   if (!/[*?{]/.test(glob)) return new RegExp(`^${escape(glob.replace(/\/+$/, ""))}(?:/.*)?$`);
   let out = "";
+  let depth = 0;
   for (let i = 0; i < glob.length; i += 1) {
     const char = glob[i];
-    if (char === "{" && glob.indexOf("}", i) > i) {
-      const end = glob.indexOf("}", i);
-      out += `(?:${glob.slice(i + 1, end).split(",").map(escape).join("|")})`;
-      i = end;
-      continue;
-    }
     if (char === "*" && glob[i + 1] === "*") {
       const isFolders = glob[i + 2] === "/";
       out += isFolders ? "(?:.*/)?" : ".*";
       i += isFolders ? 2 : 1;
     } else if (char === "*") out += "[^/]*";
     else if (char === "?") out += "[^/]";
+    else if (char === "{" && isClosed(glob, i)) {
+      out += "(?:";
+      depth += 1;
+    } else if (char === "}" && depth) {
+      out += ")";
+      depth -= 1;
+    } else if (char === "," && depth) out += "|";
     else out += escape(char);
   }
   return new RegExp(`^${out.replace(/\/$/, "/.*")}$`);
+}
+
+function isClosed(glob, start) {
+  let depth = 0;
+  for (let i = start; i < glob.length; i += 1) {
+    if (glob[i] === "{") depth += 1;
+    else if (glob[i] === "}") depth -= 1;
+    if (!depth) return true;
+  }
+  return false;
+}
+
+function patternOf(glob, id) {
+  try {
+    return [globToRegExp(glob)];
+  } catch (error) {
+    console.log(`chartroom: the pattern ${JSON.stringify(glob)} of ${id} was left out: ${error.message}`);
+    return [];
+  }
 }
 
 export function assign(files, parts) {
@@ -159,7 +180,7 @@ export function assign(files, parts) {
     depthOf.set(id, value);
     return value;
   };
-  const matchers = parts.map((part) => ({ id: part.id, depth: depth(part.id), patterns: part.paths.map(globToRegExp) }));
+  const matchers = parts.map((part) => ({ id: part.id, depth: depth(part.id), patterns: part.paths.flatMap((glob) => patternOf(glob, part.id)) }));
   matchers.sort((a, b) => b.depth - a.depth);
   const owner = new Map();
   for (const file of files) owner.set(file.path, matchers.find((one) => one.patterns.some((pattern) => pattern.test(file.path)))?.id ?? null);

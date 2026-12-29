@@ -610,9 +610,12 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   `$CHARTROOM_DESCRIBE_MODEL`; each file as a digest: its first comment, every name it defines and every test
   it holds by title, up to 60 each, what it uses, the programs it runs, how many use it, its endpoints, and its first 24 lines
   past the imports; the prompt says to describe the file as a whole, only as far as the code and the facts
-  shown say, and to leave out what a file's name, folder, or a parameter's name only suggests),
+  shown say, and to leave out what a file's name, folder, or a parameter's name only suggests; an update asks about the
+  files that changed and those with an endpoint that has no description, as another file can change its path; a file that
+  is gone by then is left out of the chart),
   **build** (a file is linked to an outside service by a package it imports (`import`), an address it
-  calls (`http`) or a program it runs (`run`); a service named before programs were read has none). It
+  calls (`http`) or a program it runs (`run`); a service named before programs were read has none; a part with no files
+  in it or in a part inside it is left out, once a chart has said what was removed from it). It
   writes `.chartroom/{chart,state,progress}.json`, `pid`, `draw.log` and a `.gitignore` of `*`.
   `claude.js` runs `claude -p --output-format json --no-session-persistence --strict-mcp-config
   --setting-sources "" --tools … --json-schema …`. `ask.js <folder> <id> <json>` writes

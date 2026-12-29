@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, renameSync, rmSync } from "node:fs";
 
 const args = process.argv.slice(2);
 const schema = JSON.parse(args[args.indexOf("--json-schema") + 1]);
@@ -33,10 +33,12 @@ if (isPast(process.env.FAKE_CLAUDE_HANG_AFTER) || (process.env.FAKE_CLAUDE_HANG_
 
 function parts() {
   log("parts");
+  for (const [from, to] of Object.entries(JSON.parse(process.env.FAKE_CLAUDE_MOVES ?? "{}"))) to ? renameSync(from, to) : rmSync(from);
+  const pathsOf = JSON.parse(process.env.FAKE_CLAUDE_PATHS ?? "{}");
   const tops = [...prompt.matchAll(/^(\w[\w-]*)\/ {2}\d+ files/gm)].map((m) => m[1]);
   return {
     project: { name: "Tide Tables", summary: "Tides for every port." },
-    parts: tops.map((top) => ({ id: top, parent: null, label: `The ${top}`, kind: top === "web" ? "ui" : "service", summary: `Everything in ${top}.`, paths: [`${top}/**`] })),
+    parts: tops.map((top) => ({ id: top, parent: null, label: `The ${top}`, kind: top === "web" ? "ui" : "service", summary: `Everything in ${top}.`, paths: pathsOf[top] ?? [`${top}/**`] })),
     outside: [
       ...(prompt.includes("stripe (") ? [{ id: "stripe", label: "Stripe", summary: "Card payments.", packages: ["stripe"], hosts: [], programs: [] }] : []),
       ...(/^Programs the code runs.*\bgit \(/m.test(prompt) ? [{ id: "git", label: "Git", summary: "The code's history.", packages: [], hosts: [], programs: ["git"] }] : []),
