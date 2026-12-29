@@ -40,6 +40,17 @@ describe("searchChart", () => {
     expect(find("   ")).toEqual([]);
   });
 
+  test("puts what is typed exactly first: a route, a path or a name", () => {
+    const orders = Array.from({ length: 30 }, (_, at) => ({ p: `part-${at}/src/index.ts`, n: "shop", name: `Start ${at}`, d: "" }));
+    const files = [...orders, { p: "src/index.ts", n: "shop", name: "The very beginning of it all", d: "" }, { p: "orders.ts", n: "shop", name: "Orders and what is in them", d: "" }];
+    const routes = [{ f: "orders.ts", m: "GET", p: "/orders/:id", name: "One order" }, { f: "orders.ts", m: "GET", p: "/orders", name: "All orders of a shop" }, { f: "orders.ts", m: "POST", p: "/orders", name: "Place an order in a shop" }, ...orders.map((one, at) => ({ f: one.p, m: "GET", p: `/orders/${at}/lines`, name: `L${at}` }))];
+    const many = searchIndexOf(readChart(JSON.stringify({ schema: "chartroom/chart@1", nodes: [{ id: "shop", parent: null, label: "Shop" }], files, routes, links: [] })));
+    expect(searchChart(many, "GET /orders")[0]).toMatchObject({ kind: "endpoint", label: "All orders of a shop" });
+    expect(labels(searchChart(many, "/orders").slice(0, 2))).toEqual(["All orders of a shop", "Place an order in a shop"]);
+    expect(searchChart(many, "src/index.ts")[0].ref).toBe("f:src/index.ts");
+    expect(searchChart(many, "Start 12")[0].label).toBe("Start 12");
+  });
+
   test("lists at most twenty", () => {
     const files = Array.from({ length: 30 }, (_, at) => ({ p: `ports/port-${at}.ts`, n: "ports", name: `Port ${at}`, d: "" }));
     const many = readChart(JSON.stringify({ schema: "chartroom/chart@1", nodes: [{ id: "ports", parent: null, label: "Ports" }], files, links: [] }));

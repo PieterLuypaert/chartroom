@@ -10,7 +10,7 @@ export const searchIndexInSlices = (chart, pause) => inSlices(indexSteps(chart),
 function* indexSteps(chart) {
   const clock = sliceClock();
   const placeOf = placesOf(chart);
-  const entry = ({ path = "", about = "", ...card }) => ({ ...card, name: card.label.toLowerCase(), path: path.toLowerCase(), about: about.toLowerCase() });
+  const entry = ({ path = "", about = "", exact = path, ...card }) => ({ ...card, name: card.label.toLowerCase(), path: path.toLowerCase(), exact: exact.toLowerCase(), about: about.toLowerCase() });
   const index = [];
   for (const node of chart.nodes.values()) {
     const focus = node.parent ?? null;
@@ -28,7 +28,7 @@ function* indexSteps(chart) {
     const file = chart.files.get(route.f);
     if (!file) continue;
     const label = route.name || `${route.m} ${route.p}`;
-    index.push(entry({ ref: `f:${file.p}`, kind: "endpoint", label, focus: file.n, where: placeOf(file.n), route, path: `${route.m} ${route.p} ${file.p}`, about: route.d ?? "" }));
+    index.push(entry({ ref: `f:${file.p}`, kind: "endpoint", label, focus: file.n, where: placeOf(file.n), route, path: `${route.m} ${route.p} ${file.p}`, exact: `${route.m} ${route.p}`, about: route.d ?? "" }));
   }
   return index;
 }
@@ -62,7 +62,8 @@ const orderOf = (one, asked) => rankOf(one, asked) * 2048 + (one.ref.startsWith(
 const isBefore = (a, b) => a.order < b.order || (a.order === b.order && a.one.label < b.one.label);
 
 function rankOf(one, asked) {
-  if (one.name.startsWith(asked)) return 0;
-  if (one.name.includes(asked)) return 1;
-  return one.path.includes(asked) ? 2 : 3;
+  if (one.name === asked || one.exact === asked || (one.route && one.exact.endsWith(` ${asked}`))) return 0;
+  if (one.name.startsWith(asked)) return 1;
+  if (one.name.includes(asked)) return 2;
+  return one.path.includes(asked) ? 3 : 4;
 }
