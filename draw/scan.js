@@ -6,8 +6,9 @@ import { connect } from "./connect.js";
 import { resolverFor } from "./resolve.js";
 import { csprojOf } from "./resolve/csharp.js";
 import { dartPackageOf } from "./resolve/dart.js";
-import { goModuleOf } from "./resolve/go.js";
+import { goModulesOf } from "./resolve/go.js";
 import { aliasesOf } from "./resolve/js.js";
+import { dirOf } from "./resolve/paths.js";
 import { psr4Of } from "./resolve/php.js";
 import { cargoCrateOf } from "./resolve/rust.js";
 
@@ -85,7 +86,7 @@ async function listedIn(root) {
     for (const path of await pathsIn(repo)) {
       const full = repo.path ? `${repo.path}/${path}` : path;
       if (isSkipped(full, repo.isPlain)) continue;
-      if (/(^|\/)((tsconfig[\w.-]*|jsconfig|composer)\.json|go\.mod|Cargo\.toml|pubspec\.yaml|[^/]+\.csproj)$/.test(full)) configs.push(full);
+      if (/(^|\/)((tsconfig[\w.-]*|jsconfig|composer|package)\.json|go\.mod|Cargo\.toml|pubspec\.yaml|[^/]+\.csproj)$/.test(full)) configs.push(full);
       else if (langOf(full)) listed.push({ path: full, repo: repo.path });
     }
   }
@@ -119,15 +120,18 @@ async function configsOf(root, paths) {
   const crates = [];
   const dartPackages = [];
   const csprojs = [];
+  const packages = [];
   for (const path of paths) {
+    if (/(^|\/)package\.json$/.test(path)) {
+      packages.push(dirOf(path));
+      continue;
+    }
     const read = await readText(join(root, path));
     if (read === null) continue;
     const text = withoutMark(read);
-    const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-    if (path.endsWith("go.mod")) {
-      const module = goModuleOf(text, dir);
-      if (module) goModules.push(module);
-    } else if (path.endsWith("composer.json")) psr4.push(...psr4Of(text, dir));
+    const dir = dirOf(path);
+    if (path.endsWith("go.mod")) goModules.push(...goModulesOf(text, dir));
+    else if (path.endsWith("composer.json")) psr4.push(...psr4Of(text, dir));
     else if (path.endsWith("Cargo.toml")) {
       const crate = cargoCrateOf(text, dir);
       if (crate) crates.push(crate);
@@ -137,7 +141,7 @@ async function configsOf(root, paths) {
       if (one) dartPackages.push(one);
     } else aliases.push(...aliasesOf(text, dir));
   }
-  return { aliases, goModules, psr4, crates, dartPackages, csprojs };
+  return { aliases, goModules, psr4, crates, dartPackages, csprojs, packages };
 }
 
 async function repoFacts(repos) {
