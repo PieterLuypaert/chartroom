@@ -30,7 +30,15 @@ const neverBegan = (one) => one.isUnasked && one.status === "asking" && Date.now
 
 // How often something was asked or stopped on a chart, for the other panels and tabs that show it.
 const told = new Map();
-const tell = (folder) => told.set(folder, (told.get(folder) ?? 0) + 1);
+const isRecent = ({ at }) => Date.now() - at < START_MS;
+
+function tell(folder, id = null) {
+  const { count = 0, asked = [] } = told.get(folder) ?? {};
+  told.set(folder, { count: count + 1, asked: [...asked.filter(isRecent), ...(id ? [{ id, at: Date.now() }] : [])] });
+}
+
+// A question is told of when its process starts, and that can take a while to write it down.
+const isExpecting = (folder, asks) => Boolean(told.get(folder)?.asked.some((one) => isRecent(one) && !asks.some(({ id }) => id === one.id)));
 
 const makingKey = (folder, card) => `${folder}:${card}`;
 
@@ -61,7 +69,7 @@ export class Asking {
       this.asks = [];
       return;
     }
-    this.toldHere = told.get(folder);
+    this.toldHere = told.get(folder)?.count;
     const turn = (this.askTurn = (this.askTurn ?? 0) + 1);
     cx.spawn(async (cx) => {
       try {
@@ -70,6 +78,7 @@ export class Asking {
         const reasons = await Promise.all(lost.map((one) => whyNotBegun(folder, one.id)));
         lost.forEach((one, at) => this.changeAsk(folder, one.id, { status: "failed", error: reasons[at] }));
         if (this.folder !== folder || this.chartOn !== chartOn) return;
+        if (isExpecting(folder, asks)) this.toldHere = null;
         const waited = new Set(this.asks.filter((one) => one.status === "asking").map((one) => one.id));
         this.asks = withUnasked(asks, this.asks.filter((one) => one.isUnasked));
         for (const one of asks) if (waited.has(one.id) && one.status === "done") this.arrived(one.id, one.card, cx);
@@ -88,7 +97,7 @@ export class Asking {
 
   hearAsks(cx) {
     const { folder } = this;
-    if (isOpen() && folder && folder === this.asksFolder && !this.asksOn && this.toldHere !== told.get(folder)) this.loadAsks(cx);
+    if (isOpen() && folder && folder === this.asksFolder && !this.asksOn && this.toldHere !== told.get(folder)?.count) this.loadAsks(cx);
   }
 
   submitted(e, cx) {
@@ -118,7 +127,7 @@ export class Asking {
         if (this.isCalledOff(id)) return;
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
         this.changeAsk(folder, id, { sentAt: since });
-        tell(folder);
+        tell(folder, id);
         waitFor({ kind: "ask", folder, label, id, question, card, focus, since });
         cx.timer.after(ASK_POLL_MS, (cx) => this.loadAsks(cx));
       } catch (error) {
