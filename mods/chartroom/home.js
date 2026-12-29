@@ -139,7 +139,7 @@ export class Home {
     let isThere = code === 0 ? leadsTo(mapFrom(stdout).folder, one) : keyOf({ folder: place.cwd, on: one.on }) === keyOf(one);
     if (!isThere && code === 3) {
       const same = await exec("sh", ["-c", SAME_ROOT, "same", place.cwd, one.folder], { on: place.on });
-      if (this.aim !== aim) return false;
+      if (this.aim !== aim || this.context !== context) return false;
       if (same.code !== 0 && same.code !== 1) throw new Error(same.stderr.trim() || `looking for its repository ended with ${same.code}`);
       isThere = same.code === 0;
     }

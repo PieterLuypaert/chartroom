@@ -2096,6 +2096,52 @@ describe("opening from home", () => {
       });
     }
 
+    test("it is the one drawn when the terminal goes away right after and comes back", async () => {
+      const { panel, goOn } = await clickedShop();
+      await goTo(panel, "/code/ferry");
+      await goOn();
+      expect([panel.isHome, started]).toEqual([true, []]);
+      await goTo(panel, "/code/shop/api");
+      expect([panel.isHome, panel.pinned?.folder, started]).toEqual([false, "/code/shop", ["/code/shop"]]);
+    });
+
+    test("it is the one opened when the terminal goes away right after and comes back", async () => {
+      spaceAt("/code/shop");
+      terminalIn("/code/shop/api");
+      roots("/code/shop/api");
+      const panel = await ready();
+      const goOn = held(SAME_ROOT);
+      await openCard(panel, "/code/shop");
+      await goTo(panel, "/code/ferry");
+      goOn();
+      await settle();
+      expect(panel.isHome).toBe(true);
+      await goTo(panel, "/code/shop/api");
+      expect([...nowOn(panel), started]).toEqual([false, "/code/shop", "No chart of shop yet", []]);
+    });
+
+    test("it is the one drawn when you had it open before and the terminal goes away and comes back", async () => {
+      disk["/code/shop"] = { progress: { step: "failed" } };
+      disk["/code/shop/api"] = { progress: { step: "failed" } };
+      spaceAt("/code/shop");
+      terminalIn("/code/shop");
+      roots("/code/shop/api");
+      const panel = await ready();
+      await openCard(panel, "/code/shop");
+      press(panel, "h");
+      const goOn = held(FIND_MAP);
+      terminalIn("/code/shop/api");
+      click(panel.render(cx), "home-draw-:/code/shop", cx);
+      expect(panel.isHome).toBe(false);
+      terminalIn("/code/ferry");
+      panel.render(cx);
+      goOn();
+      await settle();
+      expect([panel.chart.name, panel.kept()[0]?.folder, started]).toEqual(["Ferry planner", "/code/ferry", []]);
+      await goTo(panel, "/code/shop/api");
+      expect([panel.pinned?.folder, started]).toEqual(["/code/shop", ["/code/shop"]]);
+    });
+
     test("it is followed when the terminal writes its accents another way", async () => {
       spaceAt("/code/caf\u00e9");
       terminalIn("/code/cafe\u0301");
@@ -2103,6 +2149,26 @@ describe("opening from home", () => {
       const panel = await ready();
       await openCard(panel, "/code/caf\u00e9");
       expect([panel.isHome, panel.pinned]).toEqual([false, null]);
+    });
+
+    test("a project you opened is not picked any more once you went on with the terminal", async () => {
+      disk["/code/shop"] = { chart: chartOf("Shop", 1) };
+      disk["/code/shop/api"] = { chart: chartOf("Shop api", 1) };
+      spaceAt("/code/shop");
+      terminalIn("/code/shop/src");
+      const panel = await ready();
+      await openCard(panel, "/code/shop");
+      press(panel, "h");
+      const goOn = held(FIND_MAP);
+      terminalIn("/code/shop/api");
+      click(panel.render(cx), "home-:/code/shop", cx);
+      expect(nowOn(panel)).toEqual([false, null, "Shop"]);
+      terminalIn("/code/ferry");
+      panel.render(cx);
+      goOn();
+      await settle();
+      await goTo(panel, "/code/shop/api");
+      expect(nowOn(panel)).toEqual([false, null, "Shop api"]);
     });
 
     test("Draw beside it draws it, also while the chart the terminal is in is being read", async () => {
