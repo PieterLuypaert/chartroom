@@ -587,7 +587,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   import links only to the files whose types the file writes, or to every file of its package when it
   writes none of them (a Kotlin file may import a package only for its functions); for Python, a relative import leads to
   exactly the file it names, another to the nearest file of that name (first below a folder around the importing file), a
-  bare name only to a file in a folder around it or in a `src` there, and each name after `import` to the module it names,
+  bare name only to a file in a folder around it or in a `src` there (not in a package, which is a folder with an `__init__.py` that some
+  file imports as one, except the top of the repository), and each name after `import` to the module it names,
   else to the package; JS/TS is read without its comments
   (`js-comments.js`, which leaves every line its number), save the `import("./types")` of a type in a doc comment; its
   routers are `app`, `router` and the like, and whatever a file makes with `Router()`, `express()`, `fastify()` or
