@@ -118,7 +118,8 @@ export class Charting {
     this.chart = chart;
     this.text = text;
     this.stamp = stamp;
-    if (!this.chart.nodes.has(this.focus)) this.focus = null;
+    if (this.focus !== null && !chart.nodes.has(this.focus)) Object.assign(this, { focus: null, selected: null });
+    if (this.selected) this.selected = this.pickedHere();
     this.steps = stepsOn(chart, this.steps);
     this.chartVersion = ++this.lastVersion;
     this.impact = null;

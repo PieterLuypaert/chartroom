@@ -46,6 +46,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - An endpoint whose path changes in another file, such as the one its router is mounted in, gets its name and description at the next update. It lost them for good.
 - A part whose files are all deleted leaves the chart, after one update that says what was removed. Its card stayed with 0 files.
 - What you type exactly in the search comes first: `GET /orders` before `GET /orders/:id`, and `src/index.ts` before the other files that end in it.
+- A picked card that an update takes off its level is no longer picked. Questions were still sent about it, and `i` dimmed every card without a word.
 
 ## [1.5.0] - 2026-12-24
 
