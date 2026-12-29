@@ -60,6 +60,17 @@ describe("Python's imports", () => {
     }
   });
 
+  test("by a bare name lead to a file beside it in a folder with an __init__.py that nothing imports as a package", () => {
+    const scripts = { "backend/__init__.py": "", "backend/main.py": "from db import connect\nimport models\n", "backend/db.py": "import models\n", "backend/models.py": "" };
+    const lines = ["backend/main.py > backend/db.py", "backend/main.py > backend/models.py", "backend/db.py > backend/models.py"];
+    expect(linked(scripts)).toMatchObject({ imports: lines, packages: { "backend/main.py": [], "backend/db.py": [] } });
+    const uses = { "in the folder itself": ["backend/api.py", "from .db import connect"], "from outside it": ["tests/test_main.py", "from backend.main import app"], "by its own name": ["run.py", "import backend"], "from its parent": ["run.py", "from . import backend"] };
+    for (const [name, [path, code]] of Object.entries(uses)) {
+      const { packages } = linked({ ...scripts, [path]: `${code}\n` });
+      expect([name, packages["backend/main.py"]]).toEqual([name, ["db", "models"]]);
+    }
+  });
+
   test("by a bare name count in and below the folder of that file only, so no file hides a package", () => {
     expect(leads("import redis", "app/jobs.py", ["app/clients/redis.py"])).toEqual({ to: [], packages: ["redis"] });
     expect(leads("import redis", "app/clients/redis.py", [])).toEqual({ to: [], packages: ["redis"] });
