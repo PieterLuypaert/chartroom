@@ -1,6 +1,6 @@
 import { exec, home, props, setShared, shared } from "herdr";
 import { FIND_HOME, homeFrom, SAME_ROOT, mapFrom } from "./find.js";
-import { atOf, CHOOSE, homeOf, homeSources, isIn, keyOf, movedAt, rowOf, withOpened } from "./home-model.js";
+import { atOf, CHOOSE, homeOf, homeSources, keyOf, leadsTo, movedAt, rowOf, withOpened } from "./home-model.js";
 import { homeRoom, homeScreen } from "./home-view.js";
 import { belongsTo } from "./lookout.js";
 import { PINNED, isOpen, isTab, location, store } from "./shared.js";
@@ -109,7 +109,7 @@ export class Home {
     const isThis = (folder, on) => Boolean(folder) && keyOf({ folder, on }) === keyOf(one);
     const isLoaded = this.isChecked && !this.error && isThis(this.folder, this.place?.on);
     if (!isThis(this.pinned?.folder, this.pinned?.on)) {
-      const isElsewhere = this.context === JSON.stringify(location()) && !this.isLeaving && Boolean(this.folder) && !isIn(one.folder, this.folder);
+      const isElsewhere = this.context === JSON.stringify(location()) && !this.isLeaving && Boolean(this.folder) && !leadsTo(this.folder, one);
       this.pinned = one.isHere && !isElsewhere && !isTab() ? null : { folder: one.folder, on: one.on, label: one.label };
       store(PINNED, this.pinned);
     }
@@ -136,7 +136,7 @@ export class Home {
     const { aim } = this;
     if (code !== 0 && code !== 3) return false;
     const { one, context } = aim;
-    let isThere = isIn(one.folder, code === 0 ? mapFrom(stdout).folder : place.cwd);
+    let isThere = code === 0 ? leadsTo(mapFrom(stdout).folder, one) : keyOf({ folder: place.cwd, on: one.on }) === keyOf(one);
     if (!isThere && code === 3) {
       const same = await exec("sh", ["-c", SAME_ROOT, "same", place.cwd, one.folder], { on: place.on });
       if (this.aim !== aim) return false;

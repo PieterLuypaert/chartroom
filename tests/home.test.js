@@ -2141,6 +2141,22 @@ describe("opening from home", () => {
     });
   });
 
+  describe("a folder inside the chart that is drawn for the first time", () => {
+    for (const isRead of [false, true]) {
+      test(`opens on its drawing${isRead ? ", also with the chart around it in view" : ""}`, async () => {
+        spaceAt("/code/tide/pkg");
+        terminalIn(isRead ? "/code/tide/pkg/src" : "/code/ferry");
+        disk["/code/tide/pkg"] = { isDrawing: true, progress: { step: "parts" } };
+        const { exec } = herdr;
+        herdr.exec = (command, args, options) => exec(command, args[1] === FIND_MAP && args[3] === "/code/tide/pkg/src" ? [...args.slice(0, 3), "/code/tide"] : args, options);
+        const panel = await ready();
+        terminalIn("/code/tide/pkg/src");
+        await openCard(panel, "/code/tide/pkg");
+        expect(nowOn(panel)).toEqual([false, "/code/tide/pkg", "Drawing the chart of pkg"]);
+      });
+    }
+  });
+
   describe("a card of a folder inside the chart, as home did not hear of that chart yet", () => {
     const cardOf = async (cwd) => {
       spaceAt("/code/shop/src");
