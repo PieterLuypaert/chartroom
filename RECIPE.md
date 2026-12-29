@@ -715,6 +715,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   is read again after. `lay.js` gets its levels as an argument, kept under 400 KiB (`MAX_LAY_ARG`), else the
   plain layout. Up to 12 levels one click away are laid out ahead, each under 100 KiB: worked out in slices
   in a task, then laid out by ELK together; a later run, another chart or another level shown stops it.
+  A layout that is done once its project was left is kept for when you come back, and moves nothing on screen (`isOnLevel`):
+  a project without a chart, or one still being read, keeps the version of the chart before it.
   `levelOf` keeps each level per chart, so going to one laid out ahead does not work it out again. Without
   `elkjs`, every level gets the plain layout, with a note saying why.
 - How true the descriptions are is measured by hand with `bun scripts/check-descriptions.js [--sample 10]
