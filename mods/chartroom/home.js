@@ -155,7 +155,7 @@ export class Home {
     else this.takeView(pinned, one);
     if (this.opening === context) this.opening = pinned;
     if (this.drawFor === context) this.drawFor = pinned;
-    this.isStale = true;
+    this.readAgain();
     return true;
   }
 
@@ -173,9 +173,16 @@ export class Home {
     if (this.kind === "none" && !this.isDrawing) this.draw(cx);
   }
 
-  wasNotRead(context) {
+  wasNotRead(context, isBroken, cx) {
     if (this.chart && !this.isHome) this.isSeen = true;
     if (this.opening !== context) return;
+    if (isBroken) {
+      const isDraw = this.drawFor === context;
+      Object.assign(this, { drawFor: null, aim: null });
+      this.leaveHome();
+      if (isDraw) this.draw(cx);
+      return;
+    }
     Object.assign(this, { opening: null, drawFor: null, aim: null, homeError: this.error });
   }
 

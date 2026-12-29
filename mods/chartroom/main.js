@@ -61,6 +61,7 @@ export default class Chartroom extends View {
     this.context = null;
     this.place = null;
     this.views = new Map();
+    Object.assign(this, { reads: new Map() });
     this.size = { width: 460, height: 600 };
     this.hasSize = false;
     Object.assign(this, { layouts: new Map(), laying: new Set(), chartVersion: 0, lastVersion: 0, zoom: null, hovered: null, aheadCount: 0 });
@@ -205,6 +206,7 @@ export default class Chartroom extends View {
     if (!this.isSameProject(place, view)) this.closeMenus();
     this.context = context;
     this.place = place;
+    this.noteReads();
     if (this.aim && ![context, this.opening, this.drawFor].includes(this.aim.context)) this.aim = null;
     this.error = "";
     this.isAskingAgain = false;

@@ -100,7 +100,7 @@ function projectRow({ t, one, isAt, isOpening, folder, onOpen, onDraw }) {
 
 export function homeScreen({ t, size, home, at, error, opening, homeFolder, scroll, onOpen, onDraw, onChoose }) {
   const room = homeRoom(size);
-  const { charts, others, isPending } = home;
+  const { charts, others, isPending, isPendingHere } = home;
   const isLooking = isPending && !charts.length;
   const shown = (one) => ({ t, one, isAt: one.id === at, isOpening: one.id === opening, folder: shortFolder(one.folder, one.on ? null : homeFolder), onOpen });
   const choose = line(t, "home-choose", at === CHOOSE).on_click((_e, cx) => onChoose(cx))
@@ -111,6 +111,6 @@ export function homeScreen({ t, size, home, at, error, opening, homeFolder, scro
   return v_flex().id("home").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(scroll).items_center().px(room.side).pt(room.isNarrow ? 18 : 26).pb(12)
     .child(head(t, room, { title: words[0], words: words[1], error }))
     .when(charts.length > 0, (el) => el.child(title(t, "Latest charts")).children(cardRows(room, charts.map((one) => card({ ...shown(one), room })))))
-    .when(!isLooking, (el) => el.child(title(t, !charts.length ? "Your projects" : others.length ? "No chart yet" : "Another project"))
+    .when(!isLooking || !isPendingHere, (el) => el.child(title(t, !charts.length ? "Your projects" : others.length ? "No chart yet" : "Another project"))
       .children(framed(t, [...others.map((one) => projectRow({ ...shown(one), onDraw })), choose])));
 }

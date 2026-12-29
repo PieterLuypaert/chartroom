@@ -11,6 +11,9 @@ import { MOD, baseName, isOpen, pauseOn } from "./shared.js";
 
 const WATCHED = /\/((chart|graph|progress)\.json|pid)$/;
 
+// A chart that is there and cannot be read, unlike a machine that does not answer.
+class BrokenChart extends Error {}
+
 export class Charting {
   refresh(cx) {
     const place = this.where();
@@ -26,12 +29,15 @@ export class Charting {
       if (shown() !== before || !isExplained) this.explainSoon(cx);
     }
     if (!place.cwd) return;
-    if (this.isReading) {
-      this.isStale = true;
+    const machine = place.on ?? null;
+    const running = this.reads.get(machine);
+    if (running) {
+      running.isStale = true;
       return;
     }
-    this.isReading = true;
-    this.isStale = false;
+    const own = { isStale: false };
+    this.reads.set(machine, own);
+    this.noteReads();
     cx.spawn(async (cx) => {
       try {
         await this.read(context, place, cx);
@@ -42,15 +48,27 @@ export class Charting {
       } catch (error) {
         if (context === this.context) {
           this.error = `The chart could not be read: ${error.message ?? error}`;
-          this.wasNotRead(context);
+          this.isChecked = true;
+          this.wasNotRead(context, error instanceof BrokenChart, cx);
         }
       } finally {
-        this.isReading = false;
+        this.reads.delete(machine);
+        this.noteReads();
         if (context === this.context) this.isChecked = true;
-        if ((context !== this.context || this.isStale) && isOpen()) this.refresh(cx);
+        const isHere = (this.place?.on ?? null) === machine;
+        if (isHere && (context !== this.context || own.isStale) && isOpen()) this.refresh(cx);
         cx.notify();
       }
     });
+  }
+
+  noteReads() {
+    this.isReading = this.reads.has(this.place?.on ?? null);
+  }
+
+  readAgain() {
+    const running = this.reads.get(this.place?.on ?? null);
+    if (running) running.isStale = true;
   }
 
   async read(context, place, cx) {
@@ -102,13 +120,15 @@ export class Charting {
     };
     const text = await chartInParts(run, found.folder, found.stamp, found.size);
     if (context !== this.context) return;
-    if (text === null) this.isStale = true;
+    if (text === null) this.readAgain();
     else await this.show(text, found.stamp, context, cx);
   }
 
   async show(text, stamp, context, cx) {
     const pause = pauseOn(cx);
-    const chart = await readChartInSlices(text, pause);
+    const chart = await readChartInSlices(text, pause).catch((error) => {
+      throw new BrokenChart(error.message);
+    });
     const nextLevel = () => [this.focus, ...levelsToCheck(chart, this.steps)].find((focus) => !isLevelReady(chart, focus));
     for (let focus = nextLevel(); focus !== undefined; focus = nextLevel()) {
       await levelInSlices(chart, focus, pause);

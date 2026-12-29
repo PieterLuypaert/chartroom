@@ -2821,3 +2821,103 @@ describe("the levels laid out ahead", () => {
     }
   });
 });
+
+describe("a machine that does not answer", () => {
+  let answer;
+  const hangOn = (script) => {
+    const { exec } = herdr;
+    herdr.exec = (command, args, options) => (options?.on === "laptop" && args[1] === script ? new Promise((resolve) => (answer = resolve)) : exec(command, args, options));
+  };
+  const go = async (panel, folder, on) => {
+    panel.pin({ folder, on, label: folder }, cx);
+    await settle();
+    panel.render(cx);
+    await settle();
+  };
+
+  test("holds up no chart of this computer, and what it answers later is dropped", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    hangOn(FIND_MAP);
+    await go(panel, "/code/lighthouse", "laptop");
+    expect(panel.isReading).toBe(true);
+    await go(panel, "/code/ferry", null);
+    expect([panel.chart.name, panel.folder, panel.isReading]).toEqual(["Ferry planner", "/code/ferry", false]);
+    const { chart } = disk["/code/lighthouse"];
+    answer({ code: 0, stderr: "", stdout: ["/code/lighthouse", "idle", "", "", `chartroom ${chart.length}:1`, chart].join("\n") });
+    await settle();
+    expect([panel.chart.name, panel.folder]).toEqual(["Ferry planner", "/code/ferry"]);
+  });
+
+  test("holds up no click on a card of this computer after one on its own", async () => {
+    memory.set("chartroom.charts", JSON.stringify([{ folder: "/srv/beacon", on: "laptop", name: "Beacon", summary: "", files: 9, drawnAt: before(3) }]));
+    disk["/srv/beacon"] = { chart: chartOf("Beacon", 3) };
+    hangOn(FIND_MAP);
+    const panel = await ready();
+    click(panel.render(cx), "home-laptop:/srv/beacon", cx);
+    await settle();
+    expect(panel.isHome).toBe(true);
+    await openCard(panel, "/code/ferry");
+    expect([panel.isHome, panel.chart.name]).toEqual([false, "Ferry planner"]);
+  });
+
+  test("is read again when you come back to it while it still has not answered", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    hangOn(FIND_MAP);
+    await go(panel, "/code/lighthouse", "laptop");
+    await go(panel, "/code/ferry", null);
+    await go(panel, "/code/lighthouse", "laptop");
+    expect(panel.isReading).toBe(true);
+    const { chart } = disk["/code/lighthouse"];
+    const found = { code: 0, stderr: "", stdout: ["/code/lighthouse", "idle", "", "", `chartroom ${chart.length}:1`, chart].join("\n") };
+    answer(found);
+    await settle();
+    answer(found);
+    await settle();
+    expect([panel.chart.name, panel.chartOn, panel.isReading]).toEqual(["Lighthouse", "laptop", false]);
+  });
+
+  test("leaves the projects of this computer and Choose a folder… on home", async () => {
+    disk = { "/code/tide": {}, "/code/ferry": {}, "/code/harbour": {} };
+    herdr.spaces().push({ id: "s4", name: "dock", folder: "/srv/dock", machine: "laptop", active: false, tabs: [] });
+    hangOn(FIND_HOME);
+    const panel = await ready();
+    expect(words(panel)).toEqual(expect.arrayContaining(["Looking for your charts…", "tide", "ferry", "harbour", "Choose a folder…"]));
+    expect(words(panel)).not.toContain("dock");
+  });
+});
+
+describe("a chart that cannot be read", () => {
+  test("is drawn by Draw on home when its file is empty", async () => {
+    disk["/code/harbour"] = { chart: "", progress: { step: "done" } };
+    const { exec } = herdr;
+    herdr.exec = async (command, args, options) => {
+      const result = await exec(command, args, options);
+      return args[1] === FIND_MAP && args[3] === "/code/harbour" ? { ...result, stdout: ["/code/harbour", "idle", "", "", "chartroom 0:1", ""].join("\n") } : result;
+    };
+    const panel = await ready();
+    click(panel.render(cx), "home-draw-:/code/harbour", cx);
+    await settle();
+    expect([started, panel.isHome]).toEqual([["/code/harbour"], false]);
+  });
+
+  test("leaves home with the reason and a way to draw it when its card is opened", async () => {
+    const panel = await ready();
+    disk["/code/ferry"].chart = disk["/code/ferry"].chart.slice(0, -100);
+    await openCard(panel, "/code/ferry");
+    expect([panel.isHome, started]).toEqual([false, []]);
+    expect(words(panel).some((one) => one.startsWith("The chart could not be read: the chart is not valid JSON"))).toBe(true);
+    click(panel.render(cx), "draw", cx);
+    await settle();
+    expect(started).toEqual(["/code/ferry"]);
+  });
+
+  test("keeps home with the reason when it is the machine that does not answer", async () => {
+    const panel = await ready();
+    disk["/code/ferry"].isBroken = true;
+    await openCard(panel, "/code/ferry");
+    expect(panel.isHome).toBe(true);
+    expect(words(panel)).toContain("The chart could not be read: permission denied");
+  });
+});
