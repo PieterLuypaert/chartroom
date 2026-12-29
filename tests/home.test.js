@@ -2052,6 +2052,37 @@ describe("opening from home", () => {
       } };
     };
 
+    test("following the focused space right after the click wins", async () => {
+      const { panel, goOn } = await clickedShop();
+      panel.pin(null, cx);
+      await goOn();
+      expect([panel.pinned, started]).toEqual([null, []]);
+    });
+
+    test("another project clicked right after wins", async () => {
+      const { panel, goOn } = await clickedShop();
+      await openCard(panel, "/code/ferry");
+      await goOn();
+      expect([nowOn(panel), started]).toEqual([[false, "/code/ferry", "Ferry planner"], []]);
+    });
+
+    test("going home right after wins", async () => {
+      const { panel, goOn } = await clickedShop();
+      panel.goHome(cx);
+      await goOn();
+      expect([panel.isHome, panel.pinned, started]).toEqual([true, null, []]);
+    });
+
+    for (const isBroken of [false, true]) {
+      test(`the terminal going to a chart you had open right after wins${isBroken ? ", also when it can not be read" : ""}`, async () => {
+        const { panel, goOn } = await clickedShop("/code/ferry");
+        disk["/code/ferry"].isBroken = isBroken;
+        await goTo(panel, "/code/ferry");
+        await goOn();
+        expect([panel.pinned, panel.chart?.name, started]).toEqual([null, "Ferry planner", []]);
+      });
+    }
+
     test("Draw beside it draws it, also while the chart the terminal is in is being read", async () => {
       disk["/code/shop/api"] = { chart: chartOf("Shop api", 1) };
       spaceAt("/code/shop");

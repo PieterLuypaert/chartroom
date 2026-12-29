@@ -59,6 +59,7 @@ export class Picking {
   }
 
   pin(project, cx) {
+    if (this.aim) this.drawFor = null;
     Object.assign(this, { pinned: project, aim: null });
     store(PINNED, project);
     this.isPicking = false;
