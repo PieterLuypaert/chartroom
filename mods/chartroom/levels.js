@@ -13,6 +13,7 @@ const MAX_LAY_ARG = 400 * 1024;
 // What stands around the levels in that argument.
 const LAY_ROOM = 1024;
 const MAX_AHEAD = 12;
+const SECOND_CLICK_MS = 350;
 
 // What showLevel is told when the level is back where it was left.
 const IN_PLACE = "in place";
@@ -152,7 +153,19 @@ export class Levels {
     return Math.round(this.isWide() && !this.detailsFolded ? this.size.width - this.detailsShown(true, false) : this.size.width);
   }
 
+  // A second click has to find the chart where the first one did.
+  unfoldSoon(id, cx) {
+    const { chart, focus } = this;
+    const count = ++this.foldCount;
+    cx.timer.after(SECOND_CLICK_MS, (cx) => {
+      if (count !== this.foldCount || chart !== this.chart || focus !== this.focus || id !== this.selected) return;
+      this.foldDetails(false, cx);
+      this.reveal(id);
+    });
+  }
+
   foldDetails(isFolded, cx) {
+    this.foldCount += 1;
     this.keepInView(() => {
       this.detailsFolded = isFolded;
     });
@@ -173,17 +186,22 @@ export class Levels {
     this.selected = card.id;
     if (isNew && this.liveImpact()) this.showImpact(card.id, cx);
     if (isNew) this.explainSoon(cx);
-    const isUnfolding = isNew && this.detailsFolded;
-    if (isUnfolding) this.foldDetails(false, cx);
-    if (isNew && (isUnfolding || !isOnChart)) this.reveal(card.id);
+    if (isNew && this.detailsFolded) this.unfoldSoon(card.id, cx);
+    if (isNew && !isOnChart) this.reveal(card.id);
     cx.notify();
   }
 
   // The release that ends a drag is a click too.
   pickOnChart(card, isOpening, cx) {
     this.isCardClick = true;
-    if (this.didDrag) this.didDrag = false;
-    else this.pick(card, isOpening, cx, true);
+    if (this.didDrag) {
+      this.didDrag = false;
+      return;
+    }
+    const level = levelOf(this.chart, this.focus);
+    const meant = isOpening && this.clicked?.level === level ? this.clicked.card : card;
+    this.clicked = isOpening ? null : { card, level };
+    this.pick(meant, isOpening, cx, true);
   }
 
   unpick(cx) {
@@ -224,6 +242,7 @@ export class Levels {
 
   open(card, cx) {
     if (!card?.isOpenable || this.dive?.isInto) return;
+    this.foldCount += 1;
     const fade = () => {
       this.levelFade = DIVE_FADE;
     };

@@ -105,7 +105,7 @@ export default class Chartroom extends View {
     this.impactDirectOnly = stored(IMPACT_DIRECT_SETTING, false) === true;
     this.headingHeight = null;
     Object.assign(this, { isOpeningFile: false, isSavingPicture: false, pageAsked: null, savingPage: null, isSaveMenuOpen: false, saveMenuCursor: NO_ROW, saveMenuList: cx.focus_handle() });
-    Object.assign(this, { levelCount: 0, litCount: 0, moveCount: 0, isEntering: false, isLitEntering: false, isMoving: false, dive: null, linesShown: new Map(), linesWanted: new Map(), lineViews: new Map(), areLinesBuilding: false });
+    Object.assign(this, { levelCount: 0, litCount: 0, moveCount: 0, foldCount: 0, clicked: null, isEntering: false, isLitEntering: false, isMoving: false, dive: null, linesShown: new Map(), linesWanted: new Map(), lineViews: new Map(), areLinesBuilding: false });
     this.handle = cx.focus_handle();
     Object.assign(this, { folder: null, kind: "none", chart: null, text: null, stamp: null, progress: null, log: "", isDrawing: false, focus: null, selected: null, steps: NO_STEPS, isSeen: false, chartOn: null });
     this.moveTo(JSON.stringify(this.where()), this.where());

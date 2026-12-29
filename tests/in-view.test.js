@@ -63,13 +63,14 @@ const opened = (size, more = {}) => {
   timers = [];
   panel = Object.assign(new Panel(), {
     chart, chartVersion: 1, focus: "api", selected: null, steps: NO_STEPS, size, viewSize: size, hasSize: true, detailsFolded: true, detailsDragged: { width: null, height: null }, headingHeight: null, shownCard: null,
-    layouts: new Map(), laying: new Set(), plain: new Map(), plainLaying: new Set(), levelCount: 0, litCount: 0, moveCount: 0, wheelCount: 0, levelAsked: 0, aheadCount: 0,
+    layouts: new Map(), laying: new Set(), plain: new Map(), plainLaying: new Set(), levelCount: 0, litCount: 0, moveCount: 0, foldCount: 0, clicked: null, wheelCount: 0, levelAsked: 0, aheadCount: 0,
     zoom: null, pan: { x: 0, y: 0 }, dive: null, drag: null, didDrag: false, isCardClick: false, explainSoon() {}, fitQuestion() {}, handle: { focus() {} }, liveImpact: () => null, ...more,
   });
   layOutAll();
   draw();
 };
 const cardOn = (id) => panel.cardOf(panel.view(null), id);
+const pass = () => timers.splice(0).forEach((work) => work(cx));
 const NARROW = { width: 460, height: 840 };
 const WIDE = { width: 1100, height: 700 };
 
@@ -114,6 +115,7 @@ describe("some of the chart stays in view", () => {
     panel.panTo(1300, 0);
     const card = draw().cards.findLast((one) => boxOf(one).left > 0 && boxOf(one).right < WIDE.width);
     panel.pickOnChart(cardOn(card.id), false, cx);
+    pass();
     expect([panel.detailsFolded, panel.direction(), isWhole(card.id)]).toEqual([false, "DOWN", true]);
   });
 
@@ -273,6 +275,48 @@ describe("the click that ends a drag", () => {
     panel.clickedChart(cx);
     panel.pick(cardOn("f:api/file01.ts"), false, cx);
     expect(panel.selected).toBe("f:api/file01.ts");
+  });
+});
+
+describe("a double-click with the details folded", () => {
+  const cardAt = ({ x, y }) => draw().cards.find((card) => {
+    const box = boxOf(card);
+    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  });
+  const start = (width) => {
+    opened({ width, height: 700 }, { focus: null });
+    layOutAll({ RIGHT: [3, 900], DOWN: [1, 2500] });
+    const box = boxOf(draw().cards.find((card) => card.id === "n:web"));
+    return { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
+  };
+  const into = () => (panel.dive?.isInto ? panel.dive.id : null);
+
+  test("goes inside the card under the first click, at any width", () => {
+    for (const width of [1000, 1150, 1300, 1600]) {
+      const pointer = start(width);
+      panel.pickOnChart(cardOn(cardAt(pointer).id), false, cx);
+      expect(panel.selected).toBe("n:web");
+      panel.pickOnChart(cardOn(cardAt(pointer)?.id) ?? {}, true, cx);
+      expect([width, into()]).toEqual([width, "n:web"]);
+      pass();
+      expect(panel.detailsFolded).toBe(true);
+    }
+  });
+
+  test("goes there too when the second click comes late, and lands on another card", () => {
+    start(1150);
+    panel.pickOnChart(cardOn("n:web"), false, cx);
+    pass();
+    panel.pickOnChart(cardOn("n:api"), true, cx);
+    expect(into()).toBe("n:web");
+  });
+
+  test("is not awaited by a single click for longer than a moment: the card is picked at once, the details unfold", () => {
+    start(1300);
+    panel.pickOnChart(cardOn("n:web"), false, cx);
+    expect([panel.selected, panel.detailsFolded]).toEqual(["n:web", true]);
+    pass();
+    expect([panel.selected, panel.detailsFolded, isWhole("n:web")]).toEqual(["n:web", false, true]);
   });
 });
 
