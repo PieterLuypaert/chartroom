@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { askClaude, stopAll } from "./claude.js";
@@ -20,8 +20,9 @@ const isCount = process.argv.includes("--count");
 const out = join(folder ?? ".", ".chartroom");
 const progress = { pid: process.pid, step: "scan", isUpdate, isFresh, startedAt: new Date().toISOString(), done: 0, total: 0, note: "", error: null };
 
-async function writeWhole(path, text) {
+async function writeWhole(path, text, date = null) {
   await writeFile(`${path}.tmp`, text);
+  if (date) await utimes(`${path}.tmp`, date, date);
   await rename(`${path}.tmp`, path);
 }
 
@@ -44,8 +45,14 @@ let working = null;
 let drawn = null;
 async function keepWork() {
   if (!working) return;
-  const { parts, files, endpoints, before } = working;
-  await saveState({ isPartial: true, parts, files: { ...before?.files, ...files }, endpoints: { ...before?.endpoints, ...endpoints }, drawn });
+  const { parts, before } = working;
+  await saveState({ isPartial: true, parts, ...withEarlier(before, working), drawn });
+}
+
+// What Claude was asked about again and did not answer keeps what it was called.
+function withEarlier(before, { files, endpoints }) {
+  const named = Object.fromEntries(Object.entries(files).filter(([path, file]) => file.name || !before?.files?.[path]));
+  return { files: { ...before?.files, ...named }, endpoints: { ...before?.endpoints, ...endpoints } };
 }
 
 const keepLast = () => keepWork().catch((error) => console.error("chartroom: the descriptions so far could not be kept:", error));
@@ -100,7 +107,7 @@ async function describedFor(scanned, parts, owner, earlier, before) {
   const endpoints = { ...earlier?.endpoints };
   working = { parts, files, endpoints, before };
   await keepWork();
-  const isDescribed = ({ path, hash }) => files[path]?.hash === hash && Boolean(files[path].name);
+  const isDescribed = ({ path, hash }, known = files) => known[path]?.hash === hash && Boolean(known[path].name);
   const unnamed = new Set(scanned.routes.filter((route) => !endpoints[routeKey(route)]?.name).map((route) => route.file));
   const fresh = scanned.files.filter((file) => !isDescribed(file) || unnamed.has(file.path));
   const waiting = new Set(fresh.map((file) => file.path));
@@ -138,11 +145,12 @@ async function describedFor(scanned, parts, owner, earlier, before) {
   const left = scanned.files.filter((file) => !gone.has(file.path));
   const paths = new Set(left.map((file) => file.path));
   const keys = new Set(scanned.routes.map(routeKey));
+  const all = withEarlier(before, { files, endpoints });
   return {
-    files: Object.fromEntries(Object.entries(files).filter(([path]) => paths.has(path))),
-    endpoints: Object.fromEntries(Object.entries(endpoints).filter(([key]) => keys.has(key))),
+    files: Object.fromEntries(Object.entries(all.files).filter(([path]) => paths.has(path))),
+    endpoints: Object.fromEntries(Object.entries(all.endpoints).filter(([key]) => keys.has(key))),
     gone,
-    undescribed: left.filter((file) => !isDescribed(file)).length,
+    undescribed: left.filter((file) => !isDescribed(file, all.files)).length,
     note: errors.length ? `${errors.length} batch${errors.length === 1 ? "" : "es"} could not be described; an update asks again` : "",
   };
 }
@@ -164,7 +172,7 @@ async function draw() {
   drawn = drawnBefore(state);
   const earlier = isUpdate || (state?.isPartial && !isFresh) ? state : null;
   const { parts, owner } = await partsFor(found, earlier);
-  const described = await describedFor(found, parts, owner, earlier, isFresh ? state : null);
+  const described = await describedFor(found, parts, owner, earlier, earlier ? null : state);
   const scanned = withoutGone(found, described.gone);
   if (!scanned.files.length) throw new Error("there is no code left here to chart");
   await report({ step: "build", note: described.note, undescribed: described.undescribed });
@@ -176,6 +184,7 @@ async function draw() {
   working = null;
   const finished = { parts, files: described.files, endpoints: described.endpoints };
   await saveState({ ...finished, drawn });
+  await writeWhole(join(out, "uncommitted"), found.uncommitted, found.readAt);
   await writeWhole(join(out, "chart.json"), chartText(chart));
   await saveState({ ...finished, drawn: hashesOf(scanned.files) });
   await report({ step: "done", done: progress.total });
