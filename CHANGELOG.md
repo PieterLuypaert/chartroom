@@ -28,6 +28,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - Picking a card that hundreds of others use no longer puts "This view could not be re-rendered" in place of the panel. In the details a list of more than 60 cards under "Uses" or "Used by" now scrolls in a box of its own.
 - **Draw** and a click on home draw and open the project you clicked. In the side panel, with the terminal in a repository or a chart inside that project, they drew or opened that one instead. The project is now picked then, with its pin, until you choose **Follow the focused space**.
 - A chart with files that have no description says how many, above the chart and in the message that it is ready, and **Update** lights up until they have one. When Claude was busy for part of a drawing it still counted as ready, without a word.
+- Comments in JavaScript and TypeScript make no difference to the lines. A comment inside an import list hid the import, and an import, route or request that was commented out counted as real.
 
 ## [1.5.0] - 2026-12-24
 
