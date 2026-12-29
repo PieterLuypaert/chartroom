@@ -452,6 +452,26 @@ describe("an explanation and an answer", () => {
     expect([view.focus, view.selected]).toEqual(["api", null]);
   });
 
+  for (const [from, to] of [["the side panel", "the tab"], ["the tab", "the side panel"]]) {
+    test(`a question asked in ${from} shows in ${to} on the same chart, and then its answer`, async () => {
+      const side = await open(start(), "/sea/tide");
+      const tab = await open(start(TAB("tide", "/sea/tide")), "/sea/tide");
+      const [asker, other] = from === "the tab" ? [tab, side] : [side, tab];
+      spaceTab("tide", "chart-1", asker === tab);
+      Object.assign(asker.view.question, { value: () => "Which tides?", set_value() {} });
+      await does(asker, (view, cx) => view.ask(cx));
+      const seen = () => other.view.asks.map((one) => [one.question, one.status]);
+      expect(seen()).toEqual([]);
+      hide(asker === side);
+      spaceTab("tide", "chart-1", other === tab);
+      await look();
+      expect(seen()).toEqual([["Which tides?", "asking"]]);
+      done(Object.keys(disk["/sea/tide"].files).find((file) => file.startsWith("asks/")));
+      await look();
+      expect([seen(), told]).toEqual([[["Which tides?", "done"]], []]);
+    });
+  }
+
   test("a question about a level opens that level with its answer lit", async () => {
     const side = await open(start(), "/sea/tide");
     await pick(side, "api", null);

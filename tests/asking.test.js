@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK } from "../mods/chartroom/find.js";
+import { END_ASK, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK, WHY_NOT_ASKED } from "../mods/chartroom/find.js";
 import { levelOf } from "../mods/chartroom/level-model.js";
 import { readChart } from "../mods/chartroom/model.js";
 import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
@@ -163,6 +163,106 @@ describe("the wait for an answer", () => {
     click(details(), `answer-${asks[0].id}-stop`, cx);
     await settle();
     expect(ranScript(STOP_ASK)).toEqual([["42"]]);
+  });
+
+  const LONG_AGO = 40 * 60 * 1000;
+  const asked = async (words = "What breaks?") => {
+    field.words = words;
+    panel.ask(cx);
+    await settle();
+    const { id, question, card, focus } = panel.asks[0];
+    return { id, question, card, focus };
+  };
+  const statuses = () => panel.asks.map((one) => one.status);
+  const withoutProcess = (end = () => 0) => {
+    const { exec } = herdr;
+    herdr.exec = async (command, args) => {
+      if (args[1] === STOP_ASK) return { code: 1, stdout: "", stderr: "that question is answered already" };
+      if (args[1] === END_ASK) return { code: end(args[3], args[4]), stdout: "", stderr: "" };
+      return exec(command, args);
+    };
+  };
+
+  test("goes on when the process is slow to begin, and ends in its answer", async () => {
+    const one = await asked();
+    for (let poll = 0; poll < 2; poll += 1) {
+      await pass(POLL);
+      expect(statuses()).toEqual(["asking"]);
+    }
+    asks = [{ ...one, status: "asking", pid: 42, startedAt: at(clock) }];
+    await pass(POLL);
+    expect(panel.asks).toMatchObject([{ id: one.id, status: "asking", pid: 42 }]);
+    asks = [{ ...one, status: "done", answer: "Nothing.", cards: [], startedAt: at(clock) }];
+    await pass(POLL);
+    expect([statuses(), panel.shownAnswer]).toEqual([["done"], one.id]);
+  });
+
+  test("ends with the reason from its log when the process never began, or says so without one", async () => {
+    for (const [log, error] of [["ENOSPC: no space left on device", "ENOSPC: no space left on device"], ["", "It ended before it began."]]) {
+      answersTo[WHY_NOT_ASKED] = () => log;
+      await asked();
+      await pass(18 * 1000);
+      expect(statuses()[0]).toBe("asking");
+      await pass(4 * 1000);
+      expect(panel.asks[0]).toMatchObject({ status: "failed", error });
+    }
+    expect(timers).toEqual([]);
+  });
+
+  test("goes on past half an hour while the process runs, as after the computer slept, and ends in its answer", async () => {
+    const one = { id: "1", question: "What breaks?", card: null, focus: null, pid: 42, startedAt: at(-LONG_AGO) };
+    answersTo[FIND_ASKS] = () => `running ${JSON.stringify({ ...one, status: "asking" })}\n`;
+    panel.loadAsks(cx);
+    await settle();
+    expect(statuses()).toEqual(["asking"]);
+    answersTo[FIND_ASKS] = () => JSON.stringify({ ...one, status: "done", answer: "Nothing.", cards: [] });
+    await pass(POLL);
+    expect(statuses()).toEqual(["done"]);
+    answersTo[FIND_ASKS] = () => JSON.stringify({ ...one, status: "asking" });
+    panel.loadAsks(cx);
+    await settle();
+    expect(statuses()).toEqual(["failed"]);
+    answersTo[FIND_ASKS] = () => asks.map((other) => JSON.stringify(other)).join("\n");
+  });
+
+  test("ends with Stop when the process is gone, for a question and for an explanation", async () => {
+    const one = await asked();
+    asks = [{ ...one, status: "asking", pid: 42, startedAt: at() }];
+    await pass(POLL);
+    withoutProcess((folder, record) => {
+      if (record === `asks/${one.id}`) asks[0].status = "stopped";
+      return folder === "/tide" ? 0 : 1;
+    });
+    click(details(), `answer-${one.id}-stop`, cx);
+    await settle();
+    expect(statuses()).toEqual(["stopped"]);
+
+    await pick(API);
+    panel.explainSoon(cx, true);
+    await settle();
+    explaining(API);
+    await pass(POLL);
+    expect(panel.explanation.status).toBe("asking");
+    panel.stopExplaining(cx);
+    await settle();
+    expect([panel.explanation, panel.madeSince("/tide", API)]).toEqual([{ card: API, status: "none" }, null]);
+  });
+
+  test("ends with Stop before there is a record, and only then", async () => {
+    await asked();
+    withoutProcess(() => 1);
+    click(details(), `answer-${panel.asks[0].id}-stop`, cx);
+    await settle();
+    expect(statuses()).toEqual(["stopped"]);
+  });
+
+  test("is read by one round of looks at a time, however often it is loaded", async () => {
+    asks = [{ id: "1", question: "Why?", card: null, focus: null, status: "asking", pid: 42, startedAt: at() }];
+    for (let load = 0; load < 4; load += 1) panel.loadAsks(cx);
+    await settle();
+    ran = [];
+    await pass(4 * POLL);
+    expect(ranScript(FIND_ASKS)).toHaveLength(4);
   });
 
   test("a question whose process died long ago counts as failed", () => {

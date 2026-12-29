@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asksFor, asksFrom, CHANGED, changedFrom, chartedFrom, chartInParts, endedFrom, FIND_ASKS, FIND_CHARTS, FIND_ENDED, FIND_HOME, FIND_MAP, fromScratchWords, homeFrom, INLINE_BYTES, SAME_ROOT, mapFrom, START_ASK, START_DRAW, STOP_ASK, STOP_DRAW } from "../mods/chartroom/find.js";
+import { asksFor, asksFrom, CHANGED, changedFrom, chartedFrom, chartInParts, END_ASK, endedFrom, FIND_ASKS, FIND_CHARTS, FIND_ENDED, FIND_EXPLAIN, FIND_HOME, FIND_MAP, fromScratchWords, homeFrom, INLINE_BYTES, SAME_ROOT, mapFrom, START_ASK, START_DRAW, STOP_ASK, STOP_DRAW, WHY_NOT_ASKED } from "../mods/chartroom/find.js";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-")));
 const write = (path, text) => {
@@ -237,6 +237,35 @@ describe("asks", () => {
       expect(ids(asksFor(answers, { focus: null, card: null }))).toEqual(["2", "1"]);
       expect(asksFor(answers, { focus: "ui", card: null })).toEqual([]);
     });
+  });
+
+  test("tell a question whose process still runs from one whose process is gone, which END_ASK stops", async () => {
+    const lamp = project("lamp", {});
+    const at = (file) => join(lamp, ".chartroom", file);
+    const answering = join(home, "answering", "draw", "ask.js");
+    write(answering, "setTimeout(() => {}, 60000);");
+    const asker = Bun.spawn(["bun", answering]);
+    const record = { id: "7", question: 'Why "status":"asking", "pid":1?', status: "asking", pid: asker.pid, startedAt: "2026-01-01T10:00:00.000Z" };
+    write(at("asks/7.json"), JSON.stringify(record));
+    write(at("explains/0a.json"), JSON.stringify({ ...record, id: "0a" }));
+    write(at("asks/7.log"), "one\nENOSPC: no space left on device\n");
+    const kept = () => [asksFrom(sh(FIND_ASKS, lamp).stdout)[0], asksFrom(sh(FIND_EXPLAIN, lamp, "0a").stdout)[0]];
+    const asked = [{ folder: lamp, file: "asks/7.json" }, { folder: lamp, file: "explains/0a.json" }];
+    const ended = () => endedFrom(sh(FIND_ENDED, ...asked.flatMap(({ folder, file }) => [folder, file])).stdout, asked).map((one) => one.state);
+    try {
+      expect(kept()).toEqual([{ ...record, isRunning: true }, { ...record, id: "0a", isRunning: true }]);
+      expect([ended(), sh(END_ASK, lamp, "asks/7").code, kept()[0].status]).toEqual([["running", "running"], 1, "asking"]);
+    } finally {
+      asker.kill();
+      await asker.exited;
+    }
+    expect(kept()).toEqual([record, { ...record, id: "0a" }]);
+    expect(ended()).toEqual(["idle", "idle"]);
+    expect(endedFrom(sh(FIND_ENDED, lamp, "asks/7.json").stdout, asked.slice(0, 1))[0].log).toBe("one ENOSPC: no space left on device");
+    expect(sh(WHY_NOT_ASKED, lamp, "7").stdout.trim()).toBe("one ENOSPC: no space left on device");
+    for (const file of ["asks/7", "explains/0a"]) expect(sh(END_ASK, lamp, file).code).toBe(0);
+    expect(kept()).toEqual([{ ...record, status: "stopped" }, { ...record, id: "0a", status: "stopped" }]);
+    expect([sh(END_ASK, lamp, "asks/7").code, sh(END_ASK, lamp, "asks/8").code, sh(FIND_EXPLAIN, lamp, "ff").stdout, sh(WHY_NOT_ASKED, lamp, "8").stdout]).toEqual([1, 1, "", ""]);
   });
 
   test("STOP_ASK leaves a pid that is no question alone", () => {

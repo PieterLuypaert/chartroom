@@ -36,6 +36,7 @@ const READ_MS = 15000;
 const MAX_VIEWS = 8;
 const CHANGED_MS = 30000;
 const DRAWING_MS = 5000;
+const ASKS_MS = 3000;
 function stored(key, fallback) {
   const text = localStorage.getItem(key);
   if (text === null) return fallback;
@@ -115,6 +116,7 @@ export default class Chartroom extends View {
       if (isOpen() && (this.place?.on || !this.chart || this.isDrawing || this.error)) this.refresh(cx);
     });
     cx.timer.every(DRAWING_MS, (cx) => this.checkDrawings(cx));
+    cx.timer.every(ASKS_MS, (cx) => this.hearAsks(cx));
     this.changed = null;
     cx.timer.every(CHANGED_MS, (cx) => isOpen() && this.checkChanged(cx));
     cx.spawn(async (cx) => {

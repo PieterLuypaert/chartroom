@@ -389,7 +389,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   suggestion fills the field and sends nothing. The details scroll to the question just asked. Answers are listed per card
   (a picked card lists only the questions about it, from any level) and per level (with nothing picked,
   only that level's own). Clicking a finished answer lights the cards it names; again turns them off.
-  **Stop** ends one still running, and one still running after 31 minutes counts as failed. An answer that
+  **Stop** ends one still running, also when its process is gone, as after a restart. One without an answer after 31 minutes counts
+  as failed, unless its process still runs, as it does after the computer slept. A question whose process has not begun after
+  20 seconds says why, from its log. The side panel and a tab on the same chart both list what was asked in either. An answer that
   came while another card was picked leaves a dot on its card until that card is picked. The model button or `m` opens the list of models: `↑↓` move, `↵` or a
   click picks, `esc` closes. A question is asked on the model picked (Default: the person's Claude Code
   default, no `--model`), remembered per copy in `localStorage`. An explanation always runs on `sonnet` (or
