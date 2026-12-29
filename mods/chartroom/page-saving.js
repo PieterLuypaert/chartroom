@@ -8,16 +8,15 @@ import { liveLevelInSlices } from "./picture.js";
 import { iconsFor, markFor, pictureName, projectKeyOf, tellSaved } from "./saving.js";
 import { SAVE_WAYS } from "./saving-view.js";
 import { pauseOn } from "./shared.js";
+import { ARGUMENT_LENGTH, partsOf } from "./text-parts.js";
 import { plural } from "./ui-kit.js";
 
 const DIRECTION = "RIGHT";
 const MOST_AT_ONCE = 6;
-// Linux takes no program argument over 128 KiB, and a letter takes up to three bytes.
-const BATCH_LENGTH = 42 * 1024;
 // Herdr reads files up to 1 MiB, and a letter takes up to three bytes.
 export const PART_LENGTH = 300 * 1024;
 
-export function batchesOf(levels, most = MOST_AT_ONCE, longest = BATCH_LENGTH) {
+export function batchesOf(levels, most = MOST_AT_ONCE, longest = ARGUMENT_LENGTH) {
   const batches = [];
   let room = 0;
   for (const one of levels) {
@@ -29,17 +28,6 @@ export function batchesOf(levels, most = MOST_AT_ONCE, longest = BATCH_LENGTH) {
     room -= one.length;
   }
   return batches;
-}
-
-export function partsOf(text, length = PART_LENGTH) {
-  const parts = [];
-  for (let at = 0; at < text.length; ) {
-    let end = Math.min(text.length, at + length);
-    if (/[\ud800-\udbff]/.test(text[end - 1]) && end < text.length) end += 1;
-    parts.push(text.slice(at, end));
-    at = end;
-  }
-  return parts;
 }
 
 const nonceOf = () => Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 8)).join("");
@@ -153,7 +141,7 @@ export class PageSaving {
   async putPage(html, base, mark) {
     const parts = await shell(MAKE_PARTS_FOLDER);
     try {
-      for (const [index, part] of partsOf(html).entries()) await writeTextFile(`${parts}/${String(index).padStart(5, "0")}.html`, part, null);
+      for (const [index, part] of partsOf(html, PART_LENGTH).entries()) await writeTextFile(`${parts}/${String(index).padStart(5, "0")}.html`, part, null);
       return await shell(PUT_PAGE, parts, base, mark);
     } finally {
       await shell(DROP_PARTS, parts).catch((error) => console.log(`chartroom: ${parts} is left behind: ${error.message}`));
