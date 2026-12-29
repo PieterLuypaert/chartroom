@@ -2096,6 +2096,15 @@ describe("opening from home", () => {
       });
     }
 
+    test("it is followed when the terminal writes its accents another way", async () => {
+      spaceAt("/code/caf\u00e9");
+      terminalIn("/code/cafe\u0301");
+      roots();
+      const panel = await ready();
+      await openCard(panel, "/code/caf\u00e9");
+      expect([panel.isHome, panel.pinned]).toEqual([false, null]);
+    });
+
     test("Draw beside it draws it, also while the chart the terminal is in is being read", async () => {
       disk["/code/shop/api"] = { chart: chartOf("Shop api", 1) };
       spaceAt("/code/shop");
@@ -2218,25 +2227,35 @@ describe("opening from home", () => {
     });
 
     for (const cwd of ["/code/tide/tools/buoys", "/code/ferry"]) {
-      const left = async (folder, focus, panel) => {
-        await goTo(panel, folder);
-        panel.focus = focus;
-      };
-
       test(`a click opens it as you left it here, not on another machine, with the terminal in ${cwd}`, async () => {
         terminalIn("/code/tide/src");
         const panel = await ready();
-        await openCard(panel, "/code/tide");
-        await left("/code/tide/src", "api", panel);
         panel.pin({ folder: "/code/tide", on: "laptop", label: "tide" }, cx);
         await settle();
         panel.focus = "site";
-        terminalIn("/code/tide/lib");
         panel.pin(null, cx);
+        await settle();
+        panel.focus = "api";
         press(panel, "h");
         await goTo(panel, cwd);
         await openCard(panel, "/code/tide");
         expect([...nowOn(panel), panel.focus, panel.chartOn]).toEqual([false, "/code/tide", "Tide tables", "api", null]);
+      });
+
+      test(`a click opens it on the level it had when you picked it before, with the terminal in ${cwd}`, async () => {
+        terminalIn("/code/tide/src");
+        const panel = await ready();
+        await openCard(panel, "/code/tide");
+        panel.focus = "site";
+        press(panel, "h");
+        await goTo(panel, cwd);
+        await openCard(panel, "/code/tide");
+        panel.focus = "api";
+        press(panel, "h");
+        await openCard(panel, "/code/ferry");
+        press(panel, "h");
+        await openCard(panel, "/code/tide");
+        expect([...nowOn(panel), panel.focus]).toEqual([false, "/code/tide", "Tide tables", "api"]);
       });
     }
 
