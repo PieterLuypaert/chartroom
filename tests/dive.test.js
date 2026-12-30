@@ -141,7 +141,7 @@ describe("going inside", () => {
     expect(draws).toBe(1);
     pass(400);
     draws = 0;
-    panel.hover("n:db", false, cx);
+    panel.hover("n:api.routes", true, cx);
     panel.headingSized({ height: 90 }, cx);
     expect(draws).toBe(2);
   });
@@ -310,6 +310,22 @@ describe("going up to a level larger than the view", () => {
     const { pan } = panel.placeNow();
     panel.endDive();
     expect([panel.pan, isInView("n:api")]).toEqual([pan, true]);
+  });
+});
+
+describe("the card under the pointer", () => {
+  test("is none on another level until the pointer moves there, so its lines do not fade", () => {
+    panel.hover("n:site", true, cx);
+    panel.open(cardOn("n:site"), cx);
+    expect(panel.hovered).toBe("n:site");
+    pass(500);
+    expect([panel.focus, panel.hovered]).toEqual(["site", null]);
+  });
+
+  test("stays the one when the same level is shown again", () => {
+    panel.hover("n:site", true, cx);
+    panel.showLevel(null, "n:api", cx);
+    expect(panel.hovered).toBe("n:site");
   });
 });
 

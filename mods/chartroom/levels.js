@@ -252,6 +252,7 @@ export class Levels {
     const go = (cx) => {
       if (asked !== this.levelAsked || chart !== this.chart) return;
       leave();
+      if (focus !== this.focus) this.hovered = null;
       this.focus = focus;
       this.selected = picked;
       this.enter(cx);
