@@ -37,9 +37,10 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
   };
   const ruby = rubyIndex(files);
   const swift = swiftModules(files);
-  const index = namesIndex(files, (file) => [...ruby.loadedAs(file), ...swift.typesOf(file), ...jvmTypesOf(file)]);
   const elixirRoots = new Set(files.filter((file) => file.lang === "elixir").flatMap((file) => (file.declares ?? []).map((name) => name.split(".")[0])));
   const csharp = csharpScopes(files, csprojs);
+  const groups = { ruby: ruby.groups, csharp: csharp.groups };
+  const index = namesIndex(files, (file) => [...ruby.loadedAs(file), ...swift.typesOf(file), ...jvmTypesOf(file)], (file) => (file.lang === "ruby" ? ruby.spacesOf(file) : [file.lang]), (file) => groups[file.lang]);
   const php = phpClasses(files);
   const go = goPackages(files);
   const resolve = (file, spec, names = []) => {

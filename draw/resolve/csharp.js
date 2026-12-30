@@ -1,4 +1,4 @@
-import { around, lookUp, push } from "./paths.js";
+import { around, dirOf, joinPath, lookUp, push } from "./paths.js";
 import { packageOf } from "./packages.js";
 
 // C# global usings apply to every file of their .csproj.
@@ -12,7 +12,22 @@ export function csharpScopes(files, csprojs) {
     for (const name of file.namespaces ?? []) own.add(name);
     for (const using of file.usings ?? []) if (using.isGlobal && !using.alias) push(globals, groupOf(file), using.name);
   }
-  return { own: [...own], globals, groupOf, scopesOf: new Map() };
+  const groups = new Map(files.filter((file) => file.lang === "csharp").map((file) => [file.path, groupOf(file)]));
+  return { own: [...own], globals, groupOf, scopesOf: new Map(), groups: { groupOf: (path) => groups.get(path), usedBy: projectsUsed(csprojs) } };
+}
+
+// A project sees what the projects it references see too.
+function projectsUsed(csprojs) {
+  const byDir = new Map(csprojs.map((one) => [one.dir, one]));
+  const known = new Map();
+  return (dir) => {
+    if (!known.has(dir)) {
+      const used = new Set(byDir.get(dir)?.uses);
+      for (const one of used) for (const next of byDir.get(one)?.uses ?? []) used.add(next);
+      known.set(dir, used);
+    }
+    return known.get(dir);
+  };
 }
 
 // C# looks a name up in its namespace and those around it, then its usings, then global usings, then the global namespace.
@@ -46,5 +61,6 @@ export function resolveCsharp(file, spec, index, { own }) {
 // A <Using Include="A.B" /> in a .csproj is a global using for its files.
 export function csprojOf(csprojText, dir) {
   const usings = [...csprojText.matchAll(/<Using\s+Include="([\w.]+)"(?![^>]*\bAlias=)(?![^>]*\bStatic="true")/g)].map((m) => m[1]);
-  return { dir, usings };
+  const uses = [...csprojText.matchAll(/<ProjectReference\s+Include="([^"]+)"/g)].map((m) => dirOf(joinPath(dir, m[1].replaceAll("\\", "/"))));
+  return { dir, usings, ...(uses.length && { uses }) };
 }

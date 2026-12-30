@@ -1,0 +1,88 @@
+import { describe, expect, test } from "bun:test";
+import { connect } from "../draw/connect.js";
+import { extract } from "../draw/extract.js";
+import { resolverFor } from "../draw/resolve.js";
+import { csprojOf } from "../draw/resolve/csharp.js";
+
+const linesOf = (sources, repoOf = () => "") => {
+  const isProject = (path) => path.endsWith(".csproj");
+  const files = Object.entries(sources).filter(([path]) => !isProject(path)).map(([path, text]) => ({ path, repo: repoOf(path), ...extract(path, text) }));
+  const csprojs = Object.entries(sources).filter(([path]) => isProject(path)).map(([path, text]) => csprojOf(text, path.slice(0, path.lastIndexOf("/"))));
+  return connect(files, resolverFor(files, { csprojs })).links.map((link) => `${link.a} > ${link.b}`).sort();
+};
+
+describe("two apps in one folder that share class names", () => {
+  const laravel = (app, own) => ({
+    [`${app}/app/Http/Controllers/Controller.php`]: "<?php\nnamespace App\\Http\\Controllers;\nabstract class Controller {}\n",
+    [`${app}/app/Http/Controllers/${own}Controller.php`]: `<?php\nnamespace App\\Http\\Controllers;\nclass ${own}Controller extends Controller { public function all() { return \\App\\Models\\User::all(); } }\n`,
+    [`${app}/app/Models/User.php`]: "<?php\nnamespace App\\Models;\nclass User { public static function all() { return new User(); } }\n",
+    [`${app}/app/Models/${own}.php`]: `<?php\nnamespace App\\Models;\nclass ${own} { public function user() { return $this->belongsTo(User::class); } }\n`,
+  });
+  const rails = (app, own) => ({
+    [`${app}/config/application.rb`]: `module ${own}s\n  class Application < Rails::Application\n  end\nend\n`,
+    [`${app}/app/controllers/application_controller.rb`]: "class ApplicationController < ActionController::Base\nend\n",
+    [`${app}/app/controllers/${own.toLowerCase()}s_controller.rb`]: `class ${own}sController < ApplicationController\n  def index\n    User.all\n  end\nend\n`,
+    [`${app}/app/models/user.rb`]: "class User < ApplicationRecord\n  def self.all = User.new\nend\n",
+  });
+  const jvm = (app, own, ext) => ({
+    [`${app}/src/main/${ext}/com/shop/common/ApiException.${ext}`]: ext === "kt" ? "package com.shop.common\nclass ApiException(m: String) : RuntimeException(m)\n" : "package com.shop.common;\npublic class ApiException extends RuntimeException { ApiException self() { return new ApiException(); } }\n",
+    [`${app}/src/main/${ext}/com/shop/common/Money.${ext}`]: ext === "kt" ? "package com.shop.common\nfun money(cents: Int) = throw ApiException(\"no\")\n" : "package com.shop.common;\npublic class Money { void no() { throw new ApiException(); } }\n",
+    [`${app}/src/main/${ext}/com/shop/${own}Service.${ext}`]: ext === "kt" ? `package com.shop\nimport com.shop.common.ApiException\nclass ${own}Service { fun fail() { throw ApiException("no") } }\n` : `package com.shop;\nimport com.shop.common.ApiException;\npublic class ${own}Service { void fail() { throw new ApiException(); } }\n`,
+    [`${app}/src/main/${ext}/com/shop/${own}Job.${ext}`]: ext === "kt" ? "package com.shop\nimport com.shop.common.*\nval price = money(3)\n" : `package com.shop;\nimport com.shop.common.*;\npublic class ${own}Job { Money price; }\n`,
+  });
+  const net = (app, own) => ({
+    [`src/${app}/${app}.csproj`]: "<Project />",
+    [`src/${app}/Models/User.cs`]: "namespace Shop.Models;\npublic partial class User { }\n",
+    [`src/${app}/Generated/User.cs`]: "namespace Shop.Models;\npublic partial class User { }\n",
+    [`src/${app}/${own}Controller.cs`]: `using Shop.Models;\nnamespace Shop.Api;\npublic class ${own}Controller { User Get() => new User(); }\n`,
+    [`src/${app}/Program.cs`]: "public partial class Program { }\n",
+    [`tests/${app}.Tests/${app}.Tests.csproj`]: `<Project><ItemGroup><ProjectReference Include="..\\..\\src\\${app}\\${app}.csproj" /></ItemGroup></Project>`,
+    [`tests/${app}.Tests/ApiFactory.cs`]: "namespace Shop.Tests;\npublic class ApiFactory : WebApplicationFactory<Program> { }\n",
+  });
+  const swift = (app, own) => ({
+    [`${app}/ContentView.swift`]: "struct ContentView: View { var body: some View { Row() } }\n",
+    [`${app}/Views/Row.swift`]: "struct Row: View {}\n",
+    [`${app}/${own}App.swift`]: `@main\nstruct ${own}App: App { var body: some Scene { WindowGroup { ContentView() } } }\n`,
+  });
+  const APPS = {
+    PHP: [laravel, "shop", "admin"], Rails: [rails, "shop", "admin"], Java: [(app, own) => jvm(app, own, "java"), "orders-service", "billing-service"], Kotlin: [(app, own) => jvm(app, own, "kt"), "orders-service", "billing-service"],
+    ".NET": [net, "Orders.Api", "Billing.Api"], Swift: [swift, "Shop", "Shop Watch App"],
+  };
+
+  for (const [name, [app, first, second]] of Object.entries(APPS)) {
+    test(`keep their lines to themselves in ${name}, as one repository and as two`, () => {
+      const alone = [...linesOf(app(first, "Order")), ...linesOf(app(second, "Report"))].sort();
+      expect(alone.length).toBeGreaterThan(3);
+      const both = { ...app(first, "Order"), ...app(second, "Report") };
+      expect(linesOf(both)).toEqual(alone);
+      expect(linesOf(both, (path) => path.split("/")[0])).toEqual(alone);
+    });
+  }
+
+  test("still get a line to a class that only the other one has", () => {
+    const only = {
+      "shop/app/Order.php": "<?php\nnamespace App;\nclass Order extends Base {}\n", "core/src/Base.php": "<?php\nnamespace App;\nclass Base {}\n",
+      "shop/config/application.rb": "", "shop/app/models/order.rb": "class Order < Shared::Base\nend\n", "core/lib/base.rb": "module Shared\n  class Base\n  end\nend\n", "shop/app/models/shared/price.rb": "module Shared\n  class Price\n  end\nend\n",
+      "orders/src/Order.java": "package com.shop;\npublic class Order extends Base { }\n", "core/src/Base.java": "package com.shop;\npublic class Base { }\n",
+      "Orders/Orders.csproj": "<Project />", "Orders/Order.cs": "public class Order : Base { }\n", "Core/Core.csproj": "<Project />", "Core/Base.cs": "public class Base { }\n",
+      "Shop/Order.swift": "class Order: Base {}\n", "Core/Base.swift": "class Base {}\n",
+    };
+    expect(linesOf(only)).toEqual(["Orders/Order.cs > Core/Base.cs", "Shop/Order.swift > Core/Base.swift", "orders/src/Order.java > core/src/Base.java", "shop/app/Order.php > core/src/Base.php", "shop/app/models/order.rb > core/lib/base.rb"]);
+  });
+
+  test("of which neither is nearer give a line to each", () => {
+    const views = { "Shop/ContentView.swift": "struct ContentView {}\n", "Watch/ContentView.swift": "struct ContentView {}\n", "Shared/Root.swift": "let root = ContentView()\n" };
+    expect(linesOf(views)).toEqual(["Shared/Root.swift > Shop/ContentView.swift", "Shared/Root.swift > Watch/ContentView.swift"]);
+  });
+});
+
+test("a Kotlin import of what a file declares for every platform leads to that file, and one on a platform to its own", () => {
+  const platform = (set, word) => `shared/src/${set}/kotlin/com/shop/platform/${word}.kt`;
+  const lines = linesOf({
+    [platform("androidMain", "Platform.android")]: "package com.shop.platform\nactual fun getPlatform() = 1\n",
+    [platform("commonMain", "Platform")]: "package com.shop.platform\nexpect fun getPlatform(): Int\n",
+    "shared/src/commonMain/kotlin/com/shop/Greeting.kt": "package com.shop\nimport com.shop.platform.getPlatform\nval greeting = getPlatform()\n",
+    "shared/src/androidMain/kotlin/com/shop/Main.kt": "package com.shop\nimport com.shop.platform.getPlatform\nval main = getPlatform()\n",
+  });
+  expect(lines).toEqual([`shared/src/androidMain/kotlin/com/shop/Main.kt > ${platform("androidMain", "Platform.android")}`, `shared/src/commonMain/kotlin/com/shop/Greeting.kt > ${platform("commonMain", "Platform")}`]);
+});

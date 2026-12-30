@@ -1,4 +1,4 @@
-import { push } from "./paths.js";
+import { nearest, push } from "./paths.js";
 
 export function phpClasses(files) {
   const classes = new Map();
@@ -12,5 +12,5 @@ export function phpName(file, name, classes) {
   const used = file.uses?.get(first);
   if (used && !rest.length) return [];
   const full = first === "" ? rest.join("\\") : [used ?? file.namespace, used ? null : first, ...rest].filter(Boolean).join("\\");
-  return (classes.get(full.toLowerCase()) ?? []).filter((path) => path !== file.path);
+  return nearest(classes.get(full.toLowerCase()) ?? [], file.path);
 }
