@@ -207,8 +207,9 @@ export default class Chartroom extends View {
   moveTo(context, place) {
     this.endDive();
     this.keepSeen();
-    // A chart that is only left in view is not the one of this place.
-    if (this.context && !this.isLeaving) this.remember();
+    // A chart that is only left in view stays the one of the place it was read for.
+    const own = this.isLeaving ? this.leftFrom : this.context;
+    if (own) this.remember(own);
     const view = this.views.get(context);
     if (!this.isSameProject(place, view)) this.closeMenus();
     this.context = context;
@@ -228,7 +229,7 @@ export default class Chartroom extends View {
       const { room, ...rest } = view;
       Object.assign(this, rest, { isChecked: true });
       this.backInRoom(view);
-    } else Object.assign(this, { isChecked: Boolean(this.chart), isLeaving: true });
+    } else Object.assign(this, { isChecked: Boolean(this.chart), isLeaving: true, leftFrom: own });
   }
 
   viewNow() {
@@ -238,9 +239,9 @@ export default class Chartroom extends View {
     };
   }
 
-  remember() {
-    this.views.delete(this.context);
-    this.views.set(this.context, this.viewNow());
+  remember(context) {
+    this.views.delete(context);
+    this.views.set(context, this.viewNow());
     while (this.views.size > MAX_VIEWS) this.views.delete(this.views.keys().next().value);
   }
 

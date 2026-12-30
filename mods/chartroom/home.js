@@ -132,6 +132,7 @@ export class Home {
     const isKnown = isLoaded || isThis(view?.folder, view?.chartOn);
     // The terminal is there already, with another chart still in view.
     if (isKnown && !isLoaded && context === this.context) this.context = null;
+    if (isKnown && !isLoaded && context === this.leftFrom) this.leftFrom = null;
     Object.assign(this, { homeAt: one.id, homeError: "", opening: context, drawFor: isDraw ? context : null, aim: this.pinned ? null : { context, one } });
     this.closeMenus();
     this.handle.focus();
@@ -142,7 +143,7 @@ export class Home {
 
   // The terminal can pass through a folder of a project while home is open, which leaves a level nobody looked at.
   keepSeen() {
-    if (this.isHome || !this.folder || !this.chart || this.isLeaving) return;
+    if (this.isHome || !this.folder || !this.chart) return;
     const key = keyOf({ folder: this.folder, on: this.chartOn });
     this.seen.delete(key);
     this.seen.set(key, this.viewNow());

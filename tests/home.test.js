@@ -3349,6 +3349,47 @@ describe("a chart in view with the terminal on a machine that does not answer", 
     expect([panel.chart.name, panel.chartOn, panel.error]).toEqual(["Beacon", "laptop", "The chart could not be read: no route to laptop"]);
   });
 
+  const waysBack = {
+    "the terminal": (panel) => goTo(panel, "s1"),
+    "the terminal, by way of another project": async (panel) => {
+      await goTo(panel, "s2");
+      expect(panel.chart.name).toBe("Ferry planner");
+      await goTo(panel, "s1");
+    },
+    "its card on home": async (panel) => {
+      press(panel, "h");
+      await openCard(panel, "/code/tide");
+      await drawn(panel);
+    },
+  };
+  for (const [name, goBack] of Object.entries(waysBack)) {
+    test(`opens on the level and the card you went to meanwhile when you are back by ${name}`, async () => {
+      const panel = await left();
+      panel.showLevel("site.pages", "f:site/src/pages/port.tsx", cx);
+      await drawn(panel);
+      await goBack(panel);
+      expect([panel.chart.name, panel.focus, panel.selected, panel.error]).toEqual(["Tide tables", "site.pages", "f:site/src/pages/port.tsx", ""]);
+      press(panel, "b");
+      await drawn(panel);
+      expect(panel.focus).toBe("api");
+    });
+  }
+
+  test("opens as you last saw it when the terminal came by its older level while home was open", async () => {
+    herdr.spaces().push({ id: "s6", name: "lib", folder: "/code/tide/lib", machine: null, active: false, tabs: [] });
+    const panel = await left();
+    await goTo(panel, "s6");
+    panel.showLevel("site.pages", null, cx);
+    await drawn(panel);
+    press(panel, "h");
+    await goTo(panel, "s1");
+    await goTo(panel, "s4");
+    await goTo(panel, "s1");
+    await openCard(panel, "/code/tide");
+    await drawn(panel);
+    expect([panel.chart.name, panel.focus]).toEqual(["Tide tables", "site.pages"]);
+  });
+
   test("is the one f opens, not the project you picked there", async () => {
     const panel = await ready();
     await openCard(panel, "/code/tide");

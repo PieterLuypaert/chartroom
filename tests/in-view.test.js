@@ -409,7 +409,7 @@ describe("a project you come back to", () => {
   const other = readChart(JSON.stringify({ schema: "chartroom/chart@1", nodes: [{ id: "p", parent: null, label: "P" }], files: [], links: [] }));
   const away = (change) => {
     panel.moveTo("ferry", {});
-    Object.assign(panel, { chart: other, chartVersion: 2, focus: null, selected: null });
+    Object.assign(panel, { chart: other, chartVersion: 2, focus: null, selected: null, isLeaving: false });
     change();
     panel.moveTo("harbour", {});
   };
