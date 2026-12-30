@@ -474,6 +474,7 @@ export class Asking {
   openModels(isOpen, cx) {
     this.isModelOpen = isOpen;
     if (isOpen) {
+      if (this.detailsFolded) this.foldDetails(false, cx);
       this.modelCursor = Math.max(0, MODELS.findIndex((one) => one.id === this.modelNow()));
       this.modelList.focus();
     } else this.handle.focus();

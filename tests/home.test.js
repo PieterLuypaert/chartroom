@@ -541,6 +541,19 @@ describe("home and the chart under it", () => {
     expect(picked(panel)).toBe("Ferry planner");
   });
 
+  test("the list of models brings the folded details back with it, so esc closes it and the panel hears keys again", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/ferry");
+    press(panel, "d");
+    expect(pathTo(panel.render(cx), panel.modelList)).toEqual([]);
+
+    press(panel, "m");
+    expect(pathTo(panel.render(cx), panel.modelList)).not.toEqual([]);
+    type(panel, "escape");
+    type(panel, "h");
+    expect([panel.isModelOpen, panel.detailsFolded, panel.isHome]).toEqual([false, false, true]);
+  });
+
   test("a menu left open and a question about the chart go when another project comes in view", async () => {
     const panel = await ready();
     await openCard(panel, "/code/tide");
