@@ -38,6 +38,22 @@ describe("a router renamed where it is mounted", () => {
   });
 });
 
+test("a router made by what is required at once keeps its path", () => {
+  for (const made of ["require('express-promise-router')()", 'require("express")()', "require('koa-router')({ strict: true })", "require('@acme/web')()", "require('../lib/routes')(db)"]) {
+    const orders = router("router", "module.exports = router;").replace("Router()", made);
+    expect([made, read({ "app.js": "app.use('/api/orders', require('./routes/orders'));", "routes/orders.ts": orders, "lib/routes.js": "module.exports = (db) => make(db);\n", "web.ts": WEB })]).toEqual([made, FOUND]);
+  }
+  const both = "const orders = require('express-promise-router')();\nconst admin = require('express-promise-router')();\norders.get('/', all);\nadmin.get('/', all);\nmodule.exports = { orders, admin };\n";
+  expect(read({ "app.js": "const { orders, admin } = require('./both');\napp.use('/orders', orders);\napp.use('/admin', admin);", "both.js": both }).routes).toEqual(["GET /orders", "GET /admin"]);
+});
+
+test("a router made by a file that is required and called at once has the path it is mounted at", () => {
+  const app = "const orders = require('./routes/orders')(db);\napp.use('/api/orders', orders);";
+  expect(read({ "app.ts": app, "routes/orders.ts": "module.exports = (db) => {\n  const router = Router();\n  router.get('/', all);\n  router.get('/:id', one);\n  return router;\n};\n", "web.ts": WEB })).toEqual(FOUND);
+  const passed = { "app.ts": "import { orders } from './routes';\napp.use('/api/orders', orders);", "routes/index.ts": "const orders = require('./orders')(db);\nmodule.exports = { orders };\n" };
+  expect(read({ ...passed, "routes/orders.ts": "module.exports = (db) => {\n  router.get('/', all);\n  router.get('/:id', one);\n};\n", "web.ts": WEB })).toEqual(FOUND);
+});
+
 describe("a router passed on by an index file", () => {
   const app = "import { ordersRouter } from './routes';\napp.use('/api/orders', ordersRouter);";
   test("has the path the index file is mounted with", () => {

@@ -24,7 +24,8 @@ function routerCalled(around, file, wanted, depth) {
   const local = given?.local ?? wanted;
   if (file.routers?.has(local)) return [{ file, router: routerIn(file, local) }];
   const bound = file.bindings?.get(local);
-  if (bound) return leadsTo(around, file, bound, null, depth);
+  // What a call gives is this file's own when the file puts its endpoints on it.
+  if (bound && !(bound.isCalled && file.routes.length)) return leadsTo(around, file, bound, null, depth);
   for (const spec of given ? [] : file.passes ?? []) {
     for (const path of around.resolve(file, spec, []).files) {
       const passed = around.byPath.get(path);

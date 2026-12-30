@@ -2,7 +2,9 @@ import { closingOf } from "./address.js";
 import { all, madeIn } from "./text.js";
 
 export const TYPED = String.raw`(?:\s*<(?:[^<>()]|<(?:[^<>()]|<[^<>()]*>)*>)*>)?`;
-const MAKER = String.raw`(?:new\s+)?(?:[\w$]+\.|require\(\s*['"][^'"\n]+['"]\s*\)\.)?(?:Router|KoaRouter|express|[Ff]astify|Hono)${TYPED}\(`;
+const NAMED_MAKER = String.raw`(?:new\s+)?(?:[\w$]+\.|require\(\s*['"][^'"\n]+['"]\s*\)\.)?(?:Router|KoaRouter|express|[Ff]astify|Hono)`;
+const PACKAGE_MAKER = String.raw`require\(\s*['"](?:express|fastify|[^'"\n./][^'"\n]*router)['"]\s*\)`;
+const MAKER = String.raw`(?:${NAMED_MAKER}|${PACKAGE_MAKER})${TYPED}\(`;
 const MADE = new RegExp(String.raw`\b(?:const|let|var)\s+([\w$]+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?${MAKER}`, "g");
 const JUST_MADE = new RegExp(String.raw`(?<![\w$.])${MAKER}`, "g");
 const KNOWN = String.raw`\b(?:app|router|server|fastify|hono|routes|r)`;
