@@ -36,11 +36,12 @@ function outcomeOfAnswer(record, now) {
   return status === "failed" ? { end: "failed", why: error || NOT_DONE } : { end: status };
 }
 
+export const hasBegun = (since, record) => Date.parse(record?.startedAt) >= since;
+
 export function outcomeOf(one, found, now = Date.now()) {
   if (found.state === "gone") return { end: "stopped" };
   if (found.state === "running") return null;
-  const isBegun = Date.parse(found.record?.startedAt) >= one.since;
-  if (!isBegun) return now - one.since < START_MS ? null : { end: "failed", why: found.log || NOT_BEGUN };
+  if (!hasBegun(one.since, found.record)) return now - one.since < START_MS ? null : { end: "failed", why: found.log || NOT_BEGUN };
   return one.kind === "chart" ? outcomeOfChart(found) : outcomeOfAnswer(found.record, now);
 }
 

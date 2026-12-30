@@ -148,16 +148,16 @@ beforeEach(() => {
         for (let one = 0; one < args.length; one += 2) {
           const [root, file] = args.slice(one, one + 2);
           const record = onDisk(root, file);
-          lines.push(file === "progress.json" && disk[root].isDrawing ? "running" : "idle", record ? JSON.stringify(record) : "", "", file === "progress.json" ? (disk[root].chart ?? "").slice(0, 8000) : "");
+          lines.push(file === "progress.json" && disk[root].isDrawing ? "running" : "idle", record ? JSON.stringify(record) : "", disk[root].log ?? "", file === "progress.json" ? (disk[root].chart ?? "").slice(0, 8000) : "");
         }
         return ok(`${lines.join("\n")}\n`);
       }
       const root = Object.keys(disk).find((one) => args[0] === one || args[0]?.startsWith(`${one}/`));
       if (script === FIND_HOME) return ok(`${args.map((folder) => [folder, disk[folder]?.chart || disk[folder]?.progress ? folder : "", disk[folder]?.isDrawing ? "running" : "idle", "", (disk[folder]?.chart ?? "").slice(0, 8000)].join("\n")).join("\n")}\n`);
       if (script === FIND_MAP) {
-        const { chart, progress, isDrawing } = disk[root] ?? {};
+        const { chart, progress, isDrawing, log = "" } = disk[root] ?? {};
         if (!chart && !progress) return { code: 3, stdout: "", stderr: "" };
-        return ok([root, isDrawing ? "running" : "idle", progress ? JSON.stringify(progress) : "", "", chart ? `chartroom ${chart.length}:${chart.length}` : "none", chart ?? ""].join("\n"));
+        return ok([root, isDrawing ? "running" : "idle", progress ? JSON.stringify(progress) : "", isDrawing ? "" : log, chart ? `chartroom ${chart.length}:${chart.length}` : "none", chart ?? ""].join("\n"));
       }
       if (script === START_DRAW) {
         Object.assign(disk[root], { isDrawing: true, isUpdate: args[2] === "--update", progress: { step: "scan", startedAt: at() } });
@@ -259,6 +259,55 @@ describe("a drawing", () => {
     ended("/sea/tide", { files: 400, kept: 400 });
     await does(side, (view, cx) => view.refresh(cx));
     expect([strip(), isLit()]).toEqual([[], false]);
+  });
+
+  describe("that is over with its chart in view, says above it", () => {
+    const line = ({ view, cx }) => wordsIn(view.render(cx)).filter((words) => /last drawing/.test(words));
+    const updating = async () => {
+      const side = await open(start(), "/sea/tide");
+      await does(side, (view, cx) => view.draw(cx));
+      expect(as(side, () => line(side))).toEqual([]);
+      return side;
+    };
+    const over = async (side, more) => {
+      Object.assign(disk["/sea/tide"], { isDrawing: false, ...more });
+      await does(side, (view, cx) => view.refresh(cx));
+      await look(21);
+      expect(told).toEqual([]);
+      return as(side, () => line(side));
+    };
+
+    test("that it was cut off, with what it logged, until the next one", async () => {
+      const side = await updating();
+      const { startedAt } = disk["/sea/tide"].progress;
+      for (const step of ["scan", "parts", "describe", "build"]) expect([step, await over(side, { progress: { step, startedAt } })]).toEqual([step, ["The last drawing ended before it was done."]]);
+      expect(await over(side, { log: "out of memory" })).toEqual(["The last drawing ended before it was done: out of memory"]);
+      await does(side, (view, cx) => view.draw(cx));
+      expect(as(side, () => line(side))).toEqual([]);
+      ended("/sea/tide");
+      expect(await over(side)).toEqual([]);
+    });
+
+    for (const [log, words] of [["", "The last drawing ended before it began."], ["ENOSPC: no space left on device", "The last drawing ended before it began: ENOSPC: no space left on device"]]) {
+      test(`that it never began${log && ", with why"}, on every copy, until the next one`, async () => {
+        const progress = { step: "done", startedAt: at() };
+        setSystemTime(Date.now() + 1000);
+        const side = await updating();
+        expect(await over(side, { progress, log })).toEqual([words]);
+        const other = await open(start(), "/sea/tide");
+        expect(as(other, () => line(other))).toEqual([words]);
+        await open(other, "/sea/harbour");
+        expect(as(other, () => line(other))).toEqual([]);
+        await does(side, (view, cx) => view.draw(cx));
+        ended("/sea/tide");
+        expect(await over(side, { log: "" })).toEqual([]);
+      });
+    }
+
+    test("nothing when you stopped it", async () => {
+      const side = await updating();
+      expect(await over(side, { progress: { step: "stopped", startedAt: at() } })).toEqual([]);
+    });
   });
 
   for (const [name, leave] of [

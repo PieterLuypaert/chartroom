@@ -1,5 +1,6 @@
 // Bun writes the lines of code around an error first, then the error, its fields, where it was, and its own version.
-const LOG_END = `/^Bun v[0-9]/ { isCrash = 1; next } /^[0-9]+ [|] / || /^ *\\^$/ || /^ +[A-Za-z]+: / || /^ +at / || /^ *$/ { next } { line[++n] = $0 }
+// A drawing goes on without a file it leaves out, so that is never why it ended.
+const LOG_END = `/^chartroom: .* was left out[:,] / { next } /^Bun v[0-9]/ { isCrash = 1; next } /^[0-9]+ [|] / || /^ *\\^$/ || /^ +[A-Za-z]+: / || /^ +at / || /^ *$/ { next } { line[++n] = $0 }
 END { if (isCrash) sub(/^error: /, "", line[n]); for (i = isCrash ? n : n - 3; i <= n; i++) if (i > 0) print line[i] }`;
 
 const FUNCTIONS = [

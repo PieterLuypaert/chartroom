@@ -1,12 +1,13 @@
 import { exec, layout, notify, panes, playSound, props, run, setShared, settings, shared, spaces, window as herdrWindow } from "herdr";
 import { endedFrom, FIND_ENDED } from "./find.js";
 import { keyOf } from "./home-model.js";
-import { isWaiting, messageFor, outcomeOf, recordOf, waitingKey, withoutWaiting, withTarget, withWaiting } from "./ready.js";
+import { hasBegun, isWaiting, messageFor, NOT_BEGUN, outcomeOf, recordOf, waitingKey, withoutWaiting, withTarget, withWaiting } from "./ready.js";
 import { BLOCK, BUTTON, MOD, find, isOpen, isShown, isTab, location, panel } from "./shared.js";
 
 const WAITING = "chartroom.waiting";
 const TARGETS = "chartroom.targets";
 const GOAL = "chartroom.goal";
+const UNBEGUN = "chartroom.unbegun";
 const LOOK_MS = 3000;
 const GOAL_MS = 10 * 1000;
 const READY = /^(?:chartroom[.:])?ready-(\d+)$/;
@@ -69,7 +70,10 @@ async function endedAmong(all) {
   const asked = all.map((one) => ({ folder: one.folder, file: recordOf(one) }));
   const looked = await exec("sh", ["-c", FIND_ENDED, "ended", ...asked.flatMap(({ folder, file }) => [folder, file])]);
   if (looked.code !== 0) throw new Error(looked.stderr.trim() || `it ended with ${looked.code}`);
-  return endedFrom(looked.stdout, asked).map((found, at) => [all[at], outcomeOf(all[at], found)]).filter(([, outcome]) => outcome);
+  return endedFrom(looked.stdout, asked).map((found, at) => {
+    const outcome = outcomeOf(all[at], found);
+    return [all[at], outcome && { ...outcome, isUnbegun: outcome.end === "failed" && !hasBegun(all[at].since, found.record) }];
+  }).filter(([, outcome]) => outcome);
 }
 
 export class Lookout {
@@ -107,9 +111,18 @@ export class Lookout {
   ended(one, outcome) {
     if (outcome.end === "stopped") return take(one);
     if (isAway()) return keepOutcome(one, outcome) && ring(one, outcome);
-    if (!take(one) || this.isInView(one.folder)) return;
+    if (!take(one)) return;
+    if (one.kind === "chart" && outcome.isUnbegun) setShared(UNBEGUN, { folder: one.folder, since: one.since, why: outcome.why });
+    if (this.isInView(one.folder)) return;
     if (!one.outcome) ring(one, outcome);
     say(one, outcome);
+  }
+
+  // A drawing that never began leaves the progress of the one before it.
+  whyNotBegun() {
+    const last = shared(UNBEGUN);
+    if (!last || this.chartOn || !isSameFolder(last.folder, this.folder) || hasBegun(last.since, this.progress)) return "";
+    return `The last drawing ended before it began${last.why === NOT_BEGUN ? "." : `: ${last.why}`}`;
   }
 
   isInView(folder) {

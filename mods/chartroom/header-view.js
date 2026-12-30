@@ -58,6 +58,11 @@ export class HeaderView {
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip).on_click(action).child(icon);
   }
 
+  lastDrawing() {
+    if (!this.chart || this.isDrawing || this.isStarting) return "";
+    return this.whyNotBegun() || (this.progress && this.progress.step !== "stopped" ? endedWords(this.progress, this.log) : "");
+  }
+
   isBehind() {
     return Boolean(this.changed && (this.changed.commits > 0 || this.changed.files > 0)) || undescribedIn(this.chart, this.progress) > 0;
   }

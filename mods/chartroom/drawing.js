@@ -91,6 +91,6 @@ export function endedWords(progress, log = "") {
   if (progress?.limit) return progress.error;
   if (progress?.step === "failed") return `The last drawing failed: ${progress.error || log || "for no reason it gave"}`;
   if (progress?.step === "stopped") return "The last drawing was stopped.";
-  if (!progress && log) return `The last drawing ended before it began: ${log}`;
-  return "";
+  if (!progress) return log && `The last drawing ended before it began: ${log}`;
+  return progress.step === "done" ? "" : `The last drawing ended before it was done${log ? `: ${log}` : "."}`;
 }
