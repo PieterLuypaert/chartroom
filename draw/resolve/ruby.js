@@ -15,7 +15,8 @@ export function rubyIndex(files) {
     });
   }
   apps.sort((a, b) => b.length - a.length);
-  const appOf = (file) => apps.find((dir) => !dir || file.path.startsWith(`${dir}/`)) ?? null;
+  const appAt = (path) => apps.find((dir) => !dir || path.startsWith(`${dir}/`)) ?? null;
+  const appOf = (file) => appAt(file.path);
   const loadedAs = (file) => {
     if (file.lang !== "ruby") return [];
     const app = appOf(file);
@@ -23,7 +24,9 @@ export function rubyIndex(files) {
     const below = /^(?:app\/[^/]+\/(?:concerns\/)?|lib\/)(.+)\.rb$/.exec(app ? file.path.slice(app.length + 1) : file.path)?.[1];
     return below ? [below.split("/").map((part) => part.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join("")).join("::")] : [];
   };
-  return { required, appOf, loadedAs };
+  // A Rails app loads its own classes, so these come before another app's of the same name.
+  const spacesOf = (file) => (appOf(file) === null ? ["ruby"] : [`ruby@${appOf(file)}`, "ruby"]);
+  return { required, appOf, loadedAs, spacesOf, groups: { groupOf: appAt } };
 }
 
 // Ruby: require_relative resolves from the file's own folder.

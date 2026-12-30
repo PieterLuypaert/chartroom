@@ -7,11 +7,12 @@ function routesAnswered(file, byPath) {
   if (file.lang !== "ruby" || !/(^|\/)config\/routes(\.rb$|\/)/.test(file.path)) return { routes: file.routes.map((route) => ({ ...route, file: file.path, from: file.path })), drawn: [] };
   const app = dirOf(dirOf(file.path));
   const out = { routes: [], drawn: [] };
-  if (file.path === joinPath(app, "config/routes.rb") && byPath.has(joinPath(app, "config/application.rb"))) drawRoutes(file, { app, byPath, path: "", module: "", res: null, seen: [file.path] }, out);
+  if (file.path === joinPath(app, "config/routes.rb") && byPath.has(joinPath(app, "config/application.rb"))) drawRoutes(file, { app, byPath, path: "", module: "", res: null, seen: [file.path], concerns: new Map() }, out);
   return out;
 }
 
 function drawRoutes(file, around, out) {
+  for (const [name, concern] of file.concerns ?? []) around.concerns.set(name, { path: file.path, ...concern });
   for (const { under, ofResource, ...route } of file.routes) {
     const base = under ? around.res?.[under] : around.path;
     const controller = ofResource ? around.res?.controller : route.controller && joinPath(around.module, route.controller);
@@ -19,10 +20,11 @@ function drawRoutes(file, around, out) {
     out.routes.push(routeAnsweredIn(file, { ...route, p: joinUrl(base, route.p), controller }, around));
   }
   for (const draw of file.draws ?? []) {
-    const drawn = around.byPath.get(joinPath(around.app, `config/routes/${draw.name}.rb`));
-    if (!drawn || around.seen.includes(drawn.path)) continue;
-    out.drawn.push({ from: file.path, to: drawn.path, name: draw.name });
-    drawRoutes(drawn, { ...around, path: joinUrl(around.path, draw.path), module: joinPath(around.module, draw.module), res: resourceAround(draw.res, around), seen: [...around.seen, drawn.path] }, out);
+    const drawn = draw.concern ? around.concerns.get(draw.concern) : around.byPath.get(joinPath(around.app, `config/routes/${draw.name}.rb`));
+    const key = draw.concern ? `concern ${draw.concern}` : drawn?.path;
+    if (!drawn || around.seen.includes(key)) continue;
+    if (!draw.concern) out.drawn.push({ from: file.path, to: drawn.path, name: draw.name });
+    drawRoutes(drawn, { ...around, path: joinUrl(around.path, draw.path), module: joinPath(around.module, draw.module), res: resourceAround(draw.res, around), seen: [...around.seen, key] }, out);
   }
 }
 
@@ -79,7 +81,7 @@ export function connect(files, resolve) {
       const route = request.host && !/^(localhost|127\.0\.0\.1)$/.test(request.host) ? null : endpointFor({ ...request, file: file.path }, routes);
       if (route) link(file.path, route.file, "http", `${route.m === "ANY" ? request.m : route.m} ${route.p}`);
     }
-    const { imports, requests, mounts, prefix, refs, actions, draws, usings, declares, opens, aliases, prefixes, types, bindings, exported, passes, routers, uses, goPackage, ...kept } = file;
+    const { imports, requests, mounts, prefix, refs, actions, draws, concerns, usings, declares, opens, aliases, prefixes, scoped, types, bindings, exported, passes, routers, uses, goPackage, ...kept } = file;
     return { ...kept, packages: [...packages], hosts: [...hosts], requestCount: requests.length };
   });
   return { files: out, routes, links: [...links.values()] };

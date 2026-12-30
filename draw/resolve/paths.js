@@ -17,26 +17,54 @@ function normalize(path) {
   return out.join("/");
 }
 
-export function namesIndex(files, moreOf = () => []) {
+const foldersShared = (a, b) => {
+  const others = dirOf(b).split("/");
+  const at = dirOf(a).split("/").findIndex((part, i) => part !== others[i]);
+  return at < 0 ? Infinity : at;
+};
+
+// Of the files that declare a name: those of the same project or app, where it can be in parts, else those of a project it uses, else the nearest.
+export function nearest(found, path, { groupOf = () => null, usedBy = () => null } = {}) {
+  const group = groupOf(path);
+  if (group === null && found.includes(path)) return [];
+  if (group !== null) {
+    const own = found.filter((one) => groupOf(one) === group);
+    if (own.length) return own.filter((one) => one !== path);
+    const used = usedBy(group);
+    const inUse = used ? found.filter((one) => used.has(groupOf(one))) : [];
+    if (inUse.length) return inUse;
+  }
+  if (found.length < 2) return found;
+  const shared = found.map((one) => foldersShared(one, path));
+  const most = shared.reduce((a, b) => Math.max(a, b));
+  const near = found.filter((_one, at) => shared[at] === most);
+  if (group === null) return near;
+  const groups = new Set(near.map(groupOf));
+  return found.filter((one) => groups.has(groupOf(one)));
+}
+
+export function namesIndex(files, moreOf = () => [], spacesOf = (file) => [file.lang], groupsOf = () => undefined) {
   const index = new Map();
   const words = new Set();
   for (const file of files) {
     for (const name of new Set([...(file.declares ?? []), ...moreOf(file)])) {
-      push(index, `${file.lang}|${name}`, file.path);
+      for (const space of spacesOf(file)) push(index, `${space}|${name}`, file.path);
       for (const word of name.split(/\.|::/)) words.add(word);
     }
   }
-  return { index, words };
+  return { index, words, spacesOf, groupsOf };
 }
 
-export function lookUp({ index, words }, file, name, scopes, separator, isExact = false) {
+export function lookUp({ index, words, spacesOf, groupsOf }, file, name, scopes, separator, isExact = false) {
   const parts = name.split(/\.|::/);
   if (!words.has(parts[0])) return [];
   for (let end = parts.length; end > (isExact ? parts.length - 1 : 0); end -= 1) {
     const head = parts.slice(0, end).join(separator);
-    for (const scope of scopes) {
-      const found = index.get(`${file.lang}|${scope ? `${scope}${separator}${head}` : head}`);
-      if (found) return found.filter((path) => path !== file.path);
+    for (const space of spacesOf(file)) {
+      for (const scope of scopes) {
+        const found = index.get(`${space}|${scope ? `${scope}${separator}${head}` : head}`);
+        if (found) return nearest(found, file.path, groupsOf(file));
+      }
     }
   }
   return [];

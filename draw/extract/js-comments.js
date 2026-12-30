@@ -33,8 +33,8 @@ export function endOfHole(text, start) {
   return start;
 }
 
-export function endOfRegex(text, start) {
-  if (!REGEX_AFTER.test(text.slice(Math.max(0, start - LOOK_BACK), start))) return start + 1;
+export function endOfRegex(text, start, after = REGEX_AFTER) {
+  if (!after.test(text.slice(Math.max(0, start - LOOK_BACK), start))) return start + 1;
   REGEX.lastIndex = start;
   return REGEX.test(text) ? REGEX.lastIndex : start + 1;
 }

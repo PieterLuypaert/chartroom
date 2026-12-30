@@ -582,20 +582,21 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   in scope: every type by its full name, and each capitalized name a file writes (dotted names whole,
   none on comment lines) looked up under its namespace and those it is inside, its usings, the global
   usings of its `.csproj` folder (`global using` and `<Using Include>`), then the global namespace,
-  leading to the files that define it other than itself; a using of no project namespace is a package
+  leading to the files that define it other than itself (when more projects define it: its own `.csproj`'s, then those of one it has a
+  `ProjectReference` to, then the nearest folder's); a using of no project namespace is a package
   by its first two parts, `System` none; for Ruby, `require_relative` from the file's folder and
   `require` below a `lib/`, `spec/` or `test/` of the repo, else a package by its first part (Ruby's
   own none); in a Rails app (a folder with `config/application.rb`) names in scope too: each folder
   under `app/` (and its `concerns/`) and `lib/` is a root, a file defines its path below it camelized
   (`app/services/orders/checkout_service.rb` is `Orders::CheckoutService`), and a name is looked up
-  in each class or module the file opens, innermost first, then at the top; the names a file only
+  in each class or module the file opens, innermost first, then at the top, in the file's own app before another one; the names a file only
   opens again (`module Admin`) count as no use, and each association (`has_many`, `has_one`,
   `belongs_to`, `has_and_belongs_to_many`) names a class too: its `class_name:`, else its symbol
   camelized, made singular first for the plural kinds (`:line_items` is `LineItem`), `polymorphic:`
-  ones none; for Elixir, each `alias`, `import`, `use` and
+  ones none, and so does the `class:` of a factory; for Elixir, each `alias`, `import`, `use` and
   `require` leads to the file that defines the module, and each module name a file writes is looked up
   whole, a short one through its alias (`alias A.B.{C, D}`, `as:`, a nested module's own), a Phoenix
-  controller under its router's `scope` module too, with names in `#` comments, `@moduledoc` and `@doc`
+  controller under the module of the `scope` it is written in, after those of the scopes around that, with names in `#` comments, `@moduledoc` and `@doc`
   left out; a module the project does not define is a package by its first part, Elixir's own and
   those under the project's own first parts none; for Swift, each folder under a `Package.swift`'s
   `Sources/` and `Tests/` is a module (else the repo is one, as an Xcode app is), each top-level type
@@ -609,7 +610,10 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   writes none of them (a Kotlin file may import a package only for its functions); for PHP, names in
   scope beside each `use`: a class name a file writes (none in a string, a comment or the page around the
   code) in its own namespace alone, `Models\Post` through a `use App\Models`, `\App\Models\Post` in full
-  (`php-names.js`); for Go, an import leads to the module of the repository with the longest matching name, a
+  (`php-names.js`); in all of these a name the file itself defines leads nowhere, and one that more files define to the nearest
+  folder's when more files do (`nearest` in `paths.js`), save the parts of a C# or Ruby class in one project or app; C#, Ruby, Elixir, Swift,
+  Java and Kotlin are read for names without their comments and the words of their texts, with the code in `#{…}`, `\(…)` or `${…}`
+  (`code-only.js`); for Go, an import leads to the module of the repository with the longest matching name, a
   `replace … => ../shared` first and the file's own next, and names in scope: a name a file uses that another
   file of its folder and package declares at the top (`go-names.js`), not one it gives a variable or parameter
   itself, a field, a key or a method, and one that only a `_test.go` file declares for tests alone; in JS/TS,
@@ -643,7 +647,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   a Rails app's (a folder with `config/application.rb`) read from its `config/routes.rb`: verbs and `match ... via:` with
   `to:` or `=>`, `root`, `resources` (`index` to `destroy`, `update` as `PATCH` and `PUT`) and `resource` (no `index`,
   no `:id`) with `only:`, `except:`, `controller:`, `path:` and `param:`, nested under `/orders/:order_id`, with
-  `member` and `collection`, inside `namespace` and `scope` (a path, a `module:`); each is an endpoint of its controller
+  `member` and `collection`, inside `namespace` and `scope` (a path, a `module:`), with options on the lines below too, `module:` on `resources` as on
+  `scope`, and the routes of a `concern` only where `concerns` names it, as if they were drawn there; each is an endpoint of its controller
   under `app/controllers/` at its action's `def` (the file's first line without one), or of `config/routes.rb` when the
   controller has no file, and `config/routes.rb` links to each controller by its class name; each `mount` (`=> "/path"`,
   `at:`) is an `ANY` endpoint of `config/routes.rb` that answers a request under its path when no other endpoint does;

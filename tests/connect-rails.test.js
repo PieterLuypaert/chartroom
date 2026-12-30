@@ -130,6 +130,43 @@ describe("connect, a Rails app's routes", () => {
     ]);
   });
 
+  test("reads the options of a route on whichever line they stand", () => {
+    const actions = ["index", "show", "new", "create", "edit", "update", "destroy"];
+    const app = { "app/controllers/products_controller.rb": controller("ProductsController", actions), "app/controllers/carts_controller.rb": controller("CartsController", actions), "app/controllers/health_controller.rb": controller("HealthController", ["show"]) };
+    const spread = `  resources :products,\n            # Read only for now.\n            only: %i[index show]\n  resources :carts, only: [\n    :index,\n    :create\n  ], path:\n    "baskets" do\n    get :totals,\n      on: :collection\n  end\n  get "/health", # For the load balancer.\n    to: "health#show"\n  match "/both", via: %i[\n    get\n    post\n  ], to: "health#show"\n`;
+    const inline = '  resources :products, only: %i[index show]\n  resources :carts, only: [:index, :create], path: "baskets" do\n    get :totals, on: :collection\n  end\n  get "/health", to: "health#show"\n  match "/both", via: %i[get post], to: "health#show"\n';
+    const paths = (draw) => project({ ...routing(draw), ...app }).routes.map((route) => `${route.m} ${route.p}`);
+    expect(paths(spread)).toEqual(["GET /products", "GET /products/:id", "GET /baskets", "POST /baskets", "GET /baskets/totals", "GET /health", "GET /both", "POST /both"]);
+    expect(paths(inline)).toEqual(paths(spread));
+    expect(paths(spread.replaceAll("\n", "\r\n"))).toEqual(paths(spread));
+  });
+
+  test("adds the routes of a concern where it is used only, also from a file that is drawn", () => {
+    const concern = "  concern :commentable do\n    resources :comments, only: [:index]\n    member do\n      post :flag\n    end\n  end\n  concern :never do\n    resources :ghosts\n  end\n";
+    const answered = { "app/controllers/comments_controller.rb": controller("CommentsController", ["index"]), "app/controllers/products_controller.rb": controller("ProductsController", ["show", "flag"]) };
+    const at = (draw, more = {}) => endpoints({ ...routing(draw), ...answered, ...more });
+    const comments = ["GET /products/:id app/controllers/products_controller.rb:2", "GET /products/:product_id/comments app/controllers/comments_controller.rb:2", "POST /products/:id/flag app/controllers/products_controller.rb:4"];
+    expect(at(`${concern}  resources :products, only: :show, concerns: :commentable\n`)).toEqual(comments);
+    expect(at(`${concern}  resources :products, only: :show, concerns: [:commentable, :missing]\n`)).toEqual(comments);
+    expect(at(`${concern}  resources :products, only: :show do\n    concerns :commentable\n  end\n`)).toEqual(comments);
+    expect(at(`${concern}  draw(:shop)\n`, { "config/routes/shop.rb": "resources :products, only: :show, concerns: :commentable\n" })).toEqual(comments);
+    expect(at(`  draw(:concerns)\n  resources :products, only: :show, concerns: :commentable\n`, { "config/routes/concerns.rb": concern })).toEqual(comments);
+    expect(at(`${concern}  concern :all do\n    concerns :commentable\n  end\n  namespace :admin do\n    resources :products, :orders, only: [], concerns: :all\n  end\n`).map((line) => line.split(" ")[1])).toEqual(["/admin/products/:product_id/comments", "/admin/products/:id/flag", "/admin/orders/:order_id/comments", "/admin/orders/:id/flag"]);
+    expect(at("  concern :round do\n    resources :rounds, only: :index, concerns: :round\n  end\n  concerns :round\n").length).toBeLessThan(12);
+    expect(at(concern)).toEqual([]);
+  });
+
+  test("leads resources with a module: to the controller in that folder, and what is nested in them too", () => {
+    const shop = project({
+      ...routing("  resources :orders, only: [] do\n    resources :refunds, module: :orders, only: :create do\n      resource :receipt, only: :show\n    end\n  end\n  resource :cart, module: 'shop/open', only: :show\n"),
+      "app/controllers/orders/refunds_controller.rb": controller("Orders::RefundsController", ["create"]),
+      "app/controllers/orders/receipts_controller.rb": controller("Orders::ReceiptsController", ["show"]),
+      "app/controllers/shop/open/carts_controller.rb": controller("Shop::Open::CartsController", ["show"]),
+    });
+    expect(shop.routes.map((route) => `${route.m} ${route.p} ${route.file}:${route.line}`)).toEqual(["POST /orders/:order_id/refunds app/controllers/orders/refunds_controller.rb:2", "GET /orders/:order_id/refunds/:refund_id/receipt app/controllers/orders/receipts_controller.rb:2", "GET /cart app/controllers/shop/open/carts_controller.rb:2"]);
+    expect(shop.links.filter((link) => link.a === "config/routes.rb").map((link) => link.labels[0])).toEqual(["Orders::RefundsController", "Orders::ReceiptsController", "Shop::Open::CartsController"]);
+  });
+
   test("keeps a route whose controller has no file on config/routes.rb, and one whose action has no def at the controller's first line", () => {
     const shop = project({ ...routing('  get "/gone", to: "gone#show"\n  get "/inherited", to: "home#show"\n'), "app/controllers/home_controller.rb": controller("HomeController", ["index"]) });
     expect(shop.routes.map((route) => `${route.m} ${route.p} ${route.file}:${route.line}`)).toEqual(["GET /gone config/routes.rb:2", "GET /inherited app/controllers/home_controller.rb:1"]);

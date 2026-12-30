@@ -6,7 +6,8 @@ export function elixirName(file, name, index) {
   const [first, ...rest] = name.split(".");
   const alias = (file.aliases ?? []).findLast((one) => one.short === first);
   if (alias) return lookUp(index, file, [alias.full, ...rest].join("."), [""], ".", true);
-  return lookUp(index, file, name, ["", ...(file.prefixes ?? [])], ".", true);
+  const written = file.scoped?.get(name) ?? [""];
+  return [...new Set([...written].flatMap((module) => lookUp(index, file, name, [...new Set([module, "", ...(file.prefixes ?? [])])], ".", true)))];
 }
 
 export function resolveElixir(file, spec, index, roots) {

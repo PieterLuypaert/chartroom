@@ -1,3 +1,4 @@
+import { codeOnly } from "./code-only.js";
 import { all, namesWritten } from "./text.js";
 
 // A C# file uses types by name with no import per file, so its links come from the names it writes.
@@ -16,6 +17,6 @@ export function extractCsharp(_path, text) {
     namespaces: [...new Set(namespaces.map((one) => one.name))],
     usings,
     declares: [...new Set(types.map((one) => (one.namespace ? `${one.namespace}.${one.name}` : one.name)))],
-    refs: namesWritten(text),
+    refs: namesWritten(codeOnly(text, "csharp")),
   };
 }
