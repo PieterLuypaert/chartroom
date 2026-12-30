@@ -218,11 +218,22 @@ export function asksFor(asks, { focus = null, card = null }) {
   return asks.filter((one) => !one.card && (one.focus ?? null) === focus);
 }
 
-export const comparedRepos = (chart) => (chart?.meta?.repos ?? []).filter((repo) => repo.head || repo.isUnborn).flatMap((repo) => [repo.path ?? "", repo.head ?? ""]);
+export const comparedRepos = (chart) => (chart?.meta?.repos ?? []).flatMap((repo) => [repo.path ?? "", repo.head ?? (repo.isUnborn ? "" : "plain")]);
+
+// Puts each repository a drawing would find now, as reposOf in scan.js does, and that the chart was not drawn with, after the others.
+const NEW_REPOS = `nl="
+"; known=$nl; i=0; for one in "$@"; do [ $((i % 2)) = 1 ] || known="$known$one$nl"; i=$((i + 1)); done;
+here=$(git -C "$root" rev-parse --show-toplevel 2>/dev/null) && [ "$here" != "$(cd "$HOME" 2>/dev/null && pwd -P)" ] || here=;
+if [ -n "$here" ]; then case "$known" in (*"$nl$nl"*) ;; (*) set -- "$@" "" new ;; esac;
+else for one in "$root"/*/.git "$root"/.[!.]*/.git "$root"/*/*/.git "$root"/*/.[!.]*/.git "$root"/.[!.]*/*/.git "$root"/.[!.]*/.[!.]*/.git; do
+  [ -e "$one" ] || continue; r=\${one#"$root"/}; r=\${r%/.git}; in=\${r%/*};
+  [ ! -L "$root/$r" ] && [ ! -L "$root/$in" ] && { [ "$in" = "$r" ] || [ ! -e "$root/$in/.git" ]; } || continue;
+  case "/$r/" in (*/node_modules/*|*/vendor/*|*/dist/*|*/.next/*|*/.nuxt/*|*/.svelte-kit/*|*/__pycache__/*|*/.chartroom/*) continue ;; esac;
+  case "$known" in (*"$nl$r$nl"*) ;; (*) set -- "$@" "$r" new ;; esac; done; fi`;
 
 // What git lists now, and what it listed when the chart was drawn: G is gone, N newer than the chart, O older, D an older folder.
 // LEFT is what git lists no longer. A date says little of a file that was moved in, so an older one that was not listed then is new.
-const LISTED_NOW = `BEGIN { FS = "\\t"; while ((getline line < ENVIRON["LIST"]) > 0) { if (line == "*") { isWhole = 1; continue }
+const LISTED_NOW = `BEGIN { FS = "\\t"; isWhole = ENVIRON["IS_NEW"]; while ((getline line < ENVIRON["LIST"]) > 0) { if (line == "*") { isWhole = 1; continue }
   split(line, one, "\\t"); if (one[1] != ENVIRON["REPO"]) continue; path = substr(line, length(one[1]) + length(one[2]) + 3); if (sub(/^~/, "", one[2])) isOther[path] = 1; was[path] = one[2] } }
 { path = substr($0, 3); if (path == "" || path in seen) next; seen[path] = 1 }
 $1 == "G" { print "GONE\\t" path; next }
@@ -236,26 +247,30 @@ const COMPARED = `BEGIN { FS = "\\t" } !asked && $0 == "" { asked = 1; next } !a
 
 // Prints a line for each file that is gone, as only the chart knows whether it had it, and then the commits and the files changed since.
 // Work that was not committed when the chart was drawn is compared by its hash, unless a commit since says it changed.
+// A repository the chart was not drawn with counts all its commits.
 // Without optional locks, as git status takes index.lock to save what it saw, and a commit or rebase meanwhile fails.
 export const CHANGED = `root=$1; chart=$2; shift 2; commits=0; files=0; export LC_ALL=C GIT_OPTIONAL_LOCKS=0; tab=$(printf "\\t");
 LIST="$(dirname "$chart")/uncommitted"; since=$LIST; [ -f "$LIST" ] || { since=$chart; LIST=/dev/null; }; export LIST;
 of() { printf "%s\\n" "$found" | sed -n "s/^$1$tab//p"; };
 lines() { tr "\\0\\n" "\\n?"; };
-while [ $# -ge 2 ]; do r=$1; d="$root\${r:+/$r}"; at="\${r:+$r/}"; h=$2; shift 2; n=0;
+${NEW_REPOS};
+while [ $# -ge 2 ]; do r=$1; d="$root\${r:+/$r}"; at="\${r:+$r/}"; h=$2; shift 2; n=0; new=;
+  if [ "$h" = plain ]; then [ -n "$here" ] || continue; h=new; fi;
+  if [ "$h" = new ]; then h=; new=1; fi;
   if [ -n "$h" ]; then
     n=$(git -C "$d" rev-list --count "$h..HEAD" -- . 2>/dev/null) || n=1;
     if [ "$n" = 0 ] && ! git -C "$d" diff --quiet "$h" HEAD -- . 2>/dev/null; then n=$(git -C "$d" rev-list --count "HEAD..$h" -- .); [ "$n" != 0 ] || n=1; fi;
   fi;
   top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null) || { commits=$((commits + n)); continue; }; in=$(git -C "$d" rev-parse --show-prefix 2>/dev/null);
-  found=$({ git -C "$d" -c status.renames=false status --porcelain -z --untracked-files=all -- . 2>/dev/null | lines | cut -b4-; [ -n "$h" ] || git -C "$d" ls-files -z --full-name -- . | lines; } | while IFS= read -r p; do case "$p" in (.chartroom*|*/.chartroom*|*/) ;; (*)
-    if [ ! -e "$top/$p" ] && [ ! -L "$top/$p" ]; then printf "G\\t%s\\n" "$p"; elif [ "$top/$p" -nt "$since" ]; then printf "N\\t%s\\n" "$p"; elif [ -d "$top/$p" ]; then printf "D\\t%s\\n" "$p"; else printf "O\\t%s\\n" "$p"; fi ;; esac; done | REPO="$r" awk '${LISTED_NOW}');
+  found=$({ git -C "$d" -c status.renames=false status --porcelain -z --untracked-files=all -- . 2>/dev/null | lines | cut -b4-; [ -n "$h$new" ] || git -C "$d" ls-files -z --full-name -- . | lines; } | while IFS= read -r p; do case "$p" in (.chartroom*|*/.chartroom*|*/) ;; (*)
+    if [ ! -e "$top/$p" ] && [ ! -L "$top/$p" ]; then printf "G\\t%s\\n" "$p"; elif [ "$top/$p" -nt "$since" ]; then printf "N\\t%s\\n" "$p"; elif [ -d "$top/$p" ]; then printf "D\\t%s\\n" "$p"; else printf "O\\t%s\\n" "$p"; fi ;; esac; done | REPO="$r" IS_NEW="$new" awk '${LISTED_NOW}');
   read=$(of READ); left=$(of LEFT);
   [ -z "$read" ] || found="$found
 $({ printf "%s\\n" "$read" | cut -f2- | (cd "$top" && git hash-object --stdin-paths 2>/dev/null); echo; printf "%s\\n" "$read"; } | WITH_HEAD= awk '${COMPARED}')";
   [ -z "$left" ] || found="$found
 $({ printf "%s\\n" "$left" | cut -f2- | while IFS= read -r p; do printf "HEAD:%s\\n%s:%s\\n" "$p" "\${h:-0000000000000000000000000000000000000000}" "$p"; done | git -C "$top" cat-file --batch-check 2>/dev/null; echo; printf "%s\\n" "$left"; } | WITH_HEAD=1 awk '${COMPARED}')";
   of GONE | while IFS= read -r p; do printf "%s\\n" "$at\${p#"$in"}"; done;
-  f=$(printf "%s\\n" "$found" | grep -c "^CHANGED$"); [ -n "$h" ] || { [ "$f" = 0 ] && [ -z "$(of GONE)" ]; } || n=$(git -C "$d" rev-list --count HEAD -- . 2>/dev/null) || n=0;
+  f=$(printf "%s\\n" "$found" | grep -c "^CHANGED$"); [ -n "$h" ] || { [ -z "$new" ] && [ "$f" = 0 ] && [ -z "$(of GONE)" ]; } || n=$(git -C "$d" rev-list --count HEAD -- . 2>/dev/null) || n=0;
   commits=$((commits + n)); files=$((files + f)); done; echo "$commits $files"`;
 
 export function changedFrom(stdout, chart) {
