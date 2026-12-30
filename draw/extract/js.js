@@ -1,5 +1,6 @@
 import { addressAt, argumentsAfter, jsStringAt } from "./address.js";
 import { withoutJsComments } from "./js-comments.js";
+import { withoutSamples } from "./js-samples.js";
 import { jsExports, jsImports } from "./js-names.js";
 import { jsMounts, routersMade, routesOn, TYPED } from "./js-routers.js";
 import { all, lineFinder, METHODS, urlOf } from "./text.js";
@@ -9,7 +10,7 @@ const ASKED = new RegExp(String.raw`\b(axios|ky|got|api|apiClient|client|http|re
 const METHOD_NAMED = /(?<![\w$.])(['"]?)method\1\s*:\s*(['"`])(\w+)\2/g;
 
 export function extractJs(path, source) {
-  const text = withoutJsComments(source);
+  const text = withoutSamples(withoutJsComments(source));
   const { made, idAt } = routersMade(text);
   const { imports, bindings } = jsImports(text);
   for (const spec of typesInDocs(source)) if (!imports.some((one) => one.spec === spec)) imports.push({ spec, names: [] });

@@ -71,6 +71,28 @@ describe("Python's imports", () => {
     }
   });
 
+  test("by a bare name lead to no file beside it in a folder without an __init__.py that is imported as a package", () => {
+    const { imports, packages } = linked({
+      "app/main.py": "import logging\nfrom app.core.logging import setup\nfrom app.core.config import settings\n",
+      "app/core/logging.py": "import logging\ndef setup(): ...\n",
+      "app/core/config.py": "import logging\nimport secrets\n",
+      "app/core/email.py": "import smtplib\n",
+      "app/core/mailer.py": "from email.message import EmailMessage\n",
+      "app/clients/redis.py": "import redis\n",
+      "app/clients/cache.py": "import redis\nfrom app.clients.redis import client\n",
+    });
+    expect(imports).toEqual(["app/main.py > app/core/logging.py", "app/main.py > app/core/config.py", "app/clients/cache.py > app/clients/redis.py"]);
+    expect(packages).toMatchObject({ "app/core/config.py": [], "app/core/mailer.py": [], "app/clients/cache.py": ["redis"], "app/clients/redis.py": ["redis"] });
+  });
+
+  test("by a bare name still lead to a script beside it, also one a test or another service imports by its folder", () => {
+    const scripts = { "src/main.py": "import config\n", "src/config.py": "", "run/start.py": "import helpers\n", "run/helpers.py": "" };
+    const lines = ["src/main.py > src/config.py", "run/start.py > run/helpers.py"];
+    for (const more of [{}, { "tests/test_config.py": "from src.config import port\n" }, { "src/main_test.py": "from src.config import port\ndef test_port(): ...\n" }]) expect(linked({ ...scripts, ...more }).imports).toEqual(expect.arrayContaining(lines));
+    const services = { "pay/utils/main.py": "import dates\n", "pay/utils/dates.py": "", "ship/main.py": "from utils.dates import day\n", "ship/utils/dates.py": "" };
+    expect(linked(services).imports).toEqual(["pay/utils/main.py > pay/utils/dates.py", "ship/main.py > ship/utils/dates.py"]);
+  });
+
   test("by a bare name count in and below the folder of that file only, so no file hides a package", () => {
     expect(leads("import redis", "app/jobs.py", ["app/clients/redis.py"])).toEqual({ to: [], packages: ["redis"] });
     expect(leads("import redis", "app/clients/redis.py", [])).toEqual({ to: [], packages: ["redis"] });

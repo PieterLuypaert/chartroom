@@ -1,9 +1,8 @@
 import { joinUrl } from "../extract/text.js";
+import { isTest } from "./paths.js";
 
 const MAX_PASSED_ON = 6;
-const TEST = /(^|[/_.-])(__tests__|tests?|specs?|e2e|conftest)([/_.-]|$)/i;
 
-const isTest = (file) => Boolean(file.tests?.length) || TEST.test(file.path);
 const routerIn = (file, name) => (file.routers?.size > 1 && file.routers.has(name) ? name : null);
 const bindingOf = (file, name) => file.bindings?.get(name) ?? file.imports.find((one) => one.names.includes(name));
 
@@ -38,10 +37,10 @@ function routerCalled(around, file, wanted, depth) {
 function mountsOf(files, around) {
   const mounts = [];
   for (const file of files) {
-    for (const { prefix, name, member = null, spec, on = null, mustBeRouter = false } of file.mounts ?? []) {
+    for (const { prefix, name, member = null, spec, on = null, mustBeRouter = false, isInstead = false } of file.mounts ?? []) {
       const add = (to) => {
         if (mustBeRouter && !to.isMade) return;
-        if (to.file !== file || (to.router && to.router !== on)) mounts.push({ from: { file, router: on }, to, prefix, isTest: isTest(file) });
+        if (to.file !== file || (to.router && to.router !== on)) mounts.push({ from: { file, router: on }, to, prefix, isInstead, isTest: isTest(file) });
       };
       if (!spec && file.routers?.has(name)) add({ file, router: name, isMade: true });
       else {
@@ -62,13 +61,19 @@ export function prefixesOf(files, resolve) {
     if (seen.includes(`${file.path} ${router}`)) return [];
     const all = (mounts.get(file) ?? []).filter(({ to }) => !to.router || to.router === router);
     const counted = all.some((one) => !one.isTest) ? all.filter((one) => !one.isTest) : all;
-    const found = counted.flatMap(({ from, prefix }) => pathsOf(from.file, from.router, [...seen, `${file.path} ${router}`]).map((path) => joinUrl(path, from.router ? ownOf(from.file, from.router) : "", prefix)));
-    return found.length ? found : [""];
+    const own = router || !seen.length ? ownOf(file, router) : "";
+    const found = counted.flatMap(({ from, prefix, isInstead }) => pathsOf(from.file, from.router, [...seen, `${file.path} ${router}`]).map((path) => joinUrl(path, prefix, isInstead ? "" : own)));
+    return found.length ? found : [joinUrl(own)];
   };
   const known = new Map();
-  return (file, router = null) => {
+  const prefixesFor = (file, router = null) => {
+    if (router && !file.routers?.has(router) && file.bindings?.has(router)) {
+      const [made] = leadsTo({ byPath, resolve }, file, file.bindings.get(router), null, 0).filter((one) => one.isMade);
+      return made ? prefixesFor(made.file, made.router) : prefixesFor(file);
+    }
     const key = `${file.path} ${router}`;
-    if (!known.has(key)) known.set(key, [...new Set(pathsOf(file, router, []).map((path) => joinUrl(path, ownOf(file, router))))]);
+    if (!known.has(key)) known.set(key, [...new Set(pathsOf(file, router, []))]);
     return known.get(key);
   };
+  return prefixesFor;
 }

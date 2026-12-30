@@ -43,3 +43,6 @@ export function lookUp({ index, words }, file, name, scopes, separator, isExact 
 }
 
 export const around = (entries, path) => entries.filter((entry) => !entry.dir || path.startsWith(`${entry.dir}/`)).sort((a, b) => b.dir.length - a.dir.length);
+
+const TEST = /(^|[/_.-])(__tests__|tests?|specs?|e2e|conftest)([/_.-]|$)/i;
+export const isTest = (file) => Boolean(file.tests?.length) || TEST.test(file.path);

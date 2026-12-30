@@ -121,6 +121,56 @@ test("a router made by a file that is required and called at once has the path i
   expect(read({ ...passed, "routes/orders.ts": "module.exports = (db) => {\n  router.get('/', all);\n  router.get('/:id', one);\n};\n", "web.ts": WEB })).toEqual(FOUND);
 });
 
+describe("a blueprint in Flask", () => {
+  const at = (own, given, more = {}) => read({
+    "app/__init__.py": `from flask import Flask\ndef create_app():\n    app = Flask(__name__)\n    from .orders import bp as orders_bp\n    app.register_blueprint(orders_bp${given})\n    return app\n`,
+    "app/orders.py": `from flask import Blueprint\nbp = Blueprint('orders', __name__${own})\n@bp.route('/<int:id>')\ndef one(id): ...\n`,
+    ...more,
+  }).routes;
+
+  test("has the path it is registered at instead of its own, which it keeps without one", () => {
+    expect(at(", url_prefix='/orders'", ", url_prefix='/api/v1/orders'")).toEqual(["GET /api/v1/orders/:id"]);
+    expect(at(", url_prefix='/orders'", "")).toEqual(["GET /orders/:id"]);
+    expect(at("", ", url_prefix='/orders'")).toEqual(["GET /orders/:id"]);
+    expect(at(", url_prefix='/orders'", ", url_prefix='/'")).toEqual(["GET /:id"]);
+    expect(at(", url_prefix='/orders'", ", url_prefix=''")).toEqual(["GET /:id"]);
+    expect(at(", url_prefix='/orders'", ", name='shop'")).toEqual(["GET /orders/:id"]);
+  });
+
+  test("gives its path to the routes other files put on it, from Blueprint() and from register_blueprint()", () => {
+    const app = (own, given) => ({
+      "app/__init__.py": `def create_app():\n    app = Flask(__name__)\n    from app.orders import bp as orders_bp\n    app.register_blueprint(orders_bp${given})\n    from .auth import auth as auth_blueprint\n    app.register_blueprint(auth_blueprint, url_prefix='/auth')\n    return app\n`,
+      "app/orders/__init__.py": `from flask import Blueprint\nbp = Blueprint('orders', __name__${own})\nfrom app.orders import routes\n`,
+      "app/auth/__init__.py": "from flask import Blueprint\nauth = Blueprint('auth', __name__)\nfrom . import views, tokens\n",
+      "app/auth/views.py": "from flask import request\nfrom . import auth\nfrom .. import db\n@auth.route('/login', methods=['POST'])\ndef login(): ...\n",
+      "app/auth/tokens.py": "from app.auth import auth as tokens\n@tokens.route('/token')\ndef token(): ...\n",
+      "web.js": "fetch('/api/orders/');\nfetch(`/api/orders/${id}`);\nfetch('/auth/login', { method: 'POST' });\n",
+    });
+    const views = (from, on) => `${from}\n@${on}.route('/')\ndef index(): ...\n@${on}.route('/<int:id>')\ndef one(id): ...\n`;
+    for (const [own, given] of [[", url_prefix='/api/orders'", ""], ["", ", url_prefix='/api/orders'"], [", url_prefix='/orders'", ", url_prefix='/api/orders'"]]) {
+      for (const routes of [views("from app.orders import bp", "bp"), views("from . import bp", "bp"), views("from app.orders import bp as orders", "orders")]) {
+        expect([own, given, routes, read({ ...app(own, given), "app/orders/routes.py": routes })]).toEqual([own, given, routes, {
+          routes: ["POST /auth/login", "GET /auth/token", "GET /api/orders", "GET /api/orders/:id"],
+          http: ["web.js > app/orders/routes.py GET /api/orders, GET /api/orders/:id", "web.js > app/auth/views.py POST /auth/login"],
+        }]);
+      }
+    }
+  });
+
+  test("does the same for a FastAPI router, beside one the file makes itself", () => {
+    expect(read({ "main.py": "from api import orders\nfrom base import router\napp = FastAPI()\napp.include_router(router, prefix='/v1')\n", "base.py": "router = APIRouter(prefix='/shop')\n", "api/orders.py": "from base import router\nother = APIRouter()\n@router.get('/{id}')\ndef one(id): ...\n@other.get('/more')\ndef more(): ...\n" }).routes).toEqual(["GET /v1/shop/:id", "GET /more"]);
+  });
+
+  test("has the path of the blueprint it is registered on before that", () => {
+    const api = (given, more = "") => read({
+      "app.py": `from api import api\napp = Flask(__name__)\napp.register_blueprint(api${more})\n`,
+      "api.py": `from orders import bp\napi = Blueprint('api', __name__, url_prefix='/api')\napi.register_blueprint(bp${given})\n`,
+      "orders.py": "bp = Blueprint('orders', __name__, url_prefix='/orders')\n@bp.route('/<int:id>')\ndef one(id): ...\n",
+    }).routes;
+    expect([api(""), api(", url_prefix='/shop'"), api("", ", url_prefix='/v2'")]).toEqual([["GET /api/orders/:id"], ["GET /api/shop/:id"], ["GET /v2/orders/:id"]]);
+  });
+});
+
 describe("a router passed on by an index file", () => {
   const app = "import { ordersRouter } from './routes';\napp.use('/api/orders', ordersRouter);";
   test("has the path the index file is mounted with", () => {
