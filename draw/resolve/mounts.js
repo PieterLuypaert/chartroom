@@ -57,7 +57,7 @@ function mountsOf(files, around) {
 export function prefixesOf(files, resolve) {
   const byPath = new Map(files.map((file) => [file.path, file]));
   const mounts = Map.groupBy(mountsOf(files, { byPath, resolve }), (one) => one.to.file);
-  const ownOf = (file, router) => (file.routers?.size > 1 ? file.routers.get(router) ?? "" : file.prefix ?? "");
+  const ownOf = (file, router) => file.routers?.get(router) || (file.routers?.size > 1 ? "" : file.prefix ?? "");
   const pathsOf = (file, router, seen) => {
     if (seen.includes(`${file.path} ${router}`)) return [];
     const all = (mounts.get(file) ?? []).filter(({ to }) => !to.router || to.router === router);

@@ -1,5 +1,5 @@
-import { closingOf } from "./address.js";
-import { all, madeIn } from "./text.js";
+import { argumentsAfter, closingOf } from "./address.js";
+import { all, joinUrl, madeIn } from "./text.js";
 
 export const TYPED = String.raw`(?:\s*<(?:[^<>()]|<(?:[^<>()]|<[^<>()]*>)*>)*>)?`;
 const NAMED_MAKER = String.raw`(?:new\s+)?(?:[\w$]+\.|require\(\s*['"][^'"\n]+['"]\s*\)\.)?(?:Router|KoaRouter|express|[Ff]astify|Hono)`;
@@ -8,12 +8,27 @@ const MAKER = String.raw`(?:${NAMED_MAKER}|${PACKAGE_MAKER})${TYPED}\(`;
 const MADE = new RegExp(String.raw`\b(?:const|let|var)\s+([\w$]+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?${MAKER}`, "g");
 const JUST_MADE = new RegExp(String.raw`(?<![\w$.])${MAKER}`, "g");
 const KNOWN = String.raw`\b(?:app|router|server|fastify|hono|routes|r)`;
-const STARTS = String.raw`(?=\s*\.\s*(?:get|post|put|patch|delete|all|route|use)\b)`;
+const STARTS = String.raw`(?=\s*\.\s*(?:get|post|put|patch|delete|all|route|use|basePath)\b)`;
 const CALL = new RegExp(String.raw`\s*\.\s*([\w$]+)${TYPED}\(`, "y");
 const PATH = /\s*(['"`])(\/[^'"`]*)\1\s*(\)?)/y;
 const VERB = /^(?:get|post|put|patch|delete|all)$/i;
 
-export const routersMade = (text) => madeIn(all(MADE, text).map((m) => ({ name: m[1], at: m.index + m[0].length })));
+const PREFIX = /(?:^|[{,])\s*prefix\s*:\s*(['"`])(\/[^'"`]*)\1/;
+const PREFIXED = /(?<![\w$.])([\w$]+)\.prefix\(\s*(['"`])(\/[^'"`]*)\2\s*\)/g;
+
+// Koa takes the path of a router in its options or in prefix(), Hono in basePath().
+export function routersMade(text) {
+  const found = madeIn(all(MADE, text).map((m) => {
+    const at = m.index + m[0].length;
+    const bases = [...callsFrom(text, closingOf(text, at) + 1 || text.length)].filter((call) => call.verb === "basePath" && call.path).map((call) => call.path);
+    return { name: m[1], at, prefix: bases.length ? joinUrl(...bases) : PREFIX.exec(argumentsAfter(text, at)?.outer ?? "")?.[2] ?? "" };
+  }));
+  for (const m of all(PREFIXED, text)) {
+    const router = found.made.find((one) => one.id === found.idAt(m[1], m.index));
+    if (router) router.prefix = m[3];
+  }
+  return found;
+}
 
 // Each call in app.get("/", all).post("/", make), also when it starts at the router's making.
 function* callsFrom(text, start) {
@@ -40,23 +55,25 @@ export function routesOn(text, { made, idAt }) {
   for (const m of all(JUST_MADE, text)) {
     const from = m.index + m[0].length;
     const closes = closingOf(text, from);
-    if (closes >= 0) starts.push({ on: madeAt.get(from), at: closes + 1 });
+    if (closes >= 0) starts.push({ on: madeAt.get(from), at: closes + 1, isMaking: madeAt.has(from) });
   }
   const routes = [];
   const owners = new Map();
-  for (const { on, at } of starts) {
+  for (const { on, at, isMaking = false } of starts) {
     let shared = null;
+    let base = "";
     for (const { verb, path, isAlone, from } of callsFrom(text, at)) {
       if (on) owners.set(from, on);
+      if (verb === "basePath" && path && !isMaking) base = joinUrl(base, path);
       if (verb === "route") shared = isAlone ? path : null;
-      else if (VERB.test(verb) && (path ?? shared) !== null) routes.push({ m: /^all$/i.test(verb) ? "ANY" : verb.toUpperCase(), p: path ?? shared, index: from - 1, ...(on && { on }) });
+      else if (VERB.test(verb) && (path ?? shared) !== null) routes.push({ m: /^all$/i.test(verb) ? "ANY" : verb.toUpperCase(), p: base ? joinUrl(base, path ?? shared) : path ?? shared, index: from - 1, ...(on && { on }) });
     }
   }
   return { routes: routes.sort((a, b) => a.index - b.index), owners };
 }
 
 const MOUNTED = /\.(?:use|route)\(\s*(['"`])(\/[^'"`]*)\1\s*,|\.use\((?!\s*['"`])/g;
-const REGISTERED = /\.register\(\s*([\w$.]+)\s*,\s*\{[^}]*prefix\s*:\s*(['"`])(\/[^'"`]*)\2/g;
+const REGISTERED = /\.register\(\s*(?:([\w$.]+)|(?:require|import)\(\s*(['"])([^'"]+)\2\s*\)(?:\.([\w$]+))?)\s*,\s*\{[^}]*prefix\s*:\s*(['"`])(\/[^'"`]*)\5/g;
 const REQUIRED = /\brequire\(\s*(['"])([^'"]+)\1\s*\)(?:\.([\w$]+))?(?:\.[\w$]+)*/g;
 
 // Any handler can be a router. Only the last one after a path is taken for one without being known as such (mustBeRouter).
@@ -74,7 +91,7 @@ export function jsMounts(text, owners, idAt) {
     const handlers = handlersIn(text.slice(from, closes));
     handlers.forEach((one, at) => add(m, m[2] ?? "", one, !m[2] || at < handlers.length - 1));
   }
-  for (const m of all(REGISTERED, text)) add(m, m[3], named(m[1]));
+  for (const m of all(REGISTERED, text)) add(m, m[6], m[1] ? named(m[1]) : { spec: m[3], ...(m[4] && { member: m[4] }) });
   return mounts;
 }
 

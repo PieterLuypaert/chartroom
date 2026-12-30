@@ -16,10 +16,10 @@ export function extractJs(path, source) {
   const defs = all(/(?:^|\n)\s*export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|interface|type|enum)\s+([\w$]+)/g, text).map((m) => m[1]);
   const { routes, owners } = routesOn(text, { made, idAt });
   const mounts = jsMounts(text, owners, idAt);
-  const areApart = made.length > 1 || mounts.some((one) => !one.spec && made.some(({ id }) => id === one.name));
+  const areApart = made.length > 1 || made.some((one) => one.prefix) || mounts.some((one) => !one.spec && made.some(({ id }) => id === one.name));
   return {
     imports, bindings, ...jsExports(text), defs: [...new Set(defs)], routes: [...lined(areApart ? routes : routes.map(({ on, ...route }) => route), text), ...nextRoutes(path, text)], requests: jsRequests(text, new Set([...made.map((one) => one.name), ...mockedBy(bindings)])),
-    mounts, routers: new Map(made.map((one) => [one.id, ""])),
+    mounts, routers: new Map(made.map((one) => [one.id, one.prefix])),
   };
 }
 
