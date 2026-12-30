@@ -1,3 +1,4 @@
+import { codeOnly } from "./code-only.js";
 import { all, namesWritten } from "./text.js";
 
 // Elixir aliases a nested module's first part inside the module around it; a Phoenix `scope "/", ShopWeb do` prefixes the controllers it names.
@@ -25,11 +26,11 @@ export function extractElixir(_path, text) {
       imports.push({ spec: full, names: short ? [short] : [] });
     }
   }
-  const code = text
+  const code = codeOnly(text
     .replace(/@(?:module)?doc\s+(?:~[sS])?("""|''')[\s\S]*?\1/g, "")
     .replace(/@(?:module)?doc\s+"(?:[^"\\\n]|\\.)*"/g, "")
     .replace(/^[ \t]*(?:alias|use|require)\s.*$/gm, "")
-    .replace(/^([ \t]*(?:defmodule|defprotocol)\s+)[\w.]+/gm, "$1");
+    .replace(/^([ \t]*(?:defmodule|defprotocol)\s+)[\w.]+/gm, "$1"), "elixir");
   const names = [...new Set(modules.map((one) => one.name))];
   return {
     imports,

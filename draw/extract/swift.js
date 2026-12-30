@@ -1,3 +1,4 @@
+import { codeOnly } from "./code-only.js";
 import { all, namesWritten } from "./text.js";
 
 // Swift: a file sees its own module's types and those of modules it imports; `extension Order` uses Order, it does not define it.
@@ -8,5 +9,5 @@ export function extractSwift(_path, text) {
   const found = all(SWIFT_DEF, text);
   const defs = [...new Set(found.map((m) => m[2]))];
   const types = [...new Set(found.filter((m) => !/\b(?:private|fileprivate)\b/.test(m[1])).map((m) => m[2]))];
-  return { imports, defs, routes: [], requests: [], types, refs: namesWritten(text) };
+  return { imports, defs, routes: [], requests: [], types, refs: namesWritten(codeOnly(text, "swift")) };
 }

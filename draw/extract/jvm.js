@@ -1,3 +1,4 @@
+import { codeOnly } from "./code-only.js";
 import { all, namesWritten } from "./text.js";
 
 // A Kotlin file's package need not match its folder.
@@ -17,5 +18,5 @@ export function extractJvm(path, text) {
   const defs = path.endsWith(".java")
     ? all(JAVA_TYPE, text).map((m) => m[1])
     : [KOTLIN_TYPE, KOTLIN_FUN, KOTLIN_VALUE].flatMap((pattern) => all(pattern, text)).sort((a, b) => a.index - b.index).map((m) => m[1]);
-  return { imports, defs: [...new Set(defs)], routes: [], requests: [], namespace, refs: namesWritten(text, JVM_NAME) };
+  return { imports, defs: [...new Set(defs)], routes: [], requests: [], namespace, refs: namesWritten(codeOnly(text, path.endsWith(".java") ? "java" : "kotlin"), JVM_NAME) };
 }

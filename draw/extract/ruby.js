@@ -1,3 +1,4 @@
+import { codeOnly } from "./code-only.js";
 import { camelize, singularOf } from "./inflect.js";
 import { railsRoutesOf } from "./rails-routes.js";
 import { all, lineFinder, namesWritten } from "./text.js";
@@ -27,12 +28,15 @@ export function extractRuby(path, text) {
     declares: names,
     opens: [...names].sort((a, b) => b.split("::").length - a.split("::").length),
     // Ruby: reopening a class or module is no use of it; its superclass after < still is.
-    refs: [...new Set([...namesWritten(text.replace(/^([ \t]*(?:class|module)\s+)(?:::)?[A-Z][\w:]*/gm, "$1")), ...associationsOf(text)])],
+    refs: [...new Set([...classesNamed(text), ...namesWritten(codeOnly(text, "ruby").replace(/^([ \t]*(?:class|module)\s+)(?:::)?[A-Z][\w:]*/gm, "$1")), ...associationsOf(text)])],
   };
 }
 
 // Rails: an association names `class_name:` or its symbol camelized, singularized for has_many and has_and_belongs_to_many; a polymorphic one names no class.
 const ASSOCIATION = /^[ \t]*(has_many|has_one|belongs_to|has_and_belongs_to_many)\s*(?:\(\s*)?:(\w+)([^\n]*)/gm;
+// An option may stand on a line below, and a factory has class: "User".
+const CLASS_NAMED = /(?:\bclass(?:_name)?:|:class(?:_name)?\s*=>)\s*['"](?:::)?([A-Z][\w:]*)['"]/g;
+const classesNamed = (text) => all(CLASS_NAMED, text.replace(/^[ \t]*#.*$/gm, "")).map((m) => m[1]);
 
 function associationsOf(text) {
   const classes = [];
