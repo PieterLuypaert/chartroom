@@ -129,6 +129,14 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A PHP file with Windows line ends keeps its lines after a heredoc with an apostrophe in it.
 - A controller in a second `scope` of a Phoenix router gets its line when another scope has one of the same name.
 - Rails routes with `only:` or another option on the next line, routes in a `concern`, and `resources` with `module:` show the endpoints the app has, on the right controller.
+- Going back to a machine that does not answer leaves the chart you had in view. It brought up the one from the visit before, which could be of another project.
+- The level and the card you go to while the terminal is on a machine that does not answer are still there when you are back in the project, by the terminal and from home.
+- `f` takes the full-size tab to the level of the side panel at once, also when its machine does not answer. The tab stayed where it was, and jumped there later while you were elsewhere in it.
+- `p` brings a project back on the level, the card, the zoom and the place you last saw it on. It opened at 100% from its beginning, and could open an older level.
+- A click on a message about a card that is in view keeps the zoom and the place.
+- **Update the chart** and `u` work on a chart of this computer while the terminal is on a machine that does not answer, and the panel follows the drawing there. Nothing offers to update the chart of another machine.
+- A chart opened from home comes back at the zoom and the place you left, also when you saw it from two folders of the project.
+- The spinner on home stays on the card that is being opened when you press an arrow key.
 
 ## [1.5.0] - 2026-12-24
 
