@@ -130,6 +130,41 @@ describe("connect, a Rails app's routes", () => {
     ]);
   });
 
+  test.each([
+    ["scope :api", "/api/orders"],
+    ["scope :api, :v1", "/api/v1/orders"],
+    ['scope "/:locale", :api', "/:locale/api/orders"],
+    ['scope(:api, "/v1")', "/api/v1/orders"],
+    ['scope "/api,legacy", :v1', "/api,legacy/v1/orders"],
+    ["scope path: :api", "/api/orders"],
+    ["scope :path => :api", "/api/orders"],
+    ["scope module: :api", "/orders"],
+    ["scope :module => :api", "/orders"],
+    ["scope :api, :module => :billing", "/api/orders"],
+    ['scope :api, path: "/ignored"', "/api/orders"],
+    ['scope "", path: "/ignored"', "/orders"],
+  ])("reads the path of %s without taking its options as segments", (scope, path) => {
+    const source = routing(`  ${scope} do\n    get "/orders", to: "orders#index"\n  end\n`);
+    expect(endpoints(source)).toEqual([`GET ${path} config/routes.rb:3`]);
+  });
+
+  test("links a request to the scoped controller rather than tying it with an unscoped route", () => {
+    const shop = project({
+      ...routing('  scope :api, module: :api do\n    get "/orders", to: "orders#index"\n  end\n  get "/orders", to: "orders#index"\n'),
+      "app/controllers/api/orders_controller.rb": controller("Api::OrdersController", ["index"]),
+      "app/controllers/orders_controller.rb": controller("OrdersController", ["index"]),
+      "app/javascript/orders.js": 'fetch("/api/orders");\nfetch("/orders");\n',
+    });
+    expect(shop.routes.map((route) => `${route.m} ${route.p} ${route.file}`)).toEqual([
+      "GET /api/orders app/controllers/api/orders_controller.rb",
+      "GET /orders app/controllers/orders_controller.rb",
+    ]);
+    expect(shop.links.filter((link) => link.k === "http").map((link) => `${link.a} > ${link.b} ${link.labels.join(", ")}`)).toEqual([
+      "app/javascript/orders.js > app/controllers/api/orders_controller.rb GET /api/orders",
+      "app/javascript/orders.js > app/controllers/orders_controller.rb GET /orders",
+    ]);
+  });
+
   test("reads the options of a route on whichever line they stand", () => {
     const actions = ["index", "show", "new", "create", "edit", "update", "destroy"];
     const app = { "app/controllers/products_controller.rb": controller("ProductsController", actions), "app/controllers/carts_controller.rb": controller("CartsController", actions), "app/controllers/health_controller.rb": controller("HealthController", ["show"]) };

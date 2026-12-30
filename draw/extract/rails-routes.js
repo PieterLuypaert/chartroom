@@ -62,7 +62,7 @@ function routeLine(here, word, rest, line) {
     return { routes: [], inside: { path: urlOfParts(here.path, optionOf(rest, "path") ?? name), module: joinFolders(here.module, name), res: null } };
   }
   if (word === "scope") {
-    const path = /^(['"])([^'"]*)\1/.exec(rest)?.[2] ?? optionOf(rest, "path") ?? "";
+    const path = scopePath(rest);
     return { routes: [], inside: { path: urlOfParts(here.path, path), module: joinFolders(here.module, optionOf(rest, "module") ?? ""), res: null } };
   }
   if ((word === "member" || word === "collection") && here.res) return { routes: [], inside: { ...here, path: here.res[word], under: here.res.isAround ? word : here.under } };
@@ -108,6 +108,16 @@ function resourceRoutes(here, isSingular, rest, line) {
     inside ??= own;
   }
   return { routes, draws, inside };
+}
+
+function scopePath(rest) {
+  const parts = [];
+  let first;
+  while ((first = /^("[^"]*"|'[^']*'|:\w+)\s*(?:,|(?=\)?$))/.exec(rest))) {
+    parts.push(valueOf(first[1]));
+    rest = rest.slice(first[0].length).trimStart();
+  }
+  return parts.length ? parts.join("/") : optionOf(rest, "path") ?? "";
 }
 
 // The names before the options: resources :orders, :refunds, only: :index.
