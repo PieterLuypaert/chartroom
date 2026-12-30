@@ -1,4 +1,4 @@
-import { dirOf, joinPath, push } from "./paths.js";
+import { dirOf, isTest, joinPath, push } from "./paths.js";
 import { packageOf } from "./packages.js";
 
 const partsOf = (path) => path.split("/").filter(Boolean);
@@ -23,20 +23,42 @@ function packagesUsed(python) {
   return (dir, repo) => used.has(dir) || used.has(`${repo}|${partsOf(dir).at(-1)}`);
 }
 
+// Folders without an __init__.py that the code takes a module from by its full name, as in app.core.config. A test often does so with a script.
+function foldersImported(python, partsIn, rootOf) {
+  const importers = new Map();
+  for (const file of python) {
+    if (isTest(file)) continue;
+    for (const { spec, names } of file.imports ?? []) {
+      if (!spec.startsWith(".")) for (const name of [spec, ...names.map((one) => `${spec}.${one}`)]) push(importers, `${file.repo}|${name}`, dirOf(file.path));
+    }
+  }
+  const folders = new Set();
+  for (const file of python) {
+    const parts = partsIn(file);
+    for (let start = 0; start < parts.length - 1; start += 1) {
+      const root = rootOf(file, parts, start);
+      if (importers.get(`${file.repo}|${parts.slice(start).join(".")}`)?.some((dir) => isAround(dir, root))) folders.add(dirOf(file.path));
+    }
+  }
+  return folders;
+}
+
 // Every ending of a path is a name it can be imported by, from the folder that ending starts in.
 export function pythonIndex(files) {
   const python = files.filter((file) => file.lang === "python");
   const paths = new Set(python.map((file) => file.path));
   const modules = new Map();
   const isUsed = packagesUsed(python);
+  const partsIn = (file) => partsOf(/(^|\/)__init__\.py$/.test(file.path) ? dirOf(file.path) : file.path.replace(/\.py$/, "")).slice(partsOf(file.repo ?? "").length);
+  const rootOf = (file, parts, start) => joinPath(file.repo, ...parts.slice(0, start));
+  const imported = foldersImported(python, partsIn, rootOf);
+  const isPackage = (dir, repo) => (paths.has(joinPath(dir, "__init__.py")) ? isUsed(dir, repo) : imported.has(dir));
   for (const file of python) {
-    const isPackage = /(^|\/)__init__\.py$/.test(file.path);
-    const parts = partsOf(isPackage ? dirOf(file.path) : file.path.replace(/\.py$/, "")).slice(partsOf(file.repo ?? "").length);
-    const rootAt = (start) => joinPath(file.repo, ...parts.slice(0, start));
+    const parts = partsIn(file);
     for (let start = 0; start < parts.length; start += 1) {
-      const root = rootAt(start);
+      const root = rootOf(file, parts, start);
       // A script imports what is beside it by its bare name, a module in a package does not. The top of a repository is where scripts and tests run.
-      if (start > 0 && parts.length - start === 1 && paths.has(joinPath(root, "__init__.py")) && isUsed(root, file.repo)) continue;
+      if (start > 0 && parts.length - start === 1 && isPackage(root, file.repo)) continue;
       push(modules, `${file.repo}|${parts.slice(start).join(".")}`, { path: file.path, root });
     }
   }
@@ -44,16 +66,17 @@ export function pythonIndex(files) {
 }
 
 // A bare name only counts in and below its own folder, or below the folder that holds its `src`.
-const isKnownIn = (dir, root, name) => name.includes(".") || isInside(dir, root) || (/(^|\/)src$/.test(root) && isInside(dir, dirOf(root)));
+const isAround = (dir, root) => isInside(dir, root) || (/(^|\/)src$/.test(root) && isInside(dir, dirOf(root)));
+const isKnownIn = (dir, root, name) => name.includes(".") || isAround(dir, root);
 
 function nearest(file, name, { modules }) {
   const dir = dirOf(file.path);
   let best = null;
   for (const one of modules.get(`${file.repo}|${name}`) ?? []) {
     if ((one.path === file.path && !name.includes(".")) || !isKnownIn(dir, one.root, name)) continue;
-    const isAround = isInside(dir, one.root);
+    const isAbove = isInside(dir, one.root);
     const shared = sharedParts(dir, one.root);
-    if (!best || (isAround && !best.isAround) || (isAround === best.isAround && shared > best.shared)) best = { path: one.path, isAround, shared };
+    if (!best || (isAbove && !best.isAbove) || (isAbove === best.isAbove && shared > best.shared)) best = { path: one.path, isAbove, shared };
   }
   return best?.path ?? null;
 }

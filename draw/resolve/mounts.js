@@ -1,9 +1,8 @@
 import { joinUrl } from "../extract/text.js";
+import { isTest } from "./paths.js";
 
 const MAX_PASSED_ON = 6;
-const TEST = /(^|[/_.-])(__tests__|tests?|specs?|e2e|conftest)([/_.-]|$)/i;
 
-const isTest = (file) => Boolean(file.tests?.length) || TEST.test(file.path);
 const routerIn = (file, name) => (file.routers?.size > 1 && file.routers.has(name) ? name : null);
 const bindingOf = (file, name) => file.bindings?.get(name) ?? file.imports.find((one) => one.names.includes(name));
 
