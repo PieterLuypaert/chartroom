@@ -38,6 +38,12 @@ describe("what a card says under an impact", () => {
     for (const isUsedBy of [true, false]) expect(firstWords({ ...part, id: "n:api" }, isUsedBy, 0)).toBe("source");
   });
 
+  test("on a wide chart too, also on a card without a description", () => {
+    const linesOf = (box) => wordsOn({ ...box, summary: "", isUsedBy: true, impact: { steps: 2, files: 1 } }, "RIGHT", 1).lines;
+    expect([linesOf({ ...file, path: "index.ts", label: "Index" }), linesOf(part)]).toEqual([["affected"], ["1 of 6 files affected"]]);
+    expect(wordsOn({ ...file, path: "index.ts", label: "Index", summary: "" }, "RIGHT", 1).lines).toEqual([]);
+  });
+
   test("follows the way the impact was asked", () => {
     const level = levelOf(chart, null);
     const cards = [...level.inside, ...level.outside];
