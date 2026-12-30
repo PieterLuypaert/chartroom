@@ -3390,6 +3390,67 @@ describe("a chart in view with the terminal on a machine that does not answer", 
     expect([panel.chart.name, panel.focus]).toEqual(["Tide tables", "site.pages"]);
   });
 
+  describe("and f to a tab that has it open", () => {
+    const withTab = async () => {
+      disk["/srv/beacon"] = { chart: chartOf("Beacon", 3) };
+      herdr.spaces().push({ id: "s5", name: "beacon", folder: "/srv/beacon", machine: "laptop", active: false, tabs: [{ id: "s5-terminal", active: true }, { id: "ours", active: false }] });
+      const props = { tab: true, space: "s5", isDirect: true, project: { folder: "/srv/beacon", on: "laptop", label: "Beacon" } };
+      const tab = await ready(props);
+      tab.showLevel("api", null, cx);
+      await drawn(tab);
+      const panel = await ready();
+      await goTo(panel, "s5");
+      click(panel.render(cx), "home-laptop:/srv/beacon", cx);
+      await drawn(panel);
+      const { exec } = herdr;
+      const machine = { isAway: true, answer: null };
+      herdr.exec = async (command, args, options) => {
+        if (options?.on === "laptop" && machine.isAway) await (machine.answer ?? Promise.reject(new Error("no route to laptop")));
+        return exec(command, args, options);
+      };
+      const pressF = async (place) => {
+        herdr.props = () => ({});
+        herdr.panes = () => [{ mod: "chartroom", tab: "ours" }];
+        Object.assign(panel, place);
+        setSystemTime(NOW + 1000);
+        press(panel, "f");
+        expect(ran.at(-1)).toEqual(["tab.select", { id: "ours" }]);
+        herdr.props = () => props;
+        await drawn(tab);
+      };
+      return { tab, machine, pressF };
+    };
+
+    test("goes to the level while its machine does not answer, and stays where you go after that", async () => {
+      const { tab, machine, pressF } = await withTab();
+      await pressF({ focus: "site.pages" });
+      expect([tab.chart.name, tab.focus, tab.error]).toEqual(["Beacon", "site.pages", "The chart could not be read: no route to laptop"]);
+      tab.showLevel("api.routes", null, cx);
+      await drawn(tab);
+      machine.isAway = false;
+      tab.refresh(cx);
+      await drawn(tab);
+      expect([tab.focus, tab.error]).toEqual(["api.routes", ""]);
+    });
+
+    test("goes there before the machine has answered", async () => {
+      const { tab, machine, pressF } = await withTab();
+      machine.answer = new Promise(() => {});
+      await pressF({ focus: "site.pages" });
+      expect([tab.focus, tab.isReading]).toEqual(["site.pages", true]);
+    });
+
+    test("stays where it is when its chart does not have that level, also when the machine answers later", async () => {
+      const { tab, machine, pressF } = await withTab();
+      await pressF({ focus: "not.yet" });
+      expect(tab.focus).toBe("api");
+      machine.isAway = false;
+      tab.refresh(cx);
+      await drawn(tab);
+      expect([tab.focus, tab.error]).toEqual(["api", ""]);
+    });
+  });
+
   test("is the one f opens, not the project you picked there", async () => {
     const panel = await ready();
     await openCard(panel, "/code/tide");

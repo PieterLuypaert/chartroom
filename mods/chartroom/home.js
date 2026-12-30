@@ -138,6 +138,7 @@ export class Home {
     this.handle.focus();
     this.refresh(cx);
     if (isKnown) this.leaveHome();
+    if (isKnown) this.reachPlaceSoon(cx);
     cx.notify();
   }
 
@@ -208,6 +209,7 @@ export class Home {
   }
 
   wasNotRead(context, isBroken, cx) {
+    this.leavePlace(cx);
     if (this.chart && !this.isHome) this.isSeen = true;
     if (this.opening !== context) return;
     if (isBroken) {
