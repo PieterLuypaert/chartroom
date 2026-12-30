@@ -49,43 +49,50 @@ export function routesOn(text, { made, idAt }) {
     for (const { verb, path, isAlone, from } of callsFrom(text, at)) {
       if (on) owners.set(from, on);
       if (verb === "route") shared = isAlone ? path : null;
-      else if (VERB.test(verb) && (path ?? shared) !== null) routes.push({ m: /^all$/i.test(verb) ? "ANY" : verb.toUpperCase(), p: path ?? shared, index: from - 1, ...(made.length > 1 && on && { on }) });
+      else if (VERB.test(verb) && (path ?? shared) !== null) routes.push({ m: /^all$/i.test(verb) ? "ANY" : verb.toUpperCase(), p: path ?? shared, index: from - 1, ...(on && { on }) });
     }
   }
   return { routes: routes.sort((a, b) => a.index - b.index), owners };
 }
 
-const MOUNTED = /\.(?:use|route)\(\s*(['"`])(\/[^'"`]*)\1\s*,/g;
+const MOUNTED = /\.(?:use|route)\(\s*(['"`])(\/[^'"`]*)\1\s*,|\.use\((?!\s*['"`])/g;
 const REGISTERED = /\.register\(\s*([\w$.]+)\s*,\s*\{[^}]*prefix\s*:\s*(['"`])(\/[^'"`]*)\2/g;
-const REQUIRED = /(?:^|,)\s*require\(\s*(['"])([^'"]+)\1\s*\)(?:\.([\w$]+))?(?:\.[\w$]+)*\s*,?\s*$/;
+const REQUIRED = /\brequire\(\s*(['"])([^'"]+)\1\s*\)(?:\.([\w$]+))?(?:\.[\w$]+)*/g;
 
+// Any handler can be a router. Only the last one after a path is taken for one without being known as such (mustBeRouter).
 export function jsMounts(text, owners, idAt) {
   const mounts = [];
-  const add = (m, prefix, router) => {
+  const add = (m, prefix, router, mustBeRouter = false) => {
     const on = owners.get(m.index + m[0].indexOf("(") + 1);
-    const own = router?.name && !router.member ? idAt(router.name, m.index) : undefined;
-    if (router) mounts.push({ prefix, ...router, ...(own && { name: own }), ...(on && { on }) });
+    const own = router.name && !router.member ? idAt(router.name, m.index) : undefined;
+    mounts.push({ prefix, ...router, ...(own && { name: own }), ...(on && { on }), ...(mustBeRouter && { mustBeRouter }) });
   };
   for (const m of all(MOUNTED, text)) {
-    const closes = closingOf(text, m.index + m[0].length);
+    const from = m.index + m[0].length;
+    const closes = closingOf(text, from);
     if (closes < 0) continue;
-    const handlers = text.slice(m.index + m[0].length, closes);
-    const required = REQUIRED.exec(handlers);
-    add(m, m[2], required ? { spec: required[2], ...(required[3] && { member: required[3] }) } : named(lastName(handlers)));
+    const handlers = handlersIn(text.slice(from, closes));
+    handlers.forEach((one, at) => add(m, m[2] ?? "", one, !m[2] || at < handlers.length - 1));
   }
   for (const m of all(REGISTERED, text)) add(m, m[3], named(m[1]));
   return mounts;
 }
 
-const lastName = (handlers) => withoutCalls(handlers).split(",").map((one) => one.trim()).filter((one) => /^[\w$.]+$/.test(one)).at(-1);
+function handlersIn(args) {
+  const required = [];
+  const marked = args.replace(REQUIRED, (_all, _quote, spec, member) => `@${required.push({ spec, ...(member && { member }) }) - 1}@`);
+  return withoutBrackets(marked).split(",").map((one) => one.trim()).flatMap((one) => {
+    const at = /^@(\d+)@$/.exec(one)?.[1];
+    return at ? [required[at]] : /^[\w$.]+$/.test(one) ? [named(one)] : [];
+  });
+}
 
 function named(path) {
-  if (!path) return null;
   const [name, member] = path.split(".");
   return { name, ...(member && { member }) };
 }
 
-function withoutCalls(args) {
-  const outer = args.replace(/\([^()]*\)/g, "#");
-  return outer === args ? args : withoutCalls(outer);
+function withoutBrackets(args) {
+  const outer = args.replace(/\([^()]*\)|\{[^{}]*\}|\[[^[\]]*\]/g, "#");
+  return outer === args ? args : withoutBrackets(outer);
 }
