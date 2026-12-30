@@ -579,6 +579,47 @@ describe("a reply", () => {
   });
 });
 
+describe("the cards an answer names", () => {
+  const answered = (more) => ({ id: "5", question: "How does it work?", card: null, focus: null, status: "done", answer: "So.", model: null, ...more });
+  const says = () => wordsIn(withId(details(), "answer-5")).filter((words) => words.includes("on the chart"));
+  const isOffered = () => called(withId(details(), "answer-5"), "on_click").length > 0;
+
+  test("are not offered when it is about the part you are in, or about parts that are gone", () => {
+    for (const [focus, cards] of [["api", ["n:api"]], [null, ["n:before-drawn-again"]]]) {
+      panel.focus = focus;
+      panel.asks = [answered({ focus, cards })];
+      expect([says(), isOffered()]).toEqual([[], false]);
+    }
+  });
+
+  test("count once each, as many as light up", () => {
+    panel.focus = "api";
+    panel.asks = [answered({ focus: "api", cards: ["n:api", "n:api.routes", "f:api/src/routes/tides.ts", "f:api/src/routes/ports.ts"] })];
+    expect([says(), isOffered()]).toEqual([["1 on the chart: click to light them"], true]);
+    click(details(), "answer-5", cx);
+    expect([says(), [...panel.lighted()]]).toEqual([["Lit on the chart: 1"], ["n:api.routes"]]);
+  });
+
+  test("do not count the one you asked about, which is picked already", async () => {
+    await pick(API);
+    panel.asks = [answered({ card: API, cards: [API, SITE] })];
+    expect(says()).toEqual(["1 on the chart: click to light them"]);
+    panel.asks = [answered({ card: API, cards: [API] })];
+    expect([says(), isOffered()]).toEqual([[], false]);
+  });
+
+  test("count in the same way for an explanation", async () => {
+    const lit = () => wordsIn(details()).filter((words) => words.endsWith("lit on the chart"));
+    const about = (cards) => explaining(API, { status: "done", answer: "So.", cards, chart: panel.chart.meta.generatedAt ?? null });
+    about([API, SITE, "f:site/src/pages/home.tsx"]);
+    await pick(API);
+    expect([lit(), [...panel.lighted()]]).toEqual([["1 lit on the chart"], [SITE]]);
+    about([API]);
+    await pick(API);
+    expect([lit(), [...panel.lighted()]]).toEqual([[], []]);
+  });
+});
+
 describe("the card asked about", () => {
   test("is read until the answer is there, also with another card picked, and then has news", async () => {
     await pick(API);

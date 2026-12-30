@@ -270,7 +270,12 @@ export class Asking {
   lighted() {
     const one = this.asksHere().find((ask) => ask.id === this.shownAnswer);
     const explained = this.explanation?.status === "done" && this.explanation.card === this.selected ? this.explanation.cards ?? [] : [];
-    const cards = this.onLevel([...(one?.cards ?? []), ...explained]);
+    return this.litBy([...(one?.cards ?? []), ...explained]);
+  }
+
+  // The picked card stands out already.
+  litBy(refs) {
+    const cards = this.onLevel(refs ?? []);
     cards.delete(this.selected);
     return cards;
   }
@@ -456,6 +461,7 @@ export class Asking {
       subject: this.labelOf(this.selected, this.focus),
       conversations,
       shownId: this.shownAnswer,
+      litBy: (one) => this.litBy(one.cards).size,
       replying: this.replyHere(),
       onReply: (one, cx) => this.reply(one, cx),
       onAsk: (cx) => this.ask(cx),
