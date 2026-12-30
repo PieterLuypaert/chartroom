@@ -305,6 +305,22 @@ export class Asking {
     this.explanationsMade().delete(makingKey(folder, card));
   }
 
+  // One that never began left no record that says why.
+  whyUnmade() {
+    this.unmade ??= new Map();
+    return this.unmade;
+  }
+
+  notMade(folder, card, error, since) {
+    this.whyUnmade().set(makingKey(folder, card), { error, since });
+    return { card, status: "failed", error };
+  }
+
+  explanationNow(folder, chart, card, record) {
+    const why = this.whyUnmade().get(makingKey(folder, card));
+    return !why || Date.parse(record?.startedAt) >= why.since ? explanationFrom(chart, card, record) : { card, status: "failed", error: why.error };
+  }
+
   explainSoon(cx, isAsked = false) {
     const card = this.selected;
     if (isAsked && this.madeSince(this.folder, card) !== null) return;
@@ -326,6 +342,7 @@ export class Asking {
     const isOff = () => isAsked && this.isCalledOff(stopMark(explainKey(card), made));
     if (isAsked) {
       reading.delete(card);
+      this.whyUnmade().delete(makingKey(folder, card));
       this.explanationsMade().set(makingKey(folder, card), made);
     }
     cx.spawn(async (cx) => {
@@ -344,7 +361,7 @@ export class Asking {
           return;
         }
         if (!isAsked) {
-          if (isShown()) this.explanation = explanationFrom(chart, card, record);
+          if (isShown()) this.explanation = this.explanationNow(folder, chart, card, record);
           return;
         }
         if (isShown()) this.explanation = { card, status: "asking" };
@@ -361,8 +378,9 @@ export class Asking {
         if (isOff()) return;
         const words = error.message ?? String(error);
         if (isAsked) this.readingEnded(folder, card);
+        const found = isAsked ? this.notMade(folder, card, words, made) : { card, status: "failed", error: words };
         if (isShown()) {
-          this.explanation = { card, status: "failed", error: words };
+          this.explanation = found;
           this.explainCount += 1;
         }
         if (isAsked && (this.isLeaving || !isShown())) failed(`The explanation of ${name} could not be made: ${words}`);
@@ -398,7 +416,8 @@ export class Asking {
         const why = isUnbegun ? await whyNotBegun(asked.folder, explainKey(card)) : null;
         if (!isFollowed()) return;
         this.readingEnded(asked.folder, card);
-        if (isHere()) this.explanation = why ? { card, status: "failed", error: why } : explanationFrom(this.chart, card, record);
+        const failedNow = why ? this.notMade(asked.folder, card, why, since) : null;
+        if (isHere()) this.explanation = failedNow ?? explanationFrom(this.chart, card, record);
         if (!isUnbegun && record?.status === "done") this.arrived(card, card, cx);
       } catch (error) {
         if (!isFollowed()) return;

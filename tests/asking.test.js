@@ -871,6 +871,63 @@ describe("an explanation", () => {
     expect(panel.explanation.status).toBe("done");
   });
 
+  const FULL = "ENOSPC: no space left on device";
+  const neverBegins = () => (answersTo[WHY_NOT_ASKED] = ([, key]) => (key === explainKey(API) ? FULL : ""));
+  const waysToFail = {
+    "that never began": async () => {
+      neverBegins();
+      await start();
+      await pass(25 * 1000);
+      expect(offered()).toEqual(["Try again", `Not explained: ${FULL}`]);
+      await pick(SITE);
+    },
+    "that never began, with another card picked by then": async () => {
+      neverBegins();
+      await start();
+      await pick(SITE);
+      await pass(25 * 1000);
+    },
+    "that could not start": async () => {
+      answersTo[START_ASK] = () => {
+        throw new Error(FULL);
+      };
+      await start();
+      answersTo[START_ASK] = () => "started";
+      await pick(SITE);
+    },
+  };
+  for (const [name, fail] of Object.entries(waysToFail)) {
+    test(`${name} still says why when you come back to its card, until you try again`, async () => {
+      explaining(API, { status: "failed", error: LIMIT, startedAt: at(-60000) });
+      await fail();
+      answersTo[WHY_NOT_ASKED] = () => "";
+      expect(offered()).toEqual(["Explain", undefined]);
+      await pick(API);
+      expect(offered()).toEqual(["Try again", `Not explained: ${FULL}`]);
+      click(details(), "explain", cx);
+      await settle();
+      expect(panel.explanation).toEqual({ card: API, status: "asking" });
+      explaining(API, { status: "stopped" });
+      await pass(POLL);
+      await pick(SITE);
+      await pick(API);
+      expect(offered()).toEqual(["Explain", undefined]);
+    });
+  }
+
+  test("that began after it was given up is shown, not why it was", async () => {
+    neverBegins();
+    await start();
+    await pass(25 * 1000);
+    await pick(SITE);
+    explained(API);
+    await pick(API);
+    expect(panel.explanation).toMatchObject({ status: "done", answer: "It answers." });
+    explaining(API, { status: "failed", error: LIMIT });
+    await pick(API);
+    expect(offered()).toEqual(["Try again", `Not explained: ${LIMIT}`]);
+  });
+
   test("that you stopped, or that is about an older chart, goes back to Explain", async () => {
     explaining(API, { status: "stopped" });
     await pick(API);
