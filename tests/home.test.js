@@ -3833,6 +3833,22 @@ describe("a project opened from home, seen from more than one folder", () => {
     expect([panel.isHome, panel.chart.name, panel.focus]).toEqual([false, "Tide tables", "site"]);
   });
 
+  test("opens at the zoom, the place and the steps you left when its other folder has the same level and card", async () => {
+    const panel = await opened();
+    await goTo(panel, "api");
+    await moved(panel, "/code/tide/lib");
+    await goTo(panel, "site");
+    await goTo(panel, "api");
+    Object.assign(panel, { zoom: 1.4, pan: { x: -30, y: 40 } });
+    press(panel, "h");
+    await moved(panel, "/code/tide/src");
+    await openCard(panel, "/code/tide");
+    expect(panel).toMatchObject({ focus: "api", selected: null, zoom: 1.4, pan: { x: -30, y: 40 } });
+    press(panel, "b");
+    await settle();
+    expect(panel.focus).toBe("site");
+  });
+
   test("shows its newest chart on that level when it was updated meanwhile", async () => {
     const panel = await opened();
     await goTo(panel, "site");

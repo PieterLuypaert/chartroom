@@ -159,12 +159,13 @@ export class Home {
 
   backToSeen(one, cx) {
     const seen = this.seen.get(keyOf(one));
-    if (!seen || (seen.chartVersion === this.chartVersion && seen.focus === this.focus && seen.selected === this.selected)) return;
+    if (!seen) return;
+    const isSameCard = seen.chartVersion === this.chartVersion && seen.focus === this.focus && seen.selected === this.selected;
     const { room, ...view } = seen;
     const { focus, selected, steps, isSeen, zoom, pan, layouts, plain } = view;
     Object.assign(this, seen.chartVersion === this.chartVersion ? { focus, selected, steps, isSeen, zoom, pan, layouts, plain } : view);
     this.backInRoom(seen);
-    this.explainSoon(cx);
+    if (!isSameCard) this.explainSoon(cx);
   }
 
   async pinAimed(place, { code, stdout }) {
