@@ -141,6 +141,7 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - Why an explanation did not begin is still beside **Try again** when you come back to its card.
 - A click on a message opens the level its card is on now, also when a drawing from scratch gave the parts other ids. It opened the whole app with a card picked that is not on it.
 - Names in Cyrillic and Greek are written whole in pictures, web pages and on cards when they fit. Each letter counted as wide as a Chinese one.
+- A JavaScript file with a few dozen template strings inside each other that are never closed no longer holds up a drawing for good.
 
 ## [1.5.0] - 2026-12-24
 
