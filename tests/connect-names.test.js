@@ -76,6 +76,14 @@ describe("two apps in one folder that share class names", () => {
   });
 });
 
+test("a PHP file has the same lines with Windows line ends, after a text on more lines too", () => {
+  const mailer = "<?php\nnamespace App;\nclass Mailer extends BaseMailer {\n  function send() {\n    $text = <<<HTML\n      <p>Here's your order</p>\n      HTML;\n    $more = <<<'TEXT'\n      It's a Refund\n      TEXT;\n    return Template::fill(new Order(), $text);\n  }\n}\n";
+  const names = ["BaseMailer", "Order", "Template", "Refund"];
+  const lines = (text) => linesOf({ "src/Mailer.php": text, ...Object.fromEntries(names.map((name) => [`src/${name}.php`, `<?php\nnamespace App;\nclass ${name} {}\n`])) });
+  expect(lines(mailer)).toEqual(["BaseMailer", "Order", "Template"].map((name) => `src/Mailer.php > src/${name}.php`));
+  expect(lines(mailer.replaceAll("\n", "\r\n"))).toEqual(lines(mailer));
+});
+
 test("a Kotlin import of what a file declares for every platform leads to that file, and one on a platform to its own", () => {
   const platform = (set, word) => `shared/src/${set}/kotlin/com/shop/platform/${word}.kt`;
   const lines = linesOf({
