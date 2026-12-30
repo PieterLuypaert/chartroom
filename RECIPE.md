@@ -403,7 +403,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   (`asks/<id>.stop`) that `ask.js` looks for once its record is there keeps it from asking. One without an answer after 31 minutes counts
   as failed, unless its process still runs, as it does after the computer slept. A question whose process has not begun after
   20 seconds says why, from its log. The side panel and a tab on the same chart both list what was asked in either, once it is written down. An answer that
-  came while another card was picked leaves a dot on its card until that card is picked. The model button or `m` opens the list of models: `↑↓` move, `↵` or a
+  came while another card was picked leaves a dot on its card until that card is picked. The model button or `m` opens the list of models, and the details with it when they are folded: `↑↓` move, `↵` or a
   click picks, `esc` closes. A question is asked on the model picked (Default: the person's Claude Code
   default, no `--model`), remembered per copy in `localStorage`. An explanation always runs on `sonnet` (or
   `$CHARTROOM_DESCRIBE_MODEL`), whatever the list says.
