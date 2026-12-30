@@ -64,7 +64,8 @@ Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` 
   scratch, in its place: the dot, "Draw Chartroom again from scratch?" (medium), under it "Your Claude names
   the parts again and describes all 35 files: about 2 calls, under a minute. The chart stays until the new
   one is done." (11.5px `t.muted`, wrapping), and under that a solid **Draw again** and a framed **Not
-  now**. Errors: one 12px `t.blocked` line, such as "The last drawing failed: …".
+  now**. Errors: one 12px `t.blocked` line, such as "The last drawing failed: …", "… ended before it was done" (its process
+  is gone) or "… ended before it began" (it wrote no progress of its own); one you stopped has none.
 - **Body**: the chart and the details. From 900px wide, the details sit on the right (340px, left border);
   narrower, under the chart (36% of the height, kept between 150px and 300px, top border). Folded, the chart
   gets the whole width. Their edge can be dragged (`detailsSize` in `layout.js`): from 260px to half the
@@ -249,10 +250,13 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   chart; neither before the parts are named, as nothing was kept). A busy server ("not your usage limit") is no full limit.
 - **Chart behind the code.** Every 30s while open, git counts the commits past each repo's charted head
   and the uncommitted files changed after the drawing read the code, or gone while the chart still has them: a rename is
-  one gone, and the files of a folder that is new to git count one by one. When the drawing read the code, and the git hash
-  of each file that was not committed then, are kept in `.chartroom/uncommitted` (its date, and a line per file): such a file counts once it
-  is changed, deleted, renamed, undone or stashed, and not when its own work is committed, as the commit counts. A chart from
+  one gone and one new, and the files of a folder that is new to git count one by one. When the drawing read the code, and the git hash
+  of each file that was not committed then, are kept in `.chartroom/uncommitted` (its date, a first line `*`, and a line per path, `~` before
+  the hash of what is no code): a path that is not in it is new whatever its date, and one that is counts once it
+  is changed, deleted, renamed, undone or stashed, and not when its own work is committed, as the commit counts. What git cannot hash
+  (`unread`: a link, a shut file) goes by its date, and so does everything in a list without `*`. A chart from
   before the first commit counts all commits once its code differs. A chart without that file is compared with the date of `chart.json`.
+  A repository a drawing would find now and the chart does not know, git in a project that had none too, counts all its commits.
   On an older commit than the charted one it counts the commits back.
   Only what is in the charted folder counts. The check runs git without its optional locks, so a commit or rebase of the person
   or an agent never fails on `index.lock`. Above zero, Update lights up and the
