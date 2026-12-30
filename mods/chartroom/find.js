@@ -220,11 +220,14 @@ export function asksFor(asks, { focus = null, card = null }) {
 
 export const comparedRepos = (chart) => (chart?.meta?.repos ?? []).filter((repo) => repo.head || repo.isUnborn).flatMap((repo) => [repo.path ?? "", repo.head ?? ""]);
 
-// What git lists now, and what it listed when the chart was drawn: G is gone, N newer than the chart, O older. LEFT is what git lists no longer.
-const LISTED_NOW = `BEGIN { FS = "\\t"; while ((getline line < ENVIRON["LIST"]) > 0) { split(line, one, "\\t"); if (one[1] == ENVIRON["REPO"]) was[substr(line, length(one[1]) + length(one[2]) + 3)] = one[2] } }
+// What git lists now, and what it listed when the chart was drawn: G is gone, N newer than the chart, O older, D an older folder.
+// LEFT is what git lists no longer. A date says little of a file that was moved in, so an older one that was not listed then is new.
+const LISTED_NOW = `BEGIN { FS = "\\t"; while ((getline line < ENVIRON["LIST"]) > 0) { if (line == "*") { isWhole = 1; continue }
+  split(line, one, "\\t"); if (one[1] != ENVIRON["REPO"]) continue; path = substr(line, length(one[1]) + length(one[2]) + 3); if (sub(/^~/, "", one[2])) isOther[path] = 1; was[path] = one[2] } }
 { path = substr($0, 3); if (path == "" || path in seen) next; seen[path] = 1 }
 $1 == "G" { print "GONE\\t" path; next }
-$1 == "N" { print (path in was ? "READ\\t" was[path] "\\t" path : "CHANGED") }
+$1 == "D" || ($1 == "O" && (path in was ? was[path] == "unread" || path in isOther : !isWhole)) { next }
+{ print (path in was && was[path] != "unread" ? "READ\\t" was[path] "\\t" path : "CHANGED") }
 END { for (path in was) if (!(path in seen)) print "LEFT\\t" was[path] "\\t" path }`;
 
 // The answers of git, a line for each path, then an empty line, then the paths with the hash each had.
@@ -245,7 +248,7 @@ while [ $# -ge 2 ]; do r=$1; d="$root\${r:+/$r}"; at="\${r:+$r/}"; h=$2; shift 2
   fi;
   top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null) || { commits=$((commits + n)); continue; }; in=$(git -C "$d" rev-parse --show-prefix 2>/dev/null);
   found=$({ git -C "$d" -c status.renames=false status --porcelain -z --untracked-files=all -- . 2>/dev/null | lines | cut -b4-; [ -n "$h" ] || git -C "$d" ls-files -z --full-name -- . | lines; } | while IFS= read -r p; do case "$p" in (.chartroom*|*/.chartroom*|*/) ;; (*)
-    if [ ! -e "$top/$p" ] && [ ! -L "$top/$p" ]; then printf "G\\t%s\\n" "$p"; elif [ "$top/$p" -nt "$since" ]; then printf "N\\t%s\\n" "$p"; else printf "O\\t%s\\n" "$p"; fi ;; esac; done | REPO="$r" awk '${LISTED_NOW}');
+    if [ ! -e "$top/$p" ] && [ ! -L "$top/$p" ]; then printf "G\\t%s\\n" "$p"; elif [ "$top/$p" -nt "$since" ]; then printf "N\\t%s\\n" "$p"; elif [ -d "$top/$p" ]; then printf "D\\t%s\\n" "$p"; else printf "O\\t%s\\n" "$p"; fi ;; esac; done | REPO="$r" awk '${LISTED_NOW}');
   read=$(of READ); left=$(of LEFT);
   [ -z "$read" ] || found="$found
 $({ printf "%s\\n" "$read" | cut -f2- | (cd "$top" && git hash-object --stdin-paths 2>/dev/null); echo; printf "%s\\n" "$read"; } | WITH_HEAD= awk '${COMPARED}')";

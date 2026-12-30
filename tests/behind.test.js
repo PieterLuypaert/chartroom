@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readChart } from "../mods/chartroom/model.js";
@@ -69,7 +69,7 @@ describe("a chart counts as behind the code", () => {
     const ways = [
       [(one) => one.remove("jobs/mail.ts"), 1],
       [(one) => one.remove("jobs/a sort é.ts"), 1],
-      [(one) => one.rename("jobs/mail.ts", "jobs/post.ts"), 1],
+      [(one) => one.rename("jobs/mail.ts", "jobs/post.ts"), 2],
       [(one) => one.git("checkout", "-q", "--", "api/orders.ts"), 1],
       [(one) => one.git("stash", "-q", "--include-untracked"), 3],
     ];
@@ -78,6 +78,60 @@ describe("a chart counts as behind the code", () => {
       change(one);
       expect(one.behind()).toEqual(files(count));
     }
+  });
+
+  const added = {
+    "a folder moved in with its dates": (one) => {
+      const from = join(work, `from-${count++}`);
+      mkdirSync(from);
+      for (const name of ["pay.ts", "bill.ts"]) {
+        writeFileSync(join(from, name), "export const pay = 1;\n");
+        Bun.spawnSync(["touch", "-t", old, join(from, name)]);
+      }
+      renameSync(from, one.at("billing"));
+      return 2;
+    },
+    "a committed file replaced by an older copy": (one) => {
+      one.write("api/orders.ts", "export const before = 1;\n", old);
+      return 1;
+    },
+    "a file it was drawn with that was not committed, replaced by an older copy": (one) => {
+      one.write("jobs/mail.ts", "export const before = 1;\n", old);
+      return 1;
+    },
+    "a file whose name got other capitals": (one) => {
+      one.git("mv", "web/page.ts", "web/Page.ts");
+      return 2;
+    },
+    "a file saved in the second its code was read": (one) => {
+      writeFileSync(one.at("api/list.ts"), "export const saved = 1;\n");
+      const { mtime } = statSync(one.at(".chartroom/uncommitted"));
+      utimesSync(one.at("api/list.ts"), mtime, mtime);
+      return 1;
+    },
+  };
+  for (const [what, change] of Object.entries(added)) {
+    test(`for ${what}, though its date is not newer`, () => {
+      const one = started();
+      const count = change(one);
+      expect(one.behind()).toEqual(files(count));
+      one.draw();
+      expect(one.behind()).toEqual(NOTHING);
+    });
+  }
+
+  test("by dates alone when it was drawn before what was not committed was kept in full", () => {
+    const one = started();
+    const list = one.at(".chartroom/uncommitted");
+    const { mtime } = statSync(list);
+    writeFileSync(list, readFileSync(list, "utf8").replace("*\n", ""));
+    utimesSync(list, mtime, mtime);
+    symlinkSync("nowhere", one.at("api/link.ts"));
+    Bun.spawnSync(["touch", "-h", "-t", old, one.at("api/link.ts")]);
+    one.write("api/late.ts", "export const late = 1;\n", old);
+    expect(one.behind()).toEqual(NOTHING);
+    one.write("api/late.ts", "export const late = 1;\n");
+    expect(one.behind()).toEqual(files(1));
   });
 
   test("beside a link and a file it may not read, which git cannot compare", () => {
