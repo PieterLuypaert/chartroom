@@ -24,6 +24,7 @@ export function extractRuby(path, text) {
     routes: routing?.routes ?? [],
     requests: [],
     ...(routing?.draws.length && { draws: routing.draws }),
+    ...(routing?.concerns.size && { concerns: routing.concerns }),
     ...(/_controller\.rb$/.test(path) && { actions: all(/^[ \t]*def\s+(\w+[?!]?)/gm, text).map((m) => ({ name: m[1], line: lineAt(m.index) })) }),
     declares: names,
     opens: [...names].sort((a, b) => b.split("::").length - a.split("::").length),
