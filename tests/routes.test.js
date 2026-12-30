@@ -36,6 +36,29 @@ describe("what is commented out", () => {
   });
 });
 
+describe("sample code in a text", () => {
+  const all = (path, text) => {
+    const { imports, routes, requests, mounts, defs } = extract(path, text);
+    return { imports: imports.map((one) => one.spec), routes: routes.map((one) => `${one.m} ${one.p}:${one.line}`), requests: requests.map((one) => `${one.m} ${one.path}:${one.line}`), mounts: mounts.map((one) => one.prefix), defs };
+  };
+
+  test("gives nothing in a Python docstring or in another text of more lines", () => {
+    const sample = "    from app.billing import charge\n    import stripe\n    app.include_router(orders, prefix='/api')\n    @app.get('/admin/orders')\n    def orders(): ...\n    client.get('/ports')\n";
+    for (const quote of ['"""', "'''"]) for (const start of ["", "r", "HELP = ", "print(", "def guard():\n    "]) {
+      const code = `${start}${quote}Who may do what.\n\n${sample}${quote}${start === "print(" ? ")" : ""}\nfrom app import db\n@app.get('/orders')\ndef all(): client.get('/tides')\n`;
+      const lines = code.split("\n").length;
+      expect([start, all("a.py", code)]).toEqual([start, { imports: ["app"], routes: [`GET /orders:${lines - 2}`], requests: [`GET /tides:${lines - 1}`], mounts: [], defs: start.startsWith("def") ? ["guard", "all"] : ["all"] }]);
+    }
+    expect(all("a.py", '"""Use @app.get("/old") for this."""\n@app.get("/new")\ndef a(): requests.get(f"""{BASE}/ports/{id}""")\n')).toMatchObject({ routes: ["GET /new:2"], requests: ["GET /ports/:p:3"] });
+  });
+
+  test("gives nothing in a JavaScript template string, save what is the address itself or stands in ${…}", () => {
+    const sample = 'import { Button } from "../components/Button";\nimport Stripe from "stripe";\nconst fs = require("fs");\napp.use("/api", orders);\napp.get("/webhooks", take);\nawait fetch("/api/orders");\nexport const old = 1;\n';
+    const code = `import { Code } from "./Code";\nconst sample = \`\n${sample}\`;\napp.get(\`/orders\`, all);\napp.use(\`/v1\`, routes);\nfetch(\`/ports/\${id}\`, { method: \`PUT\` });\nfetch(\`\${base}/tides?near="\${port}"\`);\nexport const page = html\`\n  <a href="\${link("x")}">\${await fetch("/links")}</a>\n  \${rows.map((row) => \`<b>\${axios.get("/rows")} app.get("/no")</b>\`)}\n\`;\n`;
+    expect(all("docs.tsx", code)).toEqual({ imports: ["./Code"], routes: ["GET /orders:11"], requests: ["PUT /ports/:p:13", "GET /tides:14", "GET /links:16", "GET /rows:17"], mounts: ["/v1"], defs: ["page"] });
+  });
+});
+
 describe("Symfony's routes", () => {
   test("have their methods wherever these stand", () => {
     const code = ["<?php", "#[Route('/orders')]", "class OrderController {", "  #[Route('/{id}', name: 'order_show', requirements: ['id' => '\\d+)'], methods: ['GET'])]", "  public function show() {}", "  #[Route(", "    '/{id}/refund',", "    name: 'order_refund',", "    methods: ['GET', 'POST'],", "  )]", "  public function refund() {}", "  /**", '   * @Route("/{id}/label",', '   *   requirements={"id"="\\d+"},', '   *   methods={"PUT"}', "   * )", "   */", "  public function label() {}", "  #[Route('/{id}', methods: 'DELETE')]", "  public function remove() {}", "  #[Route('/any', requirements: ['methods' => 'x'])]", "  public function any() {}", "}"].join("\n");
