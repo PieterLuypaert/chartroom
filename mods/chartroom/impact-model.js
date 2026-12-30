@@ -13,6 +13,7 @@ function* impactSteps(chart, ref, { direction = "usedBy" } = {}, sliceMs) {
   const next = direction === "uses" ? chart.used : chart.users;
   const sources = sourcesOf(chart, ref);
   const affected = new Map();
+  const passed = new Map();
   const groups = new Map();
   const around = new Map();
   const partsAround = (end) => {
@@ -36,13 +37,16 @@ function* impactSteps(chart, ref, { direction = "usedBy" } = {}, sliceMs) {
     const reached = [];
     for (const [at, from, within] of ring) {
       for (const one of next.get(at)) {
-        if (sources.has(one.ref) || affected.has(one.ref) || own.has(one.ref) || (within && partsAround(one.ref).includes(within))) continue;
-        affected.set(one.ref, { steps, from, via: one.via });
-        const part = partOfEnd(chart, one.ref);
-        const group = groups.get(part) ?? { steps, files: 0, refs: [] };
-        if (one.ref.startsWith("f:")) group.files += 1;
-        group.refs.push([one.ref, steps]);
-        groups.set(part, group);
+        if (sources.has(one.ref) || affected.has(one.ref) || passed.has(one.ref) || (within && partsAround(one.ref).includes(within))) continue;
+        if (own.has(one.ref)) passed.set(one.ref, { from });
+        else {
+          affected.set(one.ref, { steps, from, via: one.via });
+          const part = partOfEnd(chart, one.ref);
+          const group = groups.get(part) ?? { steps, files: 0, refs: [] };
+          if (one.ref.startsWith("f:")) group.files += 1;
+          group.refs.push([one.ref, steps]);
+          groups.set(part, group);
+        }
         goOnFrom(reached, one.ref);
         if (one.ref.startsWith("n:")) for (const inside of sourcesOf(chart, one.ref)) goOn(reached, inside, one.ref, one.ref);
       }
@@ -56,7 +60,7 @@ function* impactSteps(chart, ref, { direction = "usedBy" } = {}, sliceMs) {
   const sourceGroups = new Map();
   for (const end of sources) push(sourceGroups, partOfEnd(chart, end), end);
   const counts = { parts: groups.size, files: [...groups.values()].reduce((sum, group) => sum + group.files, 0) };
-  return { source: ref, direction, sources, affected, groups, sourceGroups, counts };
+  return { source: ref, direction, sources, affected, passed, groups, sourceGroups, counts };
 }
 
 const partOfEnd = (chart, end) => (end.startsWith("f:") ? chart.files.get(end.slice(2)).n : end.slice(2));
@@ -131,7 +135,7 @@ function endLabel(chart, end) {
 
 export function impactChain(chart, impact, ref) {
   const out = [];
-  for (let at = ref; at && out.length <= MAX_DEPTH * 64; at = impact.affected.get(at)?.from) out.push(endLabel(chart, at));
+  for (let at = ref; at && out.length <= MAX_DEPTH * 64; at = (impact.affected.get(at) ?? impact.passed.get(at))?.from) out.push(endLabel(chart, at));
   return out;
 }
 
