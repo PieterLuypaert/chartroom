@@ -3586,6 +3586,35 @@ describe("a chart you come back to", () => {
     expect(lookOf(panel)).toEqual(look);
   });
 
+  const message = (panel, { card, focus = null }) => {
+    panel.openGoal({ kind: "ask", folder: "/code/tide", label: "Tide tables", card, focus, ask: "1" }, cx);
+    return drawn(panel);
+  };
+
+  test("keeps its zoom and its place for a message about a card in view, and moves no more than it takes for another", async () => {
+    const panel = await inTide();
+    const look = await atCard(panel);
+    await message(panel, { card: look.selected });
+    expect([lookOf(panel), panel.shownAnswer]).toEqual([look, "1"]);
+    press(panel, "h");
+    await message(panel, { card: look.selected });
+    expect([panel.isHome, lookOf(panel)]).toEqual([false, look]);
+    const [first] = panel.view(cx).laid.cards;
+    await message(panel, { card: first.id });
+    expect([panel.selected, panel.zoom, isShown(panel)]).toEqual([first.id, look.zoom, true]);
+    expect(panel.pan.y).toBeLessThan(look.pan.y);
+    press(panel, "b");
+    await drawn(panel);
+    expect(lookOf(panel)).toEqual(look);
+  });
+
+  test("opens the level of a message about a card on another one from its beginning", async () => {
+    const panel = await inTide();
+    await atCard(panel);
+    await message(panel, { card: "f:site/src/pages/port.tsx", focus: "site.pages" });
+    expect([panel.focus, panel.selected, panel.zoom, isShown(panel)]).toEqual(["site.pages", "f:site/src/pages/port.tsx", null, true]);
+  });
+
   test("opens with p on the level you saw last by way of the terminal", async () => {
     const panel = await inTide();
     await byP(panel, "/code/tide");

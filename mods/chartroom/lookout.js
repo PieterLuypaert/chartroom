@@ -219,7 +219,7 @@ export class Lookout {
     const leave = () => {
       if (isSeen) this.leaveFor({ focus, selected });
     };
-    this.showLevel(focus, selected, cx, (cx) => {
+    const arrive = (cx) => {
       this.light(cx);
       this.explainSoon(cx);
       if (goal.ask) {
@@ -227,6 +227,13 @@ export class Lookout {
         this.loadAsks(cx);
       }
       if (this.detailsFolded && goal.kind !== "place") this.foldDetails(false, cx);
-    }, leave);
+    };
+    if (focus !== this.focus || this.dive || !this.view(null).laid) return this.showLevel(focus, selected, cx, arrive, leave);
+    this.levelAsked += 1;
+    leave();
+    this.selected = selected;
+    arrive(cx);
+    this.reveal(selected);
+    cx.notify();
   }
 }
