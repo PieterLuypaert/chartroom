@@ -736,6 +736,43 @@ describe("an explanation and an answer", () => {
     });
   }
 
+  const drawnAnew = (change) => {
+    const chart = JSON.parse(disk["/sea/tide"].chart);
+    disk["/sea/tide"].chart = change(chart) ?? JSON.stringify(chart);
+  };
+
+  for (const [name, card, focus, level] of [
+    ["a file whose part has another id", "f:api/src/routes/tides.ts", "api.routes", "api.answers"],
+    ["a file that moved to another part", "f:api/src/index.ts", "api", "site.kit"],
+    ["a part under another one", "n:api.store", "api", "jobs"],
+  ]) {
+    test(`${name} since opens the level it is on now`, async () => {
+      const side = await open(start(), "/sea/tide");
+      const { view } = side;
+      drawnAnew((chart) => {
+        chart.files.find((one) => one.p === "api/src/index.ts").n = "site.kit";
+        chart.nodes.find((one) => one.id === "api.store").parent = "jobs";
+        return JSON.stringify(chart).replaceAll('"api.routes"', '"api.answers"');
+      });
+      await does(side, (view, cx) => view.refresh(cx));
+      await clickServer(side, { card, focus });
+      expect([view.focus, view.selected, view.pickedHere()]).toEqual([level, card, card]);
+    });
+  }
+
+  test("a card that no longer stands around its level opens that level with nothing picked", async () => {
+    const side = await open(start(), "/sea/tide");
+    const { view } = side;
+    await clickServer(side, { card: "n:site", focus: "api" });
+    expect([view.focus, view.selected]).toEqual(["api", "n:site"]);
+    await does(side, (view, cx) => view.goHome(cx));
+    drawnAnew((chart) => {
+      chart.links = [];
+    });
+    await clickServer(side, { card: "n:site", focus: "api" });
+    expect([view.focus, view.selected]).toEqual(["api", null]);
+  });
+
   test("a card that is gone since opens the chart without it", async () => {
     const side = await open(start(), "/sea/tide");
     memory.set("chartroom.targets", JSON.stringify([{ number: 4, kind: "explain", folder: "/sea/tide", label: "Tide tables", card: "f:gone.ts", focus: "gone", ask: null, isTab: false, space: "tide" }]));

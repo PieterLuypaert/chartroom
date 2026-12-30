@@ -126,6 +126,8 @@ export function cardIdOn(chart, focus, ref) {
   return cardsOn(chart, at)(ref)?.id ?? null;
 }
 
+export const levelWith = (chart, ref) => (ref.startsWith("f:") ? chart.files.get(ref.slice(2))?.n : chart.nodes.get(ref.slice(2))?.parent) ?? null;
+
 export function revOf(chart, ref) {
   if (typeof ref !== "string") return null;
   const card = ref.startsWith("n:") ? chart.nodes.get(ref.slice(2)) : ref.startsWith("f:") ? chart.files.get(ref.slice(2)) : null;

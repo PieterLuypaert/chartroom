@@ -1,7 +1,7 @@
 import { exec, layout, notify, panes, playSound, props, run, setShared, settings, shared, spaces, window as herdrWindow } from "herdr";
 import { endedFrom, FIND_ENDED } from "./find.js";
 import { keyOf } from "./home-model.js";
-import { isLevelReady, levelInSlices } from "./level-model.js";
+import { cardIdOn, isLevelReady, levelInSlices, levelWith } from "./level-model.js";
 import { hasBegun, isWaiting, messageFor, NOT_BEGUN, outcomeOf, recordOf, waitingKey, withoutWaiting, withTarget, withWaiting } from "./ready.js";
 import { BLOCK, BUTTON, MOD, find, isOpen, isShown, isTab, location, panel, pauseOn } from "./shared.js";
 
@@ -185,7 +185,8 @@ export class Lookout {
     const { goal, chart } = this;
     if (!goal || goal.kind === "chart" || !chart || !isSameFolder(this.folder, goal.folder) || (goal.on ?? null) !== (this.chartOn ?? null)) return null;
     const isThere = (ref) => (ref?.startsWith("f:") ? chart.files.has(ref.slice(2)) : chart.nodes.has(ref?.slice(2)));
-    return { focus: chart.nodes.has(goal.focus) ? goal.focus : null, selected: isThere(goal.card) ? goal.card : null };
+    const [focus, selected] = [chart.nodes.has(goal.focus) ? goal.focus : null, isThere(goal.card) ? goal.card : null];
+    return { focus: selected === null || cardIdOn(chart, focus, selected) === selected ? focus : levelWith(chart, selected), selected };
   }
 
   // Where f was pressed is a level of the chart this tab has too, most of the time.
@@ -220,6 +221,7 @@ export class Lookout {
       if (isSeen) this.leaveFor({ focus, selected });
     };
     const arrive = (cx) => {
+      this.selected = this.pickedHere();
       this.light(cx);
       this.explainSoon(cx);
       if (goal.ask) {
@@ -233,7 +235,7 @@ export class Lookout {
     leave();
     this.selected = selected;
     arrive(cx);
-    this.reveal(selected);
+    this.reveal(this.selected);
     cx.notify();
   }
 }
