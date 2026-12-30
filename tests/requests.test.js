@@ -41,6 +41,13 @@ describe("the method of a fetch", () => {
   });
 });
 
+test("a stand-in of Mock Service Worker asks for nothing, another http still does", () => {
+  const mocks = "http.get('/orders', () => HttpResponse.json([]));\nhttp.post('/orders', make);\n";
+  for (const from of ["import { http, HttpResponse } from 'msw';", "import { HttpResponse, http } from 'msw/core';", "const { http } = require('msw');"]) expect([from, asks(`${from}\n${mocks}`)]).toEqual([from, []]);
+  for (const from of ["import { http } from './http';", "import http from 'axios';", "constructor(private http: HttpClient) {}"]) expect([from, asks(`${from}\n${mocks}`)]).toEqual([from, ["GET /orders", "POST /orders"]]);
+  expect(asks(`import { http } from 'msw';\nimport axios from 'axios';\n${mocks}axios.get('/orders');`)).toEqual(["GET /orders"]);
+});
+
 describe("the address of a request", () => {
   test("holds a variable part with a quote in it", () => {
     for (const [call, to] of [["fetch(`/orders?ids=${ids.join(',')}`)", "GET /orders"], ["axios.get(`/orders?page=${page ?? ''}`)", "GET /orders"], ["axios.get(`/orders/${params.get('id')}`)", "GET /orders/:id"], ['axios.get(`/orders/${id ? id : "new"}`)', "GET /orders/:id"], ["axios.get(`/orders/${`${a}-${b['x']}`}`)", "GET /orders/:id"]]) {
