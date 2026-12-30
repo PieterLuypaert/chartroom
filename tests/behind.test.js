@@ -225,17 +225,17 @@ describe("a chart of a folder with repositories in it, or without git", () => {
     return { root, write, init, commit, add, draw, behind };
   };
 
-  test("is behind once a repository is added beside or below the others, until it is drawn with it", () => {
-    for (const repo of ["billing", "apps/billing", ".tools"]) {
+  for (const [where, repo] of [["beside the others", "billing"], ["in a folder beside them", "apps/billing"], ["in a hidden folder", ".tools"]]) {
+    test(`is behind once a repository is added ${where}, until it is drawn with it`, () => {
       const one = folderWith({ repos: ["api", "web"] });
       one.add(repo);
-      expect([repo, one.behind()]).toEqual([repo, { commits: 1, files: 0 }]);
+      expect(one.behind()).toEqual({ commits: 1, files: 0 });
       one.write(`${repo}/src/late.ts`);
-      expect([repo, one.behind()]).toEqual([repo, { commits: 1, files: 1 }]);
+      expect(one.behind()).toEqual({ commits: 1, files: 1 });
       one.draw();
-      expect([repo, one.behind()]).toEqual([repo, NOTHING]);
-    }
-  });
+      expect(one.behind()).toEqual(NOTHING);
+    });
+  }
 
   test("is not behind by a repository a drawing does not read", () => {
     const one = folderWith({ repos: ["api", "web"], files: ["notes/deep/er/a.ts"] });
