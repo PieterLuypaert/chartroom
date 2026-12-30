@@ -314,6 +314,28 @@ describe("a double-click with the details folded", () => {
     expect(into()).toBe("n:web");
   });
 
+  test("goes there too when the second click comes late, and lands beside the cards", () => {
+    start(1150);
+    panel.pickOnChart(cardOn("n:web"), false, cx);
+    panel.clickedChart({ click_count: 1 }, cx);
+    pass();
+    panel.pressed({ position: { x: 5, y: 5 } });
+    panel.clickedChart({ click_count: 2 }, cx);
+    expect(into()).toBe("n:web");
+  });
+
+  test("beside the cards puts the card down, when its first click was there too", () => {
+    start(1150);
+    panel.pickOnChart(cardOn("n:web"), false, cx);
+    panel.clickedChart({ click_count: 1 }, cx);
+    pass();
+    for (const click_count of [1, 2]) {
+      panel.pressed({ position: { x: 5, y: 5 } });
+      panel.clickedChart({ click_count }, cx);
+      expect([panel.selected, into()]).toEqual([null, null]);
+    }
+  });
+
   test("is not awaited by a single click for longer than a moment: the card is picked at once, the details unfold", () => {
     start(1300);
     panel.pickOnChart(cardOn("n:web"), false, cx);
