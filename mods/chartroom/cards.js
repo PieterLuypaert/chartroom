@@ -101,7 +101,7 @@ export function wordsOn(box, direction, zoom) {
   }
   if (box.change && !isMarkedBox(box)) return { isTall, route, lines: isTall && !route ? [box.change, box.summary || subline(box)] : [box.change] };
   const about = isTall ? aboutLines(box, zoom).slice(0, route ? 1 : 2) : [subline(box)];
-  return { isTall, route, lines: isMarkedBox(box) ? [impactWords(box), ...about].slice(0, about.length) : about };
+  return { isTall, route, lines: isMarkedBox(box) ? [impactWords(box), ...about].slice(0, Math.max(1, about.length)) : about };
 }
 
 const nameLines = (box, { size, line }, zoom, look) => v_flex().flex_1().min_w(0)

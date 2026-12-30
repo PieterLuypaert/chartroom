@@ -19,8 +19,9 @@ export class Dive {
     if (!box) return;
     const zooms = this.zoomsFor(box);
     const card = middleOf(box);
-    const middleNow = () => ({ x: card.x, y: card.y + this.headingAtOne() * zooms.far });
-    this.runDive({ id, isInto: false, ...zooms, middleNow, rest: { zoom: null, pan: { x: 0, y: 0 } } }, cx);
+    const pan = this.panShowing(box);
+    const middleNow = () => ({ x: card.x - pan.x, y: card.y + this.headingAtOne() * zooms.far - pan.y });
+    this.runDive({ id, isInto: false, ...zooms, middleNow, rest: { zoom: null, pan } }, cx);
   }
 
   boxToDive(id) {
@@ -73,6 +74,7 @@ export class Dive {
   land(dive, cx) {
     if (dive.isInto) return dive.open(cx);
     this.endDive();
+    this.reveal(dive.id);
     cx.notify();
   }
 

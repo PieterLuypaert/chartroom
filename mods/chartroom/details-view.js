@@ -41,7 +41,7 @@ export class DetailsView {
         .on_mouse_down("left", (e) => this.pressed(e))
         .on_mouse_move((e, cx) => this.dragged(e, cx))
         .on_mouse_up("left", (_e, cx) => this.released(cx))
-        .on_click((_e, cx) => this.clickedChart(cx))
+        .on_click((e, cx) => this.clickedChart(e, cx))
         .on_hover((isHovered, cx) => !isHovered && this.released(cx))
         .child(v_flex().absolute().left(-this.pan.x).top(-this.pan.y)
           .when(isWide && Boolean(view.laid), (el) => el.child(this.heading(t, view.level)))

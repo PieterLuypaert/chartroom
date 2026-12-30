@@ -141,7 +141,7 @@ describe("going inside", () => {
     expect(draws).toBe(1);
     pass(400);
     draws = 0;
-    panel.hover("n:db", false, cx);
+    panel.hover("n:api.routes", true, cx);
     panel.headingSized({ height: 90 }, cx);
     expect(draws).toBe(2);
   });
@@ -268,6 +268,64 @@ describe("going up", () => {
     expect([panel.focus, panel.selected]).toEqual([null, "n:site"]);
     pass(500);
     expect(seen()).toEqual({ focus: null, ...AT_REST });
+  });
+});
+
+describe("going up to a level larger than the view", () => {
+  const tall = (columns) => {
+    const level = levelOf(panel.chart, null);
+    const ids = [...level.inside, ...level.outside].map((card) => card.id).filter((id) => id !== "n:api");
+    const at = (index) => (columns === 1 ? [20, 40 + 300 * index] : [20 + 600 * index, 40]);
+    const cards = Object.fromEntries([...ids, "n:api"].map((id, index) => [id, at(index)]));
+    panel.layouts.set(panel.levelKey(null, "RIGHT"), { width: columns === 1 ? 1000 : 600 * (ids.length + 1), height: columns === 1 ? 300 * (ids.length + 1) : 500, cards, lines: {} });
+  };
+  const isInView = (id) => {
+    const { x, y } = middleOnScreen(id);
+    return x > 0 && y > 0 && x < VIEW.width && y < VIEW.height;
+  };
+
+  test("lands with the card come from in view, down a tall one and along a wide one", () => {
+    for (const columns of [1, 99]) {
+      tall(columns);
+      panel.focus = "api";
+      panel.view(null);
+      panel.up(cx);
+      expect(middleOnScreen("n:api").x).toBeCloseTo(500, 6);
+      expect(middleOnScreen("n:api").y).toBeCloseTo(350, 6);
+      pass(370);
+      const nearly = middleOnScreen("n:api");
+      pass(40);
+      expect([panel.dive, panel.zoom, panel.selected, isInView("n:api")]).toEqual([null, null, "n:api", true]);
+      expect(middleOnScreen("n:api").x).toBeCloseTo(nearly.x, -1);
+      expect(middleOnScreen("n:api").y).toBeCloseTo(nearly.y, -1);
+    }
+  });
+
+  test("is there too when the way is cut short, and is where b leads back to", () => {
+    tall(1);
+    panel.focus = "api";
+    panel.view(null);
+    panel.up(cx);
+    pass(100);
+    const { pan } = panel.placeNow();
+    panel.endDive();
+    expect([panel.pan, isInView("n:api")]).toEqual([pan, true]);
+  });
+});
+
+describe("the card under the pointer", () => {
+  test("is none on another level until the pointer moves there, so its lines do not fade", () => {
+    panel.hover("n:site", true, cx);
+    panel.open(cardOn("n:site"), cx);
+    expect(panel.hovered).toBe("n:site");
+    pass(500);
+    expect([panel.focus, panel.hovered]).toEqual(["site", null]);
+  });
+
+  test("stays the one when the same level is shown again", () => {
+    panel.hover("n:site", true, cx);
+    panel.showLevel(null, "n:api", cx);
+    expect(panel.hovered).toBe("n:site");
   });
 });
 

@@ -216,10 +216,14 @@ export class Levels {
       this.didDrag = false;
       return;
     }
-    const level = levelOf(this.chart, this.focus);
-    const meant = isOpening && this.clicked?.level === level ? this.clicked.card : card;
-    this.clicked = isOpening ? null : { card, level };
+    const meant = isOpening ? this.clickedFirst() ?? card : card;
+    this.clicked = isOpening ? null : { card, level: levelOf(this.chart, this.focus) };
     this.pick(meant, isOpening, cx, true);
+  }
+
+  // The details can unfold between the two clicks of a double one, which moves the chart under the pointer.
+  clickedFirst() {
+    return this.clicked?.level === levelOf(this.chart, this.focus) ? this.clicked.card : null;
   }
 
   unpick(cx) {
@@ -229,12 +233,15 @@ export class Levels {
     cx.notify();
   }
 
-  clickedChart(cx) {
+  clickedChart(e, cx) {
     if (this.isCardClick) {
       this.isCardClick = false;
       return;
     }
     if (this.didDrag) return;
+    const first = e.click_count >= 2 ? this.clickedFirst() : null;
+    this.clicked = null;
+    if (first?.isOpenable) return this.pick(first, true, cx, true);
     if (this.liveImpact()) this.hideImpact(cx);
     this.unpick(cx);
   }
@@ -245,6 +252,7 @@ export class Levels {
     const go = (cx) => {
       if (asked !== this.levelAsked || chart !== this.chart) return;
       leave();
+      if (focus !== this.focus) this.hovered = null;
       this.focus = focus;
       this.selected = picked;
       this.enter(cx);

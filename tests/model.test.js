@@ -374,6 +374,28 @@ describe("the impact through a connection between two parts", () => {
     expect(lit("n:api.queue", "uses").cards).toEqual({ "n:jobs": 1, "n:mail": 2 });
   });
 
+  const shopWith = (...more) => readChart(JSON.stringify({ schema: "chartroom/chart@1", nodes: parts, files, links: [...links, ...more] }));
+  const steps = (impact) => Object.fromEntries([...impact.affected].map(([ref, one]) => [ref, one.steps]));
+  const joined = (a, b) => ({ a: `n:${a}`, b: `n:${b}`, k: "link", w: 1, labels: ["a call back"] });
+
+  test("still counts a file that uses the part itself, with what uses that file, both ways", () => {
+    const both = shopWith(uses("api/orders.ts", "jobs/receipts.ts"));
+    expect(steps(impactOf(both, "n:jobs"))).toEqual({ "n:api": 1, "f:api/orders.ts": 1, "f:api/server.ts": 2, "f:web/checkout.ts": 2, "f:web/page.ts": 3 });
+    expect(impactOf(both, "n:jobs").counts).toEqual({ parts: 2, files: 4 });
+    expect(steps(impactOf(both, "f:jobs/receipts.ts"))).toEqual(steps(impactOf(both, "n:jobs")));
+    expect(steps(impactOf(both, "f:api/orders.ts", { direction: "uses" }))).toEqual({ "f:api/queue.ts": 1, "n:jobs": 1, "f:jobs/receipts.ts": 1, "f:mail/send.ts": 2 });
+  });
+
+  test("goes on from the source's own part when a connection leads back to it", () => {
+    const back = shopWith(joined("jobs", "api"));
+    const [fromFile, fromJob] = [impactOf(back, "f:api/server.ts"), impactOf(back, "f:jobs/receipts.ts")];
+    expect(steps(fromJob)).toEqual({ "n:api": 1, "f:web/checkout.ts": 2, "f:web/page.ts": 3 });
+    expect(steps(fromFile)).toEqual({ "n:jobs": 1, "f:web/checkout.ts": 3, "f:web/page.ts": 4 });
+    expect(fromFile.counts).toEqual({ parts: 2, files: 2 });
+    expect(impactChain(back, fromFile, "f:web/checkout.ts")).toEqual(["web/checkout.ts", "Server", "Jobs", "api/server.ts"]);
+    expect([...impactOn(back, level, fromFile).cards.keys()].sort()).toEqual(["n:jobs", "n:web"]);
+  });
+
   test("starts from one file as from its part, as the chart cannot tell which file is connected", () => {
     expect([lit("f:jobs/receipts.ts").cards, lit("f:mail/send.ts").cards, lit("f:api/queue.ts", "uses").cards]).toEqual([{ "n:api": 1, "n:web": 2 }, { "n:jobs": 1, "n:api": 2, "n:web": 3 }, { "n:jobs": 1, "n:mail": 2 }]);
   });

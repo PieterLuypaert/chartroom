@@ -6,13 +6,14 @@ export const impactOf = (chart, ref, options = {}) => straight(impactSteps(chart
 
 export const impactInSlices = (chart, ref, options, pause, sliceMs) => inSlices(impactSteps(chart, ref, options, sliceMs), pause);
 
-// A link the scan found joins files, one your Claude added joins two parts. The chart cannot tell which file in a part that one is about, so it counts for each of them.
+// A link the scan found joins files, one your Claude added joins two parts. The chart cannot tell which file in a part that one is about, so
+// it goes on from each of them. Those files are only assumed: one counts when a line of its own leads to it.
 function* impactSteps(chart, ref, { direction = "usedBy" } = {}, sliceMs) {
   const clock = sliceClock(sliceMs);
   const next = direction === "uses" ? chart.used : chart.users;
   const sources = sourcesOf(chart, ref);
-  const known = new Set(sources);
   const affected = new Map();
+  const passed = new Map();
   const groups = new Map();
   const around = new Map();
   const partsAround = (end) => {
@@ -20,27 +21,34 @@ function* impactSteps(chart, ref, { direction = "usedBy" } = {}, sliceMs) {
     if (!around.has(part)) around.set(part, lineage(chart, part).map((id) => `n:${id}`));
     return around.get(part);
   };
-  const startsAt = (end) => [[end, end], ...partsAround(end).filter((part) => part !== end && next.has(part)).map((part) => [part, end])];
-  for (const end of sources) for (const part of partsAround(end)) known.add(part);
-  let ring = [...sources].flatMap(startsAt);
+  const own = new Set([...sources].flatMap(partsAround));
+  const [walked, assumed] = [new Set(), new Set()];
+  const goOn = (ring, at, from, within = null) => {
+    if (!next.has(at) || walked.has(at) || (within && assumed.has(at))) return;
+    (within ? assumed : walked).add(at);
+    ring.push([at, from, within]);
+  };
+  const goOnFrom = (ring, end) => {
+    for (const at of [end, ...partsAround(end)]) goOn(ring, at, end);
+  };
+  let ring = [];
+  for (const end of sources) goOnFrom(ring, end);
   for (let steps = 1; ring.length; steps += 1) {
     const reached = [];
-    for (const [at, from] of ring) {
-      for (const one of next.get(at) ?? []) {
-        if (known.has(one.ref)) continue;
-        known.add(one.ref);
-        affected.set(one.ref, { steps, from, via: one.via });
-        reached.push(...startsAt(one.ref));
-        const part = partOfEnd(chart, one.ref);
-        const group = groups.get(part) ?? { steps, files: 0, refs: [] };
-        if (one.ref.startsWith("f:")) group.files += 1;
-        group.refs.push([one.ref, steps]);
-        groups.set(part, group);
-        for (const inside of sourcesOf(chart, one.ref)) {
-          if (known.has(inside)) continue;
-          known.add(inside);
-          reached.push([inside, one.ref]);
+    for (const [at, from, within] of ring) {
+      for (const one of next.get(at)) {
+        if (sources.has(one.ref) || affected.has(one.ref) || passed.has(one.ref) || (within && partsAround(one.ref).includes(within))) continue;
+        if (own.has(one.ref)) passed.set(one.ref, { from });
+        else {
+          affected.set(one.ref, { steps, from, via: one.via });
+          const part = partOfEnd(chart, one.ref);
+          const group = groups.get(part) ?? { steps, files: 0, refs: [] };
+          if (one.ref.startsWith("f:")) group.files += 1;
+          group.refs.push([one.ref, steps]);
+          groups.set(part, group);
         }
+        goOnFrom(reached, one.ref);
+        if (one.ref.startsWith("n:")) for (const inside of sourcesOf(chart, one.ref)) goOn(reached, inside, one.ref, one.ref);
       }
       if (clock.isDue()) {
         yield;
@@ -52,7 +60,7 @@ function* impactSteps(chart, ref, { direction = "usedBy" } = {}, sliceMs) {
   const sourceGroups = new Map();
   for (const end of sources) push(sourceGroups, partOfEnd(chart, end), end);
   const counts = { parts: groups.size, files: [...groups.values()].reduce((sum, group) => sum + group.files, 0) };
-  return { source: ref, direction, sources, affected, groups, sourceGroups, counts };
+  return { source: ref, direction, sources, affected, passed, groups, sourceGroups, counts };
 }
 
 const partOfEnd = (chart, end) => (end.startsWith("f:") ? chart.files.get(end.slice(2)).n : end.slice(2));
@@ -127,10 +135,7 @@ function endLabel(chart, end) {
 
 export function impactChain(chart, impact, ref) {
   const out = [];
-  for (let at = ref; at && out.length <= MAX_DEPTH * 64; at = impact.affected.get(at)?.from) {
-    out.push(endLabel(chart, at));
-    if (!impact.affected.has(at)) break;
-  }
+  for (let at = ref; at && out.length <= MAX_DEPTH * 64; at = (impact.affected.get(at) ?? impact.passed.get(at))?.from) out.push(endLabel(chart, at));
   return out;
 }
 
