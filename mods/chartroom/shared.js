@@ -47,3 +47,8 @@ export function placeInView({ folder, place, chartOn, isLeaving }) {
   const on = chartOn ?? null;
   return folder && isLeaving && on !== (place?.on ?? null) ? { cwd: folder, on, space: null } : place;
 }
+
+export function canDrawIn(panel) {
+  const place = placeInView(panel);
+  return Boolean(place?.cwd) && !place.on;
+}

@@ -7,7 +7,7 @@ import { cursorAfter, NO_ROW } from "./dropdown.js";
 import { isUnfinished } from "./drawing-model.js";
 import { waitFor } from "./lookout.js";
 import { levelsToCheck, NO_STEPS, stepsOn } from "./steps-model.js";
-import { MOD, baseName, isOpen, pauseOn, placeInView } from "./shared.js";
+import { MOD, baseName, canDrawIn, isOpen, pauseOn, placeInView } from "./shared.js";
 
 const WATCHED = /\/((chart|graph|progress)\.json|pid)$/;
 
@@ -29,6 +29,7 @@ export class Charting {
       if (shown() !== before || !isExplained) this.explainSoon(cx);
     }
     if (!place.cwd) return;
+    this.followDrawing(cx);
     const machine = place.on ?? null;
     const running = this.reads.get(machine);
     if (running) {
@@ -71,6 +72,40 @@ export class Charting {
     if (running) running.isStale = true;
   }
 
+  // A chart that is only left in view gives way once the terminal's machine answers.
+  whileInView() {
+    const { context, folder } = this;
+    const isLeft = placeInView(this) !== this.place;
+    return () => context === this.context && (!isLeft || (this.isLeaving && folder === this.folder));
+  }
+
+  // A drawing on this computer that is in view while the terminal's machine does not answer.
+  followDrawing(cx) {
+    const place = placeInView(this);
+    if (!this.isDrawing || place === this.place || place.on) return;
+    if (this.following) {
+      this.following.isStale = true;
+      return;
+    }
+    const own = { isStale: false };
+    const isInView = this.whileInView();
+    this.following = own;
+    cx.spawn(async (cx) => {
+      try {
+        const result = await exec("sh", ["-c", FIND_MAP, "find", place.cwd], { on: null });
+        if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for the chart ended with ${result.code}`);
+        const found = mapFrom(result.stdout);
+        if (isInView() && found.folder === place.cwd) await this.take(found, place, isInView, cx);
+      } catch (error) {
+        console.log(`chartroom: could not follow the drawing in ${place.cwd}: ${error.message ?? error}`);
+      } finally {
+        this.following = null;
+        if (own.isStale && isOpen()) this.followDrawing(cx);
+        cx.notify();
+      }
+    });
+  }
+
   async read(context, place, cx) {
     const result = await exec("sh", ["-c", FIND_MAP, "find", place.cwd], { on: place.on });
     if (context !== this.context) return;
@@ -83,18 +118,23 @@ export class Charting {
     if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for the chart ended with ${result.code}`);
     const found = mapFrom(result.stdout);
     if (this.folder && (found.folder !== this.folder || place.on !== this.chartOn)) {
-      Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isChecked: false, impact: null, explanation: null });
+      Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isChecked: false, impact: null, explanation: null, watched: null });
       this.impactAsked += 1;
+      this.watchCount += 1;
       this.leaveMenus(cx);
     }
-    Object.assign(this, { folder: found.folder, chartOn: place.on, isLeaving: false, kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing, error: "" });
+    Object.assign(this, { folder: found.folder, chartOn: place.on, isLeaving: false, error: "" });
     this.loadOwnAsks(cx);
     if (found.isDrawing || found.kind !== "none") this.big = null;
+    await this.take(found, place, () => context === this.context, cx);
+  }
+
+  async take(found, place, isInView, cx) {
+    Object.assign(this, { kind: found.kind, progress: found.progress, log: found.log, isDrawing: found.isDrawing });
     if (found.kind === "none") Object.assign(this, { chart: null, text: null, stamp: null });
-    else if (found.text === null) await this.readInParts(context, place, found, cx);
-    else if (found.text !== this.text) await this.show(found.text, found.stamp, context, cx);
-    if (context !== this.context) return;
-    this.watch(place, cx);
+    else if (found.text === null) await this.readInParts(place, found, isInView, cx);
+    else if (found.text !== this.text) await this.show(found.text, found.stamp, isInView, cx);
+    if (isInView()) this.watch(place, cx);
   }
 
   async close() {
@@ -111,7 +151,7 @@ export class Charting {
   }
 
   // exec hands back at most 8 MiB.
-  async readInParts(context, place, found, cx) {
+  async readInParts(place, found, isInView, cx) {
     if (found.stamp === this.stamp) return;
     const run = async ([command, ...args]) => {
       const result = await exec(command, args, { on: place.on });
@@ -119,12 +159,12 @@ export class Charting {
       return result.stdout;
     };
     const text = await chartInParts(run, found.folder, found.stamp, found.size);
-    if (context !== this.context) return;
+    if (!isInView()) return;
     if (text === null) this.readAgain();
-    else await this.show(text, found.stamp, context, cx);
+    else await this.show(text, found.stamp, isInView, cx);
   }
 
-  async show(text, stamp, context, cx) {
+  async show(text, stamp, isInView, cx) {
     const pause = pauseOn(cx);
     const chart = await readChartInSlices(text, pause).catch((error) => {
       throw new BrokenChart(error.message);
@@ -134,7 +174,7 @@ export class Charting {
       await levelInSlices(chart, focus, pause);
       await pause();
     }
-    if (context !== this.context) return;
+    if (!isInView()) return;
     this.chart = chart;
     this.text = text;
     this.stamp = stamp;
@@ -180,7 +220,9 @@ export class Charting {
       try {
         while (this.watchCount === count) {
           const paths = await watchFolder(dir);
-          if (this.watchCount === count && isOpen() && paths.some((path) => path === dir || WATCHED.test(path))) this.refresh(cx);
+          if (this.watchCount !== count || !isOpen() || !paths.some((path) => path === dir || WATCHED.test(path))) continue;
+          if (placeInView(this) === this.place) this.refresh(cx);
+          else this.followDrawing(cx);
         }
       } catch (error) {
         if (this.watchCount === count) this.watched = null;
@@ -230,12 +272,13 @@ export class Charting {
   }
 
   draw(cx, { isFresh = false, isAgreed = false } = {}) {
-    const place = this.place;
+    const place = placeInView(this);
     if (!place?.cwd || this.isDrawing || this.isStarting || (this.big && !isAgreed)) return;
     if (place.on) return notify({ title: "Chartroom", body: "Drawing a chart needs the project on this computer.", level: "warning" });
     const isUpdate = this.kind === "chartroom" && !isFresh;
     const isFirst = this.kind === "none" && !isUnfinished(this.progress);
-    const context = this.context;
+    const { context } = this;
+    const isInView = this.whileInView();
     const label = this.chart?.name;
     Object.assign(this, { isStarting: true, isAskingAgain: false, isOldChartShown: false });
     this.handle.focus();
@@ -254,7 +297,7 @@ export class Charting {
         const started = await exec("sh", ["-c", START_DRAW, "draw", folder, script, isUpdate ? "--update" : isFresh ? "--fresh" : ""]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || `starting it ended with ${started.code}`);
         waitFor({ kind: "chart", folder, label: label ?? baseName(folder), since });
-        if (this.context === context) {
+        if (isInView()) {
           Object.assign(this, { folder, chartOn: null, big: null, isDrawing: true, progress: { step: "scan", isUpdate, isFresh, done: 0, total: 0 } });
           this.watch(place, cx);
         }
@@ -286,7 +329,7 @@ export class Charting {
   }
 
   canDrawAgain() {
-    return this.kind === "chartroom" && Boolean(this.chart) && !this.isDrawing && !this.isStarting && !this.place?.on;
+    return this.kind === "chartroom" && Boolean(this.chart) && !this.isDrawing && !this.isStarting && canDrawIn(this);
   }
 
   openDrawMenu(isOpen, cx) {

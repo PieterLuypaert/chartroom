@@ -8,7 +8,7 @@ import { fromScratchWords } from "./find.js";
 import { againStrip, behindStrip, updateStrip } from "./drawing.js";
 import { undescribedIn } from "./drawing-model.js";
 import { NO_ROW } from "./dropdown.js";
-import { MOD, PINNED, PICKED, FOLDED_SETTING, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, IMPACT_WAY_SETTING, IMPACT_DIRECT_SETTING, ASK_MODEL, isOpen, location } from "./shared.js";
+import { MOD, PINNED, PICKED, FOLDED_SETTING, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, IMPACT_WAY_SETTING, IMPACT_DIRECT_SETTING, ASK_MODEL, canDrawIn, isOpen, location } from "./shared.js";
 import { Charting } from "./charting.js";
 import { Asking } from "./asking.js";
 import { Viewport } from "./viewport.js";
@@ -282,7 +282,7 @@ export default class Chartroom extends View {
         onDraw: (cx) => this.draw(cx, { isFresh: true }),
         onCancel: (cx) => this.dropAgain(cx),
       })))
-      .when(Boolean(view) && !this.isAskingAgain && !this.isDrawing && this.isBehind(), (el) => el.child(behindStrip({ t, changed: this.changed, undescribed: undescribedIn(this.chart, this.progress), isOwn: this.kind === "chartroom", onUpdate: (cx) => this.draw(cx) })))
+      .when(Boolean(view) && !this.isAskingAgain && !this.isDrawing && this.isBehind(), (el) => el.child(behindStrip({ t, changed: this.changed, undescribed: undescribedIn(this.chart, this.progress), isOwn: this.kind === "chartroom", onUpdate: canDrawIn(this) ? (cx) => this.draw(cx) : null })))
       .when(Boolean(view) && this.isAskingPage(), (el) => el.child(pageStrip({ t, words: this.pageAsked.words, onSave: (cx) => this.savePage(cx), onCancel: (cx) => this.dropPage(cx) })))
       .when(Boolean(view && this.savingPage), (el) => el.child(savingStrip({ t, saving: this.savingPage })))
       .when(Boolean(error), (el) => el.child(div().flex_none().px(16).py(6).text_size(12).line_height("17px").text_color(t.blocked).child(error)))

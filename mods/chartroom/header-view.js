@@ -6,7 +6,7 @@ import { projectList } from "./projects.js";
 import { drawMenu, endedWords } from "./drawing.js";
 import { isUnfinished, undescribedIn } from "./drawing-model.js";
 import { bigScreen, drawingScreen, endedScreen, firstScreen, lookingNote } from "./drawing-screen.js";
-import { BUTTON, ICONS, find, panel, isTab, baseName, location } from "./shared.js";
+import { BUTTON, ICONS, find, panel, isTab, baseName, canDrawIn, location, placeInView } from "./shared.js";
 
 const SHORT_HEADER = 420;
 // An image through the link install.sh makes draws; an SVG through it does not.
@@ -23,8 +23,8 @@ export class HeaderView {
       this.handle.focus();
       this.togglePicker(cx);
     };
-    if (this.isChecked && isUnfinished(progress)) return endedScreen({ t, size, progress, isShown: this.arePartsShown(cx), canDraw: !this.place.on, onDraw: (cx) => this.draw(cx), onPick });
-    const { place } = this;
+    if (this.isChecked && isUnfinished(progress)) return endedScreen({ t, size, progress, isShown: this.arePartsShown(cx), canDraw: canDrawIn(this), onDraw: (cx) => this.draw(cx), onPick });
+    const place = placeInView(this);
     if (place?.cwd && !this.isChecked) return lookingNote(t);
     return firstScreen({ t, size, name, place, reason: place?.cwd ? endedWords(progress, this.log) : "", isStarting: Boolean(this.isStarting), onDraw: (cx) => this.draw(cx), onPick });
   }
@@ -98,7 +98,7 @@ export class HeaderView {
   header(t, view) {
     const isWide = Boolean(view) && this.isWide();
     const isInside = isWide && view.level.focus !== null;
-    const canUpdate = Boolean(this.chart) && !this.isDrawing && !this.place?.on;
+    const canUpdate = Boolean(this.chart) && !this.isDrawing && canDrawIn(this);
     const isOwn = this.kind === "chartroom";
     return h_flex().h(42).flex_none().pl(8).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
       .child(this.homeButton(t, isInside))
