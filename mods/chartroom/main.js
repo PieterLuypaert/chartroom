@@ -207,7 +207,8 @@ export default class Chartroom extends View {
   moveTo(context, place) {
     this.endDive();
     this.keepSeen();
-    if (this.context) this.remember();
+    // A chart that is only left in view is not the one of this place.
+    if (this.context && !this.isLeaving) this.remember();
     const view = this.views.get(context);
     if (!this.isSameProject(place, view)) this.closeMenus();
     this.context = context;
@@ -232,7 +233,7 @@ export default class Chartroom extends View {
 
   viewNow() {
     return {
-      folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps, isSeen: this.isSeen, chartOn: this.chartOn, isLeaving: this.isLeaving,
+      folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps, isSeen: this.isSeen, chartOn: this.chartOn, isLeaving: false,
       chartVersion: this.chartVersion, layouts: this.layouts, plain: this.plain, zoom: this.zoom, pan: this.pan, room: this.roomNow(), changed: this.changed,
     };
   }

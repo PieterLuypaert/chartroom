@@ -1273,7 +1273,7 @@ describe("questions and explanations stay on the chart they are about", () => {
     const read = await late(FIND_MAP, async () => {
       pin(panel, HERE);
       await settle();
-      pin(panel, FERRY);
+      pin(panel, ["/code/lighthouse", null]);
       await settle();
       pin(panel, HERE);
     });
@@ -3323,6 +3323,31 @@ describe("a chart in view with the terminal on a machine that does not answer", 
       expect([tab.isHome, tab.chart?.name, tab.pinned.on, tab.focus, tab.error]).toEqual([false, "Tide tables", null, "api", ""]);
     });
   }
+
+  test("is the one you had in view on each visit, also after another project", async () => {
+    const panel = await left();
+    await goTo(panel, "s2");
+    expect([panel.chart.name, panel.error]).toEqual(["Ferry planner", ""]);
+    await goTo(panel, "s4");
+    expect([panel.chart.name, panel.error]).toEqual(["Ferry planner", "The chart could not be read: no route to host"]);
+    press(panel, "f");
+    expect(ran.at(-1)[1].props.project).toEqual({ folder: "/code/ferry", on: null, label: "Ferry planner" });
+    await goTo(panel, "s1");
+    expect([panel.chart.name, panel.focus, panel.error]).toEqual(["Tide tables", "api", ""]);
+  });
+
+  test("gives way to the chart of the machine itself, once that was read", async () => {
+    disk["/srv/beacon"] = { chart: chartOf("Beacon", 3) };
+    herdr.spaces().push({ id: "s5", name: "beacon", folder: "/srv/beacon", machine: "laptop", active: false, tabs: [{ id: "s5-terminal", active: true }] });
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    await goTo(panel, "s5");
+    await goTo(panel, "s2");
+    const { exec } = herdr;
+    herdr.exec = (command, args, options) => (options?.on === "laptop" ? Promise.reject(new Error("no route to laptop")) : exec(command, args, options));
+    await goTo(panel, "s5");
+    expect([panel.chart.name, panel.chartOn, panel.error]).toEqual(["Beacon", "laptop", "The chart could not be read: no route to laptop"]);
+  });
 
   test("is the one f opens, not the project you picked there", async () => {
     const panel = await ready();

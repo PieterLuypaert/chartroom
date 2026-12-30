@@ -125,7 +125,7 @@ export class Home {
     const place = this.where();
     const context = JSON.stringify(place);
     if (isLoaded) {
-      Object.assign(this, { context, place });
+      Object.assign(this, { context, place, isLeaving: false });
       this.backToSeen(one, cx);
     } else this.takeView(context, one);
     const view = this.views.get(context);
@@ -184,7 +184,7 @@ export class Home {
     store(PINNED, this.pinned);
     const to = this.where();
     const pinned = JSON.stringify(to);
-    if (this.folder && keyOf({ folder: this.folder, on: this.chartOn }) === keyOf(one)) Object.assign(this, { context: pinned, place: to });
+    if (this.folder && keyOf({ folder: this.folder, on: this.chartOn }) === keyOf(one)) Object.assign(this, { context: pinned, place: to, isLeaving: false });
     else this.takeView(pinned, one);
     if (this.opening === context) this.opening = pinned;
     if (this.drawFor === context) this.drawFor = pinned;
