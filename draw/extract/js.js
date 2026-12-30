@@ -15,11 +15,15 @@ export function extractJs(path, source) {
   for (const spec of typesInDocs(source)) if (!imports.some((one) => one.spec === spec)) imports.push({ spec, names: [] });
   const defs = all(/(?:^|\n)\s*export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|interface|type|enum)\s+([\w$]+)/g, text).map((m) => m[1]);
   const { routes, owners } = routesOn(text, { made, idAt });
+  const mounts = jsMounts(text, owners, idAt);
+  const areApart = made.length > 1 || made.some((one) => one.prefix) || mounts.some((one) => !one.spec && made.some(({ id }) => id === one.name));
   return {
-    imports, bindings, ...jsExports(text), defs: [...new Set(defs)], routes: [...lined(routes, text), ...nextRoutes(path, text)], requests: jsRequests(text, new Set(made.map((one) => one.name))),
-    mounts: jsMounts(text, owners, idAt), routers: new Map(made.map((one) => [one.id, ""])),
+    imports, bindings, ...jsExports(text), defs: [...new Set(defs)], routes: [...lined(areApart ? routes : routes.map(({ on, ...route }) => route), text), ...nextRoutes(path, text)], requests: jsRequests(text, new Set([...made.map((one) => one.name), ...mockedBy(bindings)])),
+    mounts, routers: new Map(made.map((one) => [one.id, one.prefix])),
   };
 }
+
+const mockedBy = (bindings) => [...bindings].filter(([, { spec }]) => /^msw(\/|$)/.test(spec)).map(([name]) => name);
 
 // TypeScript reads `@type {import("./types").Order}` in a doc comment as an import.
 const typesInDocs = (source) => all(/^\s*(?:\/\*)?\*.*@\w+\s*\{.*\bimport\(.*$/gm, source).flatMap(([line]) => all(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g, line).map((m) => m[1]));
@@ -59,7 +63,7 @@ function methodOfFetch(text, end) {
   return named.size === 1 && METHODS.includes(method) ? method : "ANY";
 }
 
-function jsRequests(text, made) {
+function jsRequests(text, answering) {
   const lineAt = lineFinder(text);
   const requests = [];
   const add = (m, methodOf) => {
@@ -68,6 +72,6 @@ function jsRequests(text, made) {
     if (url) requests.push({ m: methodOf(address.end), ...url, line: lineAt(m.index) });
   };
   for (const m of all(FETCHED, text)) add(m, (end) => methodOfFetch(text, end));
-  for (const m of all(ASKED, text)) if (!made.has(m[1])) add(m, () => m[2].toUpperCase());
+  for (const m of all(ASKED, text)) if (!answering.has(m[1])) add(m, () => m[2].toUpperCase());
   return requests;
 }

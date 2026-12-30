@@ -3,7 +3,7 @@ import { endOfHole, endOfQuoted, endOfRegex, endOfTemplate } from "./js-comments
 const HOLE = "${p}";
 const SPACE = /\s*/y;
 const PLUS = /\s*\+\s*/y;
-const VARIABLE = /(?:[\w$.?!]|\[[^\]]*\]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+/y;
+const VARIABLE = /(?:(?:new|await)\s+)*(?:[\w$.?!]|\[[^\]]*\]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+/y;
 const PYTHON_QUOTE = /([rbuf]{0,2})("""|'''|"|')/iy;
 
 const matchAt = (pattern, text, at) => {

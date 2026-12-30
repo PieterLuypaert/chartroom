@@ -25,11 +25,27 @@ describe("the method of a fetch", () => {
     }
   });
 
+  test("is GET with something made or awaited joined to its address", () => {
+    for (const [call, to] of [
+      ["fetch('/orders?' + new URLSearchParams(filter))", "GET /orders"], ["fetch('/orders?' + new URLSearchParams({ page: next(1) }).toString())", "GET /orders"],
+      ["fetch('/orders/' + await currentId())", "GET /orders/:id"], ["fetch('/orders/' + (await current()).id)", "GET /orders/:id"], ["fetch(await base() + '/orders')", "GET /orders"],
+    ]) expect([call, answers(call)]).toEqual([call, [`server.ts ${to}`]]);
+    expect(asks("fetch('/orders/' + await currentId(), { method: 'DELETE' });")).toEqual(["DELETE /orders/:p"]);
+    expect(asks("fetch('/orders/' + newest);")).toEqual(["GET /orders/:p"]);
+  });
+
   test("counts as any when it is a variable or can come from one", () => {
     for (const options of ["{ method }", "{ method: verb }", "{ method: isNew ? 'POST' : 'PUT' }", "options", "{ ...options }", "isNew ? { method: 'POST' } : { method: 'PUT' }", "{ method: 'HEAD' }"]) {
       expect([options, asks(`fetch('/orders', ${options})`)]).toEqual([options, ["ANY /orders"]]);
     }
   });
+});
+
+test("a stand-in of Mock Service Worker asks for nothing, another http still does", () => {
+  const mocks = "http.get('/orders', () => HttpResponse.json([]));\nhttp.post('/orders', make);\n";
+  for (const from of ["import { http, HttpResponse } from 'msw';", "import { HttpResponse, http } from 'msw/core';", "const { http } = require('msw');"]) expect([from, asks(`${from}\n${mocks}`)]).toEqual([from, []]);
+  for (const from of ["import { http } from './http';", "import http from 'axios';", "constructor(private http: HttpClient) {}"]) expect([from, asks(`${from}\n${mocks}`)]).toEqual([from, ["GET /orders", "POST /orders"]]);
+  expect(asks(`import { http } from 'msw';\nimport axios from 'axios';\n${mocks}axios.get('/orders');`)).toEqual(["GET /orders"]);
 });
 
 describe("the address of a request", () => {
@@ -55,7 +71,7 @@ describe("the address of a request", () => {
   });
 
   test("is none for a request that is only a variable", () => {
-    for (const call of ["axios.get(url)", "fetch(url, { method: 'POST' })", "axios.get(base + path)", "fetch(new Request('/orders'))", "axios.get('')", "fetch(`${url}`)", "http.get(key + 'x')"]) expect([call, asks(call)]).toEqual([call, []]);
+    for (const call of ["axios.get(url)", "fetch(url, { method: 'POST' })", "axios.get(base + path)", "fetch(new Request('/orders'))", "fetch(await url())", "axios.get('')", "fetch(`${url}`)", "http.get(key + 'x')"]) expect([call, asks(call)]).toEqual([call, []]);
     for (const call of ["requests.get(url)", "requests.get(base + path)", "client.get(key)", "session.get('key')"]) expect([call, asks(call, "a.py")]).toEqual([call, []]);
   });
 

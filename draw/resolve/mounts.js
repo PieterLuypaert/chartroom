@@ -7,7 +7,7 @@ const isTest = (file) => Boolean(file.tests?.length) || TEST.test(file.path);
 const routerIn = (file, name) => (file.routers?.size > 1 && file.routers.has(name) ? name : null);
 const bindingOf = (file, name) => file.bindings?.get(name) ?? file.imports.find((one) => one.names.includes(name));
 
-// The router a name leads to: { file, router }, where no router means any in that file.
+// The router a name leads to: { file, router, isMade }, where no router means any in that file, and isMade that it is one for certain.
 function leadsTo({ byPath, resolve }, file, { spec, name = "*" }, member, depth) {
   const paths = resolve(file, spec, /^(\*|default)$/.test(name) ? [] : [name]).files;
   // Python: from app.routers import orders takes a module, from .orders import router a name in one.
@@ -22,9 +22,10 @@ function routerCalled(around, file, wanted, depth) {
   const given = file.exported?.get(wanted) ?? (wanted === "*" ? file.exported?.get("default") : null);
   if (given?.spec) return leadsTo(around, file, given, null, depth);
   const local = given?.local ?? wanted;
-  if (file.routers?.has(local)) return [{ file, router: routerIn(file, local) }];
+  if (file.routers?.has(local)) return [{ file, router: routerIn(file, local), isMade: true }];
   const bound = file.bindings?.get(local);
-  if (bound) return leadsTo(around, file, bound, null, depth);
+  // What a call gives is this file's own when the file puts its endpoints on it.
+  if (bound && !(bound.isCalled && file.routes.length)) return leadsTo(around, file, bound, null, depth);
   for (const spec of given ? [] : file.passes ?? []) {
     for (const path of around.resolve(file, spec, []).files) {
       const passed = around.byPath.get(path);
@@ -37,11 +38,12 @@ function routerCalled(around, file, wanted, depth) {
 function mountsOf(files, around) {
   const mounts = [];
   for (const file of files) {
-    for (const { prefix, name, member = null, spec, on = null } of file.mounts ?? []) {
+    for (const { prefix, name, member = null, spec, on = null, mustBeRouter = false } of file.mounts ?? []) {
       const add = (to) => {
+        if (mustBeRouter && !to.isMade) return;
         if (to.file !== file || (to.router && to.router !== on)) mounts.push({ from: { file, router: on }, to, prefix, isTest: isTest(file) });
       };
-      if (!spec && routerIn(file, name)) add({ file, router: name });
+      if (!spec && file.routers?.has(name)) add({ file, router: name, isMade: true });
       else {
         const bound = spec ? { spec } : bindingOf(file, name);
         if (bound) for (const to of leadsTo(around, file, { spec: bound.spec, name: bound.name ?? (bound.names ? name : "*") }, member, 0)) add(to);
@@ -55,7 +57,7 @@ function mountsOf(files, around) {
 export function prefixesOf(files, resolve) {
   const byPath = new Map(files.map((file) => [file.path, file]));
   const mounts = Map.groupBy(mountsOf(files, { byPath, resolve }), (one) => one.to.file);
-  const ownOf = (file, router) => (file.routers?.size > 1 ? file.routers.get(router) ?? "" : file.prefix ?? "");
+  const ownOf = (file, router) => file.routers?.get(router) || (file.routers?.size > 1 ? "" : file.prefix ?? "");
   const pathsOf = (file, router, seen) => {
     if (seen.includes(`${file.path} ${router}`)) return [];
     const all = (mounts.get(file) ?? []).filter(({ to }) => !to.router || to.router === router);

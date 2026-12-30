@@ -621,16 +621,19 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   file imports as one, except the top of the repository), and each name after `import` to the module it names,
   else to the package; JS/TS is read without its comments
   (`js-comments.js`, which leaves every line its number), save the `import("./types")` of a type in a doc comment; its
-  routers are `app`, `router` and the like, and whatever a file makes with `Router()`, `express()`, `fastify()` or
-  `new Hono()`, each under every path it is mounted at (`mounts.js`), by the name it has there (`import { router as orders }`,
+  routers are `app`, `router` and the like, and whatever a file makes with `Router()`, `express()`, `fastify()`,
+  `new Hono()` or `require("express-promise-router")()`, each under the path it is made with (Koa's `prefix`, Hono's `basePath()`) and
+  every path it is mounted at (`mounts.js`), in its own file too, by the name it has there (`import { router as orders }`,
   `const { orders } = require(…)`, `orders.router`), through the files that pass it on, or with `require` in place, on a router that is
-  mounted itself too, in FastAPI and Flask as well; a mount in a test counts only when there is no other; their calls are followed along a chain
+  mounted itself too, in FastAPI and Flask as well; without a path (`router.use(orders)`) and beside other handlers
+  (`app.use("/orders", auth, orders, onError)`) only what is known to be made as a router counts, save the last after a path, which may be a guess
+  (`mustBeRouter`, `isMade`); a mount in a test counts only when there is no other; their calls are followed along a chain
   (`router.route("/").get(all).post(create)`, `new Hono().get(…).post(…)`, `js-routers.js`); Python, Go and PHP are read without their
   comments too (`comments.js`), save Symfony's `@Route` in a doc comment; a Go route stands under the `Group("/orders")` it is made on,
   within one function or on a field such as `s.api`; what is joined to a path
   (`"/orders/" + id`) counts as a variable part, as in a template, and in Python as in JS/TS (`address.js`); a base before the path
   (`API_URL + "/orders"`) and a variable right after a name (`/orders${query}`) are left out; a `fetch` that names no method is a
-  GET, and one whose method can come from a variable any; web requests matched to the endpoints that answer them,
+  GET, and one whose method can come from a variable any; `http` from `msw` asks for nothing; web requests matched to the endpoints that answer them,
   a variable part to a parameter before a fixed part (`/orders/${id}` is `/orders/:id`, not `/orders/stats`),
   a Rails app's (a folder with `config/application.rb`) read from its `config/routes.rb`: verbs and `match ... via:` with
   `to:` or `=>`, `root`, `resources` (`index` to `destroy`, `update` as `PATCH` and `PUT`) and `resource` (no `index`,

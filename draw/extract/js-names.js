@@ -3,7 +3,7 @@ import { all } from "./text.js";
 const REQUIRED = String.raw`require\(\s*['"]([^'"\n]+)['"]\s*\)(?:\.([\w$]+))?`;
 const END = String.raw`\s*(?:[;,\n]|$)`;
 const IMPORTED = /(?:^|[;\n])\s*import\s+(?:type\s+)?([\w*{}\s,$]+?)\s+from\s+['"]([^'"]+)['"]/g;
-const BOUND = new RegExp(String.raw`\b(?:const|let|var)\s+(?:([\w$]+)|\{([^{}]*)\})\s*=\s*${REQUIRED}`, "g");
+const BOUND = new RegExp(String.raw`\b(?:const|let|var)\s+(?:([\w$]+)|\{([^{}]*)\})\s*=\s*${REQUIRED}(\s*\()?`, "g");
 
 const partsIn = (braces, as) => braces.split(",").map((part) => part.trim().replace(/^type\s+/, "").replace(/\s*=[\s\S]*$/, "").split(as)).filter((names) => names.every((name) => /^[\w$]+$/.test(name))).map(([name, local = name]) => ({ name, local }));
 
@@ -14,11 +14,12 @@ function partsOfImport(clause) {
 }
 
 // What each import brings, and what the names it brings are called here: { name, spec } is another file's name for it.
+// With isCalled it is what a call to that gives.
 export function jsImports(text) {
   const imports = [];
   const bindings = new Map();
   const add = (spec, parts, names) => {
-    for (const { name, local } of parts) bindings.set(local, { spec, name });
+    for (const { local, ...from } of parts) bindings.set(local, { spec, ...from });
     imports.push({ spec, names });
   };
   for (const m of all(IMPORTED, text)) {
@@ -29,7 +30,7 @@ export function jsImports(text) {
   for (const m of all(/(?:^|[;\n])\s*export\s+(?:type\s+)?(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s+from\s+['"]([^'"]+)['"]/g, text)) add(m[1], [], []);
   const bound = new Set();
   for (const m of all(BOUND, text)) {
-    const parts = m[1] ? [{ name: m[4] ?? "*", local: m[1] }] : partsIn(m[2], /\s*:\s*/);
+    const parts = m[1] ? [{ name: m[4] ?? "*", local: m[1], ...(m[5] && { isCalled: true }) }] : partsIn(m[2], /\s*:\s*/);
     add(m[3], parts, m[1] ? [m[1]] : parts.map((one) => one.name));
     bound.add(m[3]);
   }
