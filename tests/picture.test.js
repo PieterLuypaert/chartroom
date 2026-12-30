@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { layOutLevels } from "../draw/lay.js";
 import { impactOf, impactOn } from "../mods/chartroom/impact-model.js";
+import { nameOn } from "../mods/chartroom/card-names.js";
 import { elkLevel, fromElk } from "../mods/chartroom/layout.js";
 import { levelOf } from "../mods/chartroom/level-model.js";
 import { widthOf } from "../mods/chartroom/letters.js";
@@ -204,6 +205,32 @@ describe("what goes into it", () => {
     expect(cut).toMatch(/^A very.*…$/);
     expect(widthOf(cut, 13)).toBeLessThanOrEqual(80);
     expect(fitted("🌊🌊🌊🌊🌊🌊", 40, 13)).toBe("🌊🌊…");
+  });
+
+  // How wide the widest of San Francisco, Helvetica Neue, Arial and Inter writes them at 13px.
+  const WIDEST = {
+    Cyrillic: { "Аутентификация": 109, "пользователей": 98, "Щит и ширма журнала": 147, "Подписки и платежи": 135 },
+    Greek: { "Πληρωμές πελατών": 123, "Ωράριο δρομολογίων": 133 },
+    Latin: { Authentication: 91 },
+  };
+  for (const [alphabet, names] of Object.entries(WIDEST)) {
+    test(`takes ${alphabet} letters about as wide as they are, so a name that fits is written whole`, () => {
+      for (const [name, width] of Object.entries(names)) {
+        expect(fitted(name, width * 1.06, 13)).toBe(name);
+        expect(widthOf(name, 13)).toBeGreaterThan(width * 0.96);
+      }
+    });
+  }
+
+  test("writes a name in Cyrillic or Greek whole on its card, and keeps one in Chinese, Japanese or Korean inside it", () => {
+    const at = (label) => nameOn({ label, isOpenable: false }, 218, false);
+    const room = 218 - 57;
+    for (const label of ["Аутентификация пользователей", "Επεξεργασία παραγγελιών"]) expect([at(label).lines.join(" "), at(label).isCut]).toEqual([label, false]);
+    for (const label of ["潮汐時刻表和港口清單的頁面與設定", "港の船と潮の時刻表の画面と設定", "항구의배와조수시간표화면과설정"]) {
+      expect(at(label).isCut).toBe(true);
+      const written = fitted(label, room, 13);
+      expect([written.endsWith("…"), Array.from(written).length - 1 <= room / 13]).toEqual([true, true]);
+    }
   });
 
   test("wraps a summary between words, and cuts a word longer than a line", () => {
