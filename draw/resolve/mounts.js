@@ -38,10 +38,10 @@ function routerCalled(around, file, wanted, depth) {
 function mountsOf(files, around) {
   const mounts = [];
   for (const file of files) {
-    for (const { prefix, name, member = null, spec, on = null, mustBeRouter = false } of file.mounts ?? []) {
+    for (const { prefix, name, member = null, spec, on = null, mustBeRouter = false, isInstead = false } of file.mounts ?? []) {
       const add = (to) => {
         if (mustBeRouter && !to.isMade) return;
-        if (to.file !== file || (to.router && to.router !== on)) mounts.push({ from: { file, router: on }, to, prefix, isTest: isTest(file) });
+        if (to.file !== file || (to.router && to.router !== on)) mounts.push({ from: { file, router: on }, to, prefix, isInstead, isTest: isTest(file) });
       };
       if (!spec && file.routers?.has(name)) add({ file, router: name, isMade: true });
       else {
@@ -62,13 +62,14 @@ export function prefixesOf(files, resolve) {
     if (seen.includes(`${file.path} ${router}`)) return [];
     const all = (mounts.get(file) ?? []).filter(({ to }) => !to.router || to.router === router);
     const counted = all.some((one) => !one.isTest) ? all.filter((one) => !one.isTest) : all;
-    const found = counted.flatMap(({ from, prefix }) => pathsOf(from.file, from.router, [...seen, `${file.path} ${router}`]).map((path) => joinUrl(path, from.router ? ownOf(from.file, from.router) : "", prefix)));
-    return found.length ? found : [""];
+    const own = router || !seen.length ? ownOf(file, router) : "";
+    const found = counted.flatMap(({ from, prefix, isInstead }) => pathsOf(from.file, from.router, [...seen, `${file.path} ${router}`]).map((path) => joinUrl(path, prefix, isInstead ? "" : own)));
+    return found.length ? found : [joinUrl(own)];
   };
   const known = new Map();
   return (file, router = null) => {
     const key = `${file.path} ${router}`;
-    if (!known.has(key)) known.set(key, [...new Set(pathsOf(file, router, []).map((path) => joinUrl(path, ownOf(file, router))))]);
+    if (!known.has(key)) known.set(key, [...new Set(pathsOf(file, router, []))]);
     return known.get(key);
   };
 }

@@ -77,6 +77,6 @@ describe("extract", () => {
       .toEqual([{ prefix: "/api/orders", name: "auth", mustBeRouter: true }, { prefix: "/api/orders", name: "orders" }, { prefix: "/v2", name: "v2", member: "app" }, { prefix: "/users", name: "users" }]);
     expect(extract("app/routes/orders.py", 'router = APIRouter(tags=["orders"], prefix="/orders")\n').prefix).toBe("/orders");
     expect(extract("app/main.py", 'app.include_router(orders.router, prefix="/api")\napp.register_blueprint(shop.bp, url_prefix="/shop")\n').mounts)
-      .toEqual([{ prefix: "/api", name: "orders", member: "router" }, { prefix: "/shop", name: "shop", member: "bp" }]);
+      .toEqual([{ prefix: "/api", name: "orders", member: "router" }, { prefix: "/shop", name: "shop", member: "bp", isInstead: true }]);
   });
 });

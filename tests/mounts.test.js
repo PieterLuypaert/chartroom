@@ -121,6 +121,32 @@ test("a router made by a file that is required and called at once has the path i
   expect(read({ ...passed, "routes/orders.ts": "module.exports = (db) => {\n  router.get('/', all);\n  router.get('/:id', one);\n};\n", "web.ts": WEB })).toEqual(FOUND);
 });
 
+describe("a blueprint in Flask", () => {
+  const at = (own, given, more = {}) => read({
+    "app/__init__.py": `from flask import Flask\ndef create_app():\n    app = Flask(__name__)\n    from .orders import bp as orders_bp\n    app.register_blueprint(orders_bp${given})\n    return app\n`,
+    "app/orders.py": `from flask import Blueprint\nbp = Blueprint('orders', __name__${own})\n@bp.route('/<int:id>')\ndef one(id): ...\n`,
+    ...more,
+  }).routes;
+
+  test("has the path it is registered at instead of its own, which it keeps without one", () => {
+    expect(at(", url_prefix='/orders'", ", url_prefix='/api/v1/orders'")).toEqual(["GET /api/v1/orders/:id"]);
+    expect(at(", url_prefix='/orders'", "")).toEqual(["GET /orders/:id"]);
+    expect(at("", ", url_prefix='/orders'")).toEqual(["GET /orders/:id"]);
+    expect(at(", url_prefix='/orders'", ", url_prefix='/'")).toEqual(["GET /:id"]);
+    expect(at(", url_prefix='/orders'", ", url_prefix=''")).toEqual(["GET /:id"]);
+    expect(at(", url_prefix='/orders'", ", name='shop'")).toEqual(["GET /orders/:id"]);
+  });
+
+  test("has the path of the blueprint it is registered on before that", () => {
+    const api = (given, more = "") => read({
+      "app.py": `from api import api\napp = Flask(__name__)\napp.register_blueprint(api${more})\n`,
+      "api.py": `from orders import bp\napi = Blueprint('api', __name__, url_prefix='/api')\napi.register_blueprint(bp${given})\n`,
+      "orders.py": "bp = Blueprint('orders', __name__, url_prefix='/orders')\n@bp.route('/<int:id>')\ndef one(id): ...\n",
+    }).routes;
+    expect([api(""), api(", url_prefix='/shop'"), api("", ", url_prefix='/v2'")]).toEqual([["GET /api/orders/:id"], ["GET /api/shop/:id"], ["GET /v2/orders/:id"]]);
+  });
+});
+
 describe("a router passed on by an index file", () => {
   const app = "import { ordersRouter } from './routes';\napp.use('/api/orders', ordersRouter);";
   test("has the path the index file is mounted with", () => {

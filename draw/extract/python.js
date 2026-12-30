@@ -38,6 +38,8 @@ export function extractPython(_path, source) {
 }
 
 const prefixIn = (text, from) => /\b(?:url_)?prefix\s*=\s*['"](\/[^'"]*)['"]/.exec(argumentsAfter(text, from)?.outer ?? "")?.[1] ?? "";
+// Flask takes the url_prefix of register_blueprint, an empty one too, instead of the blueprint's own.
+const isGiven = (text, from) => /\burl_prefix\s*=\s*['"]/.test(argumentsAfter(text, from)?.outer ?? "");
 const lineBefore = (text, index) => text.slice(text.lastIndexOf("\n", index - 1) + 1, index);
 
 function routersMade(text) {
@@ -48,9 +50,10 @@ function routersMade(text) {
 }
 
 function mountsIn(text, idAt) {
-  return all(/\.(?:include_router|register_blueprint)\(\s*(\w+)(?:\.(\w+))?[\w.]*/g, text).map((m) => {
+  return all(/\.(include_router|register_blueprint)\(\s*(\w+)(?:\.(\w+))?[\w.]*/g, text).map((m) => {
     const on = idAt(/(?<![\w.])\w+$/.exec(lineBefore(text, m.index))?.[0], m.index);
-    const own = m[2] ? undefined : idAt(m[1], m.index);
-    return { prefix: prefixIn(text, m.index + m[0].length), name: own ?? m[1], ...(m[2] && { member: m[2] }), ...(on && { on }) };
+    const own = m[3] ? undefined : idAt(m[2], m.index);
+    const isInstead = m[1] === "register_blueprint" && isGiven(text, m.index + m[0].length);
+    return { prefix: prefixIn(text, m.index + m[0].length), name: own ?? m[2], ...(m[3] && { member: m[3] }), ...(on && { on }), ...(isInstead && { isInstead }) };
   });
 }
