@@ -52,6 +52,59 @@ describe("Go's routes", () => {
   });
 });
 
+describe("Go's routes in chi and gorilla/mux", () => {
+  test("stand under the Route they are written in, also one inside another", () => {
+    const server = `func main() {
+	r := chi.NewRouter()
+	r.Get("/", index)
+	r.Route("/orders", func(r chi.Router) {
+		r.Use(paged("}"))
+		r.Get("/", list)
+		r.With(auth, limit("(")).Post("/", create)
+		r.Route("/{orderID}", func(one chi.Router) {
+			one.Get("/", get)
+			one.Delete("/lines/{line:[0-9]+}", remove)
+			r.Put("/all", all)
+		})
+		r.Group(func(admin chi.Router) {
+			admin.Get("/refunds", refunds)
+		})
+	})
+	r.With(auth).Route("/users", func(users chi.Router) {
+		users.Get("/", people)
+	})
+	r.Get("/health", ok)
+}
+func Other(r chi.Router) {
+	r.Get("/ports", ports)
+}
+`;
+    const { routes, http } = read({ "main.go": server, "web.ts": "fetch('/orders'); fetch(`/orders/${id}`); fetch('/users'); fetch('/orders', { method: 'POST' });" });
+    expect(routes).toEqual(["GET /", "GET /orders", "POST /orders", "GET /orders/:orderID", "DELETE /orders/:orderID/lines/:line", "PUT /orders/all", "GET /orders/refunds", "GET /users", "GET /health", "GET /ports"]);
+    expect(http).toEqual(["main.go GET /orders, GET /orders/:orderID, GET /users, POST /orders"]);
+  });
+
+  test("have the path of their Subrouter, and the methods they are given", () => {
+    const server = `func main() {
+	r := mux.NewRouter()
+	api := r.PathPrefix("/api/v1").Subrouter()
+	api.Use(auth)
+	api.HandleFunc("/orders", orders.List).Methods("GET")
+	api.HandleFunc("/orders/{id}", orders.One(")")).Name("one").Methods("GET", http.MethodDelete, "OPTIONS")
+	admin := api.PathPrefix("/admin").Schemes("https").Subrouter()
+	admin.Handle("", handlers.Page()).Methods(http.MethodPost)
+	r.HandleFunc("/health", ok)
+	r.HandleFunc("GET /ready", ok)
+}
+`;
+    const { routes, http } = read({ "main.go": server, "web.ts": "fetch('/api/v1/orders'); axios.delete(`/api/v1/orders/${id}`);" });
+    expect(routes).toEqual(["GET /api/v1/orders", "GET /api/v1/orders/{id}", "DELETE /api/v1/orders/{id}", "POST /api/v1/admin", "ANY /health", "GET /ready"]);
+    expect(http).toEqual(["main.go GET /api/v1/orders, DELETE /api/v1/orders/{id}"]);
+    expect(extract("main.go", server).routes.map((route) => route.line)).toEqual([5, 6, 6, 8, 9, 10]);
+  });
+
+});
+
 describe("Express and Hono routes", () => {
   const mountedAt = (code, name = "orders") => read({ "server.ts": `import ${name} from './routes/${name}';\nconst app = express();\napp.use('/api/${name}', ${name});\n`, [`routes/${name}.ts`]: `${code}\nexport default ${name};\n` }).routes;
 
