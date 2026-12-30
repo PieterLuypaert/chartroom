@@ -6,6 +6,13 @@ const PLUS = /\s*\+\s*/y;
 const VARIABLE = /(?:(?:new|await)\s+)*(?:[\w$.?!]|\[[^\]]*\]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+/y;
 const PYTHON_QUOTE = /([rbuf]{0,2})("""|'''|"|')/iy;
 
+// Every call in a file asks for the ends of the same template strings.
+let last = { text: null, ends: null };
+const endsIn = (text) => {
+  if (last.text !== text) last = { text, ends: new Map() };
+  return last.ends;
+};
+
 const matchAt = (pattern, text, at) => {
   pattern.lastIndex = at;
   return pattern.exec(text);
@@ -36,13 +43,14 @@ export function jsStringAt(text, at) {
 }
 
 function templateAt(text, start) {
-  const end = endOfTemplate(text, start);
+  const ends = endsIn(text);
+  const end = endOfTemplate(text, start, ends);
   if (end === start + 1) return null;
   let words = "";
   for (let at = start + 1; at < end - 1; at += 1) {
     if (text[at] === "$" && text[at + 1] === "{") {
       words += HOLE;
-      at = endOfHole(text, at + 2) - 1;
+      at = endOfHole(text, at + 2, ends) - 1;
     } else words += text[at];
   }
   return { words, end };
@@ -68,7 +76,7 @@ export function pythonStringAt(text, start) {
 
 const endOfPiece = (text, at) => {
   const char = text[at];
-  if (char === "`") return endOfTemplate(text, at);
+  if (char === "`") return endOfTemplate(text, at, endsIn(text));
   if (char === '"' || char === "'") return endOfQuoted(text, at);
   return char === "/" ? endOfRegex(text, at) : at + 1;
 };

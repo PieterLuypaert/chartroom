@@ -45,6 +45,11 @@ describe("comments in JavaScript and TypeScript", () => {
   });
 });
 
+test("template strings that are never closed do not hold up the reading, however deep they go", () => {
+  const found = extract("app.ts", `import { a } from "./a";\nfetch("/orders");\n${"fetch(`/x/${".repeat(300)}`);
+  expect([found.imports.map((one) => one.spec), found.requests[0]?.path]).toEqual([["./a"], "/orders"]);
+});
+
 test("what a require or an import takes is named as the other file calls it", () => {
   const names = (code) => extract("a.js", code).imports;
   expect(names("const { pay, refund: giveBack, total = 0 } = require('./pay');\nconst db = require('../db');\nconst log = require('./log').debug;\nrequire('./setup');\n")).toEqual([{ spec: "./pay", names: ["pay", "refund", "total"] }, { spec: "../db", names: ["db"] }, { spec: "./log", names: ["log"] }, { spec: "./setup", names: [] }]);
