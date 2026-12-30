@@ -618,19 +618,24 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   around it): its `src/`, itself or its `app/`, and `src/lib/` for `$lib`, else to nothing; for Python, a relative import leads to
   exactly the file it names, another to the nearest file of that name (first below a folder around the importing file), a
   bare name only to a file in a folder around it or in a `src` there (not in a package, which is a folder with an `__init__.py` that some
-  file imports as one, except the top of the repository), and each name after `import` to the module it names,
+  file imports as one, or a folder without one that a file other than a test takes a module from by its full name, `app.core.config`,
+  except the top of the repository), and each name after `import` to the module it names,
   else to the package; JS/TS is read without its comments
-  (`js-comments.js`, which leaves every line its number), save the `import("./types")` of a type in a doc comment; its
+  (`js-comments.js`, which leaves every line its number), save the `import("./types")` of a type in a doc comment, and without
+  the words of a template string that is no address (`js-samples.js`; the code in `${…}` stays); its
   routers are `app`, `router` and the like, and whatever a file makes with `Router()`, `express()`, `fastify()`,
   `new Hono()` or `require("express-promise-router")()`, each under the path it is made with (Koa's `prefix`, Hono's `basePath()`) and
   every path it is mounted at (`mounts.js`), in its own file too, by the name it has there (`import { router as orders }`,
   `const { orders } = require(…)`, `orders.router`), through the files that pass it on, or with `require` in place, on a router that is
-  mounted itself too, in FastAPI and Flask as well; without a path (`router.use(orders)`) and beside other handlers
+  mounted itself too, in FastAPI and Flask as well, where a route has the path of the router it is written on also when another file makes that
+  (`from app.orders import bp`), and Flask's `register_blueprint(url_prefix=…)` replaces the blueprint's own; without a path (`router.use(orders)`) and beside other handlers
   (`app.use("/orders", auth, orders, onError)`) only what is known to be made as a router counts, save the last after a path, which may be a guess
   (`mustBeRouter`, `isMade`); a mount in a test counts only when there is no other; their calls are followed along a chain
   (`router.route("/").get(all).post(create)`, `new Hono().get(…).post(…)`, `js-routers.js`); Python, Go and PHP are read without their
-  comments too (`comments.js`), save Symfony's `@Route` in a doc comment; a Go route stands under the `Group("/orders")` it is made on,
-  within one function or on a field such as `s.api`; what is joined to a path
+  comments too (`comments.js`), save Symfony's `@Route` in a doc comment, and Python without its docstrings and other texts of more lines; a Go route
+  stands under the `Group("/orders")` or gorilla's `PathPrefix("/orders").Subrouter()` it is made on, within one function or on a field such as
+  `s.api`, and under each chi `Route("/orders", func(r chi.Router) {…})` it is written in, a `HandleFunc` has the methods of its `.Methods(…)`, and what is
+  called on the result of another call (`client.R().Get("/orders")`) is a route only with a handler after its path (`go-routes.js`); what is joined to a path
   (`"/orders/" + id`) counts as a variable part, as in a template, and in Python as in JS/TS (`address.js`); a base before the path
   (`API_URL + "/orders"`) and a variable right after a name (`/orders${query}`) are left out; a `fetch` that names no method is a
   GET, and one whose method can come from a variable any; `http` from `msw` asks for nothing; web requests matched to the endpoints that answer them,

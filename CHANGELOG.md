@@ -119,6 +119,11 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - Endpoints show the path a router is made with: `prefix` in Koa, `basePath` in Hono, and `register(require("…"), { prefix })` in Fastify.
 - A `fetch` with `new URLSearchParams(…)` or `await …` joined to its address leads to the endpoint that reads, not to one that writes.
 - Mocked requests of Mock Service Worker draw no lines to the server.
+- The endpoints of a Flask blueprint that is made in one file and has its routes in another, as in `auth/__init__.py` and `auth/routes.py`, stand under the path of that blueprint. They stood there without it. The same goes for a FastAPI router.
+- A path given to `register_blueprint` in Flask takes the place of the blueprint's own path. The chart showed the two after each other.
+- `import logging` or `import redis` in a Python package without an `__init__.py` no longer draws a line to a file of that name beside it.
+- Go endpoints written inside chi's `Route`, or on gorilla/mux's `Subrouter`, have their whole path, and `HandleFunc(…).Methods("GET")` shows its method. A request that a Go client makes, such as `client.R().Post("/refunds")`, no longer counts as an endpoint.
+- Sample code in a Python docstring or a JavaScript template string gives no endpoints, imports or requests.
 
 ## [1.5.0] - 2026-12-24
 
