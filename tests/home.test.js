@@ -3028,6 +3028,34 @@ describe("a machine that does not answer", () => {
   });
 });
 
+describe("a card whose machine takes its time", () => {
+  test("keeps the spinner while it opens, also when you press an arrow key", async () => {
+    herdr.spaces().push({ id: "s4", name: "dock", folder: "/srv/dock", machine: "slow", active: false, tabs: [{ id: "s4-terminal", active: true }] });
+    disk["/srv/dock"] = { chart: chartOf("Dock", 4) };
+    const { exec } = herdr;
+    let answer;
+    const waiting = new Promise((resolve) => (answer = resolve));
+    herdr.exec = async (command, args, options) => {
+      if (args[1] === FIND_MAP && options?.on === "slow") await waiting;
+      return exec(command, args, options);
+    };
+    const panel = await ready();
+    const spinning = () => allIn(panel.render(cx)).filter((one) => called(one, "id")[0]?.[0]?.startsWith("home-") && called(one, "border_1").length && allIn(one).some((part) => called(part, "spin").length)).map((one) => wordsIn(one)[0]);
+    click(panel.render(cx), "home-slow:/srv/dock", cx);
+    await settle();
+    expect([picked(panel), spinning()]).toEqual(["Dock", ["Dock"]]);
+    press(panel, "left");
+    expect(picked(panel)).not.toBe("Dock");
+    expect(spinning()).toEqual(["Dock"]);
+    answer();
+    await settle();
+    expect([panel.isHome, panel.chart.name]).toEqual([false, "Dock"]);
+    press(panel, "h");
+    await settle();
+    expect(spinning()).toEqual([]);
+  });
+});
+
 describe("a card of a machine that fell asleep", () => {
   let isAsleep;
   let answer;

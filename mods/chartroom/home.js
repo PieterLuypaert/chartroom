@@ -133,7 +133,7 @@ export class Home {
     // The terminal is there already, with another chart still in view.
     if (isKnown && !isLoaded && context === this.context) this.context = null;
     if (isKnown && !isLoaded && context === this.leftFrom) this.leftFrom = null;
-    Object.assign(this, { homeAt: one.id, homeError: "", opening: context, drawFor: isDraw ? context : null, aim: this.pinned ? null : { context, one } });
+    Object.assign(this, { homeAt: one.id, homeError: "", opening: context, openingCard: one.id, drawFor: isDraw ? context : null, aim: this.pinned ? null : { context, one } });
     this.closeMenus();
     this.handle.focus();
     this.refresh(cx);
@@ -226,7 +226,7 @@ export class Home {
   homeBody(t) {
     const now = this.homeNow();
     return homeScreen({
-      t, home: now, at: atOf(now, this.homeAt), size: this.size, error: this.homeError, opening: this.opening ? this.homeAt : null, homeFolder: home(), scroll: this.homeScroll,
+      t, home: now, at: atOf(now, this.homeAt), size: this.size, error: this.homeError, opening: this.opening ? this.openingCard : null, homeFolder: home(), scroll: this.homeScroll,
       onOpen: (one, cx) => this.openProject(one, cx),
       onDraw: (one, cx) => this.openProject(one, cx, { isDraw: true }),
       onChoose: (cx) => this.chooseFolder(cx),
