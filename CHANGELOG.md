@@ -124,6 +124,11 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - `import logging` or `import redis` in a Python package without an `__init__.py` no longer draws a line to a file of that name beside it.
 - Go endpoints written inside chi's `Route`, or on gorilla/mux's `Subrouter`, have their whole path, and `HandleFunc(…).Methods("GET")` shows its method. A request that a Go client makes, such as `client.R().Post("/refunds")`, no longer counts as an endpoint.
 - Sample code in a Python docstring or a JavaScript template string gives no endpoints, imports or requests.
+- Two apps on one chart that have classes of the same name, such as `App\Models\User` in two Laravel apps, no longer get lines into each other. A class leads to its own app or project first, in PHP, Ruby, C#, Java, Kotlin and Swift.
+- A word in a text or a comment draws no line to a class of that name in Swift, Ruby, C#, Java, Kotlin and Elixir: `Text("Settings")` led to `Settings`. Code inside a text still counts.
+- A PHP file with Windows line ends keeps its lines after a heredoc with an apostrophe in it.
+- A controller in a second `scope` of a Phoenix router gets its line when another scope has one of the same name.
+- Rails routes with `only:` or another option on the next line, routes in a `concern`, and `resources` with `module:` show the endpoints the app has, on the right controller.
 
 ## [1.5.0] - 2026-12-24
 
