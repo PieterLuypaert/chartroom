@@ -38,9 +38,19 @@ link_mod() {
   echo "mod: linked $dest"
 }
 
+# A file moved over a link takes its place, and keys.json can be a link into someone's dotfiles.
+followed() {
+  at=$1 links=0
+  while [ -L "$at" ] && [ "$links" -lt 40 ]; do
+    to=$(readlink "$at") links=$((links + 1))
+    case "$to" in /*) at=$to ;; *) at="$(dirname "$at")/$to" ;; esac
+  done
+  printf '%s\n' "$at"
+}
+
 add_keys() {
-  keys="$app_home/keys.json" ours="$here/keys.json" kept=""
-  if [ ! -f "$keys" ]; then echo '{}' >"$keys" && kept=new; fi
+  keys=$(followed "$app_home/keys.json") ours="$here/keys.json" kept=""
+  if [ ! -f "$keys" ] || ! grep -q '[^[:space:]]' "$keys"; then echo '{}' >"$keys" && kept=new; fi
   for key in $(jq -r '.global | keys[]' "$ours"); do
     action=$(jq -r --arg k "$key" '.global[$k]' "$ours")
     bound=$(jq -r --arg k "$key" '.global[$k] // empty' "$keys")
@@ -49,7 +59,7 @@ add_keys() {
       ""|layout.toggle:chartroom|chartroom.*) ;;
       *) echo "key: $key does $bound; bind $action to a free key in $keys yourself" >&2; continue ;;
     esac
-    if [ -z "$kept" ]; then cp "$keys" "$keys.backup-$stamp" && kept=yes; fi
+    if [ -z "$kept" ]; then cp "$keys" "$app_home/keys.json.backup-$stamp" && kept=yes; fi
     jq --arg k "$key" --arg a "$action" '.global[$k] = $a' "$keys" >"$keys.tmp" || { rm -f "$keys.tmp"; fail "could not set $key in $keys"; }
     mv "$keys.tmp" "$keys"
     echo "key: $key does $action${bound:+ (it did $bound)}"

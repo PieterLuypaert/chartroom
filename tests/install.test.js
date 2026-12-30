@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -138,6 +138,32 @@ describe("install.sh in a fresh Herdr home", () => {
     expect(appJson(dir, "keys.json").global).toEqual({ "cmd-alt-f": "chartroom.full", "cmd-alt-shift-f": "layout.toggle:chartroom" });
     expect(readdirSync(join(dir, "app")).filter((name) => name.startsWith("keys.json.backup"))).toEqual([]);
     expect(run.out).not.toContain("was kept as keys.json.backup");
+  });
+
+  test("takes an empty keys.json for none", () => {
+    for (const text of ["", " \n"]) {
+      const dir = freshHome({ keys: {} });
+      writeFileSync(join(dir, "app", "keys.json"), text);
+      const run = installFresh(dir);
+      expect(appJson(dir, "keys.json").global).toEqual({ "cmd-alt-f": "chartroom.full", "cmd-alt-shift-f": "layout.toggle:chartroom" });
+      expect(run.out).not.toContain("was kept as keys.json.backup");
+    }
+  });
+
+  test("puts the keys in the file that keys.json is a link to, and leaves the link", () => {
+    const own = { global: { "cmd-k": "app.palette" } };
+    for (const [to, there] of [["../dotfiles/herdr.json", own], ["../dotfiles/herdr.json", null], ["/dotfiles/herdr.json", own]]) {
+      const dir = freshHome();
+      const [link, target] = [join(dir, "app", "keys.json"), join(dir, "dotfiles", "herdr.json")];
+      mkdirSync(join(dir, "dotfiles"));
+      if (there) writeFileSync(target, JSON.stringify(there));
+      symlinkSync(to.startsWith("/") ? target : to, link);
+      expect(installFresh(dir).code).toBe(0);
+      expect(lstatSync(link).isSymbolicLink()).toBe(true);
+      expect(JSON.parse(readFileSync(target, "utf8")).global).toEqual({ ...there?.global, "cmd-alt-f": "chartroom.full", "cmd-alt-shift-f": "layout.toggle:chartroom" });
+      expect(readdirSync(join(dir, "dotfiles"))).toEqual(["herdr.json"]);
+      expect(readdirSync(join(dir, "app")).filter((name) => name.startsWith("keys.json.backup"))).toHaveLength(there ? 1 : 0);
+    }
   });
 
   test("still keeps a backup of keys.json the person had", () => {
