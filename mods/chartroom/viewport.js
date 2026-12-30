@@ -105,11 +105,14 @@ export class Viewport {
     const card = this.dive ? null : this.view(null).laid?.cards.find((one) => one.id === id);
     if (!card) return;
     this.shownCard = id;
+    const { x, y } = this.panShowing(card);
+    if (x !== this.pan.x || y !== this.pan.y) this.panTo(x, y);
+  }
+
+  panShowing(card) {
     const { width, height } = this.visible();
     const top = this.isWide() ? this.headingNow() : 0;
-    const x = panToShow(this.pan.x, card.x, card.w, Math.min(width, this.chartWidth()));
-    const y = panToShow(this.pan.y, top + card.y, card.h, height);
-    if (x !== this.pan.x || y !== this.pan.y) this.panTo(x, y);
+    return { x: panToShow(this.pan.x, card.x, card.w, Math.min(width, this.chartWidth())), y: panToShow(this.pan.y, top + card.y, card.h, height) };
   }
 
   // The heading and the chart are measured after the draw that shows a card.

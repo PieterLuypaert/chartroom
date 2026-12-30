@@ -271,6 +271,48 @@ describe("going up", () => {
   });
 });
 
+describe("going up to a level larger than the view", () => {
+  const tall = (columns) => {
+    const level = levelOf(panel.chart, null);
+    const ids = [...level.inside, ...level.outside].map((card) => card.id).filter((id) => id !== "n:api");
+    const at = (index) => (columns === 1 ? [20, 40 + 300 * index] : [20 + 600 * index, 40]);
+    const cards = Object.fromEntries([...ids, "n:api"].map((id, index) => [id, at(index)]));
+    panel.layouts.set(panel.levelKey(null, "RIGHT"), { width: columns === 1 ? 1000 : 600 * (ids.length + 1), height: columns === 1 ? 300 * (ids.length + 1) : 500, cards, lines: {} });
+  };
+  const isInView = (id) => {
+    const { x, y } = middleOnScreen(id);
+    return x > 0 && y > 0 && x < VIEW.width && y < VIEW.height;
+  };
+
+  test("lands with the card come from in view, down a tall one and along a wide one", () => {
+    for (const columns of [1, 99]) {
+      tall(columns);
+      panel.focus = "api";
+      panel.view(null);
+      panel.up(cx);
+      expect(middleOnScreen("n:api").x).toBeCloseTo(500, 6);
+      expect(middleOnScreen("n:api").y).toBeCloseTo(350, 6);
+      pass(370);
+      const nearly = middleOnScreen("n:api");
+      pass(40);
+      expect([panel.dive, panel.zoom, panel.selected, isInView("n:api")]).toEqual([null, null, "n:api", true]);
+      expect(middleOnScreen("n:api").x).toBeCloseTo(nearly.x, -1);
+      expect(middleOnScreen("n:api").y).toBeCloseTo(nearly.y, -1);
+    }
+  });
+
+  test("is there too when the way is cut short, and is where b leads back to", () => {
+    tall(1);
+    panel.focus = "api";
+    panel.view(null);
+    panel.up(cx);
+    pass(100);
+    const { pan } = panel.placeNow();
+    panel.endDive();
+    expect([panel.pan, isInView("n:api")]).toEqual([pan, true]);
+  });
+});
+
 describe("opens at once, as before", () => {
   const expectAtOnce = (focus) => {
     expect(seen()).toEqual({ focus, ...AT_REST });
