@@ -201,11 +201,11 @@ export class Charting {
 
   async isTooBigToStart(folder, script, context) {
     const counted = await exec("sh", ["-c", COUNT_FILES, "count", folder, script]);
-    if (counted.code !== 0) {
-      console.log(`chartroom: the code files in ${folder} could not be counted: ${counted.stderr.trim() || `it ended with ${counted.code}`}`);
+    const files = Number(counted.stdout.trim() || NaN);
+    if (counted.code !== 0 || Number.isNaN(files)) {
+      console.log(`chartroom: the code files in ${folder} could not be counted: ${counted.stderr.trim() || counted.stdout.trim() || `it ended with ${counted.code}`}`);
       return false;
     }
-    const files = Number(counted.stdout.trim());
     if (!(files > BIG_FILES)) return false;
     if (this.context === context) this.big = { folder, files };
     return true;
