@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { allIn, called, click, element, withId, wordsIn } from "./fake-gpui.js";
 import { herdr, resetHerdr } from "./fake-herdr.js";
 
@@ -182,6 +182,21 @@ describe("the first drawing of a big project", () => {
     expect(words()).toContain("Drawing the chart of tide");
     Object.assign(panel, { isDrawing: false, progress: { step: "failed", error: "Not logged in" } });
     expect(words()).toContain("The last drawing failed: Not logged in");
+  });
+
+  test("starts at once when its files could not be counted, and logs what came instead of a number", async () => {
+    const logged = spyOn(console, "log").mockImplementation(() => {});
+    const lines = [];
+    for (const count of ["data was left out\n5200", "", null]) {
+      files = count;
+      Object.assign(panel, { isDrawing: false, progress: null });
+      await panel.draw(cx);
+      await settle();
+      lines.push(...logged.mock.calls.splice(0).map(([line]) => line));
+    }
+    logged.mockRestore();
+    const why = (words) => `chartroom: the code files in /tide could not be counted: ${words}`;
+    expect([lines, ran.filter((one) => one !== "count")]).toEqual([[why("data was left out\n5200"), why("it ended with 0"), why("it ended with 4")], [started(), started(), started()]]);
   });
 
   test("leaves the panel as it was on Not now, by a click and by esc", async () => {

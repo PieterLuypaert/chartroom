@@ -2,7 +2,10 @@ import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import "./fake-herdr.js";
 import { scan } from "../draw/scan.js";
+
+const { COUNT_FILES } = await import("../mods/chartroom/find.js");
 
 describe("scan, however large the project", () => {
   const work = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-scan-")));
@@ -62,7 +65,7 @@ describe("scan of what may not be read", () => {
     rmSync(work, { recursive: true, force: true });
   });
   const read = async (project) => {
-    const logged = spyOn(console, "log").mockImplementation(() => {});
+    const logged = spyOn(console, "error").mockImplementation(() => {});
     const { files } = await scan(join(work, project));
     const lines = logged.mock.calls.map(([line]) => line);
     logged.mockRestore();
@@ -79,6 +82,15 @@ describe("scan of what may not be read", () => {
     expect(lines).toEqual([expect.stringMatching(/^chartroom: data\/postgres was left out: EACCES/)]);
   });
 
+  test("counts the files as a number and nothing else, which says whether to ask first", () => {
+    write("island/api/orders.ts");
+    write("island/web/page.ts");
+    write("island/data/postgres/dump.ts");
+    close("island/data/postgres");
+    const { stdout, stderr } = Bun.spawnSync(["sh", "-c", COUNT_FILES, "count", join(work, "island"), join(import.meta.dir, "..", "draw", "draw.js")]);
+    expect([stdout.toString(), stderr.toString()]).toEqual(["2\n", expect.stringMatching(/^chartroom: data\/postgres was left out: EACCES/)]);
+  });
+
   test("leaves out a folder that is gone by then", async () => {
     write("ferry/api/orders.ts");
     write("ferry/tmp/build.ts");
@@ -86,8 +98,8 @@ describe("scan of what may not be read", () => {
       disk.readdir = async (path, options) => { if (path.endsWith("/tmp") && ++reads === 2) await disk.rm(path, { recursive: true }); return readdir(path, options); };
       const { scan } = await import(${JSON.stringify(join(import.meta.dir, "..", "draw", "scan.js"))});
       console.log(JSON.stringify((await scan(${JSON.stringify(join(work, "ferry"))})).files.map((file) => file.path)));`;
-    const lines = Bun.spawnSync(["bun", "-e", script]).stdout.toString().trim().split("\n");
-    expect(lines).toEqual([expect.stringMatching(/^chartroom: tmp was left out: ENOENT/), '["api/orders.ts"]']);
+    const { stdout, stderr } = Bun.spawnSync(["bun", "-e", script]);
+    expect([stderr, stdout].map((out) => out.toString().trim())).toEqual([expect.stringMatching(/^chartroom: tmp was left out: ENOENT/), '["api/orders.ts"]']);
   });
 
   test("goes without a settings file it may not read, with git too", async () => {

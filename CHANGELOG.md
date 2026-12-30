@@ -110,6 +110,11 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A slow double-click with the details folded goes inside its card, also when the second click lands beside the cards.
 - The lines of a level you open with a double-click are as clear as when you open it with the keys.
 - An affected card without a description says "affected" on a wide chart too.
+- A big project with a folder you may not read says what the first drawing takes before it starts.
+- Update lights up for code that comes in with an older date, such as a folder moved in or an older copy put back, and for a file saved while it was read.
+- Update lights up when a repository is added to a folder that is charted, or when a project without git gets it.
+- An update that is cut off or never begins says so above the chart.
+- `install.sh` sets the keys when `keys.json` is empty, and leaves a `keys.json` that is a link a link.
 
 ## [1.5.0] - 2026-12-24
 

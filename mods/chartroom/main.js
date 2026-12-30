@@ -5,7 +5,7 @@ import { SEARCH_KEYS } from "./search-box.js";
 import { ASK_KEYS } from "./asking-view.js";
 import { isModelName } from "./models.js";
 import { fromScratchWords } from "./find.js";
-import { againStrip, behindStrip, endedWords, updateStrip } from "./drawing.js";
+import { againStrip, behindStrip, updateStrip } from "./drawing.js";
 import { undescribedIn } from "./drawing-model.js";
 import { NO_ROW } from "./dropdown.js";
 import { MOD, PINNED, PICKED, FOLDED_SETTING, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, IMPACT_WAY_SETTING, IMPACT_DIRECT_SETTING, ASK_MODEL, isOpen, location } from "./shared.js";
@@ -264,8 +264,7 @@ export default class Chartroom extends View {
     const view = this.chart && !this.isHome && !this.isChartHidden() ? this.view(cx) : null;
     if (!view) this.leaveMenus(cx);
     if (view && !this.goal) this.isSeen = true;
-    const failed = this.progress?.step === "failed" && !this.isDrawing && this.chart ? endedWords(this.progress, this.log) : "";
-    const error = this.isHome ? "" : this.error || failed;
+    const error = this.isHome ? "" : this.error || this.lastDrawing();
     return v_flex().id("chartroom").track_focus(this.handle).size_full().min_h(0).bg(t.chrome).text_size(13).text_color(t.foreground)
       .on_size_change((size, cx) => this.resized(size, cx))
       .on_key_down((e, cx) => this.onKey(e, cx))

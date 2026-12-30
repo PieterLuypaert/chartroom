@@ -297,6 +297,8 @@ Bun v1.4.2 (macOS arm64)
     expect(mapFrom(sh(FIND_MAP, shore).stdout).log).toBe(DENIED);
     const [ask, chart] = endedFrom(sh(FIND_ENDED, shore, "asks/8.json", shore, "progress.json").stdout, [{ folder: shore, file: "asks/8.json" }, { folder: shore, file: "progress.json" }]);
     expect([ask.log, chart.log]).toEqual([DENIED, DENIED]);
+    write(join(shore, ".chartroom/draw.log"), CRASH.split("\n")[0]);
+    expect(mapFrom(sh(FIND_MAP, shore).stdout).log).toBe("");
     write(join(shore, ".chartroom/asks/8.log"), NO_MODULE);
     expect(sh(WHY_NOT_ASKED, shore, "8").stdout.trim()).toBe("Cannot find module 'elkjs' from '/repo/draw/lay.js'");
   });

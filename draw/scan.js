@@ -47,7 +47,7 @@ async function pathsIn(repo) {
   return [...new Set(listed.out.split("\0").filter(Boolean))];
 }
 
-const leftOut = (path, error) => console.log(`chartroom: ${path} was left out: ${error.message}`);
+const leftOut = (path, error) => console.error(`chartroom: ${path} was left out: ${error.message}`);
 
 async function walk(dir, prefix) {
   const out = [];

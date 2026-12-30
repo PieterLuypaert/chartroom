@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readChart } from "../mods/chartroom/model.js";
@@ -69,7 +69,7 @@ describe("a chart counts as behind the code", () => {
     const ways = [
       [(one) => one.remove("jobs/mail.ts"), 1],
       [(one) => one.remove("jobs/a sort é.ts"), 1],
-      [(one) => one.rename("jobs/mail.ts", "jobs/post.ts"), 1],
+      [(one) => one.rename("jobs/mail.ts", "jobs/post.ts"), 2],
       [(one) => one.git("checkout", "-q", "--", "api/orders.ts"), 1],
       [(one) => one.git("stash", "-q", "--include-untracked"), 3],
     ];
@@ -78,6 +78,60 @@ describe("a chart counts as behind the code", () => {
       change(one);
       expect(one.behind()).toEqual(files(count));
     }
+  });
+
+  const added = {
+    "a folder moved in with its dates": (one) => {
+      const from = join(work, `from-${count++}`);
+      mkdirSync(from);
+      for (const name of ["pay.ts", "bill.ts"]) {
+        writeFileSync(join(from, name), "export const pay = 1;\n");
+        Bun.spawnSync(["touch", "-t", old, join(from, name)]);
+      }
+      renameSync(from, one.at("billing"));
+      return 2;
+    },
+    "a committed file replaced by an older copy": (one) => {
+      one.write("api/orders.ts", "export const before = 1;\n", old);
+      return 1;
+    },
+    "a file it was drawn with that was not committed, replaced by an older copy": (one) => {
+      one.write("jobs/mail.ts", "export const before = 1;\n", old);
+      return 1;
+    },
+    "a file whose name got other capitals": (one) => {
+      one.git("mv", "web/page.ts", "web/Page.ts");
+      return 2;
+    },
+    "a file saved in the second its code was read": (one) => {
+      writeFileSync(one.at("api/list.ts"), "export const saved = 1;\n");
+      const { mtime } = statSync(one.at(".chartroom/uncommitted"));
+      utimesSync(one.at("api/list.ts"), mtime, mtime);
+      return 1;
+    },
+  };
+  for (const [what, change] of Object.entries(added)) {
+    test(`for ${what}, though its date is not newer`, () => {
+      const one = started();
+      const count = change(one);
+      expect(one.behind()).toEqual(files(count));
+      one.draw();
+      expect(one.behind()).toEqual(NOTHING);
+    });
+  }
+
+  test("by dates alone when it was drawn before what was not committed was kept in full", () => {
+    const one = started();
+    const list = one.at(".chartroom/uncommitted");
+    const { mtime } = statSync(list);
+    writeFileSync(list, readFileSync(list, "utf8").replace("*\n", ""));
+    utimesSync(list, mtime, mtime);
+    symlinkSync("nowhere", one.at("api/link.ts"));
+    Bun.spawnSync(["touch", "-h", "-t", old, one.at("api/link.ts")]);
+    one.write("api/late.ts", "export const late = 1;\n", old);
+    expect(one.behind()).toEqual(NOTHING);
+    one.write("api/late.ts", "export const late = 1;\n");
+    expect(one.behind()).toEqual(files(1));
   });
 
   test("beside a link and a file it may not read, which git cannot compare", () => {
@@ -141,5 +195,79 @@ describe("a chart drawn before the first commit", () => {
     one.remove("api/list.ts");
     one.write("api/orders.ts", "export const at = 2;\n");
     expect(one.behind()).toEqual(files(2));
+  });
+});
+
+describe("a chart of a folder with repositories in it, or without git", () => {
+  const folderWith = ({ repos = [], files = [] }) => {
+    const root = join(work, `sea-${count++}`);
+    const run = (command, args, env = {}) => Bun.spawnSync([command, ...args], { env: { ...process.env, ...who, ...env } });
+    const write = (path) => {
+      mkdirSync(join(root, path, ".."), { recursive: true });
+      writeFileSync(join(root, path), `export const at = "${path}";\n`);
+      run("touch", ["-t", old, join(root, path)]);
+    };
+    const init = (repo) => run("git", ["-C", join(root, repo), "init", "-q", "-b", "main"]);
+    const commit = (repo) => (run("git", ["-C", join(root, repo), "add", "."]), run("git", ["-C", join(root, repo), "commit", "-q", "-m", "work"]));
+    const add = (repo) => (write(`${repo}/src/pay.ts`), init(repo), commit(repo));
+    for (const path of files) write(path);
+    for (const repo of repos) add(repo);
+    const draw = (env = {}) => expect(run("bun", [join(import.meta.dir, "..", "draw", "draw.js"), root], { CHARTROOM_CLAUDE: fakeClaude, FAKE_CLAUDE_LOG: join(work, "claude.log"), ...env }).exitCode).toBe(0);
+    const behind = (env = {}) => {
+      const file = join(root, ".chartroom", "chart.json");
+      const chart = readChart(readFileSync(file, "utf8"));
+      const { stdout, stderr } = run("sh", ["-c", CHANGED, "changed", root, file, ...comparedRepos(chart)], env);
+      expect(stderr.toString()).toBe("");
+      return changedFrom(stdout.toString(), chart);
+    };
+    draw();
+    expect(behind()).toEqual(NOTHING);
+    return { root, write, init, commit, add, draw, behind };
+  };
+
+  test("is behind once a repository is added beside or below the others, until it is drawn with it", () => {
+    for (const repo of ["billing", "apps/billing", ".tools"]) {
+      const one = folderWith({ repos: ["api", "web"] });
+      one.add(repo);
+      expect([repo, one.behind()]).toEqual([repo, { commits: 1, files: 0 }]);
+      one.write(`${repo}/src/late.ts`);
+      expect([repo, one.behind()]).toEqual([repo, { commits: 1, files: 1 }]);
+      one.draw();
+      expect([repo, one.behind()]).toEqual([repo, NOTHING]);
+    }
+  });
+
+  test("is not behind by a repository a drawing does not read", () => {
+    const one = folderWith({ repos: ["api", "web"], files: ["notes/deep/er/a.ts"] });
+    for (const repo of ["node_modules/billing", "vendor", "api/inner", "notes/deep/er"]) one.add(repo);
+    mkdirSync(join(one.root, "empty"));
+    one.init("empty");
+    symlinkSync(join(one.root, "api"), join(one.root, "linked"));
+    expect(one.behind()).toEqual(NOTHING);
+  });
+
+  test("is behind once a project without git gets it, or a repository in it", () => {
+    const files = ["src/orders.ts", "src/list.ts"];
+    const one = folderWith({ files });
+    one.init(".");
+    expect(one.behind()).toEqual({ commits: 0, files: 2 });
+    one.commit(".");
+    expect(one.behind()).toEqual({ commits: 1, files: 0 });
+    one.draw();
+    expect(one.behind()).toEqual(NOTHING);
+    const other = folderWith({ files });
+    other.add("billing");
+    expect(other.behind()).toEqual({ commits: 1, files: 0 });
+  });
+
+  test("is not behind by the home folder being a repository, which a drawing leaves alone", () => {
+    const one = folderWith({ files: ["src/orders.ts"] });
+    one.init("..");
+    try {
+      expect(one.behind({ HOME: work })).toEqual(NOTHING);
+      expect(one.behind()).not.toEqual(NOTHING);
+    } finally {
+      rmSync(join(work, ".git"), { recursive: true });
+    }
   });
 });
