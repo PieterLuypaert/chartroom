@@ -1,8 +1,9 @@
 import { exec, layout, notify, panes, playSound, props, run, setShared, settings, shared, spaces, window as herdrWindow } from "herdr";
 import { endedFrom, FIND_ENDED } from "./find.js";
 import { keyOf } from "./home-model.js";
+import { isLevelReady, levelInSlices } from "./level-model.js";
 import { hasBegun, isWaiting, messageFor, NOT_BEGUN, outcomeOf, recordOf, waitingKey, withoutWaiting, withTarget, withWaiting } from "./ready.js";
-import { BLOCK, BUTTON, MOD, find, isOpen, isShown, isTab, location, panel } from "./shared.js";
+import { BLOCK, BUTTON, MOD, find, isOpen, isShown, isTab, location, panel, pauseOn } from "./shared.js";
 
 const WAITING = "chartroom.waiting";
 const TARGETS = "chartroom.targets";
@@ -180,16 +181,45 @@ export class Lookout {
     this.openProject(known ?? { id, folder: target.folder, on: null, label: target.label }, cx);
   }
 
-  reachGoal(cx) {
-    const { goal, chart, isSeen } = this;
-    this.goal = null;
-    if (!goal || goal.kind === "chart" || !chart || !isSameFolder(this.folder, goal.folder) || (goal.on ?? null) !== (this.chartOn ?? null)) return;
+  goalNow() {
+    const { goal, chart } = this;
+    if (!goal || goal.kind === "chart" || !chart || !isSameFolder(this.folder, goal.folder) || (goal.on ?? null) !== (this.chartOn ?? null)) return null;
     const isThere = (ref) => (ref?.startsWith("f:") ? chart.files.has(ref.slice(2)) : chart.nodes.has(ref?.slice(2)));
-    const [focus, selected] = [chart.nodes.has(goal.focus) ? goal.focus : null, isThere(goal.card) ? goal.card : null];
+    return { focus: chart.nodes.has(goal.focus) ? goal.focus : null, selected: isThere(goal.card) ? goal.card : null };
+  }
+
+  // Where f was pressed is a level of the chart this tab has too, most of the time.
+  isPlaceHere() {
+    const at = this.goal?.kind === "place" ? this.goalNow() : null;
+    return Boolean(at) && at.focus === (this.goal.focus ?? null) && at.selected === (this.goal.card ?? null);
+  }
+
+  reachPlaceSoon(cx) {
+    if (!this.isPlaceHere()) return;
+    const { goal, chart } = this;
+    if (isLevelReady(chart, goal.focus)) return this.reachGoal(cx);
+    cx.spawn(async (cx) => {
+      await levelInSlices(chart, goal.focus, pauseOn(cx));
+      if (goal === this.goal && chart === this.chart && !this.isHome) this.reachGoal(cx);
+    });
+  }
+
+  // One that waits for a machine to answer would move the tab later, when you are elsewhere in it.
+  leavePlace(cx) {
+    if (this.isPlaceHere()) this.reachGoal(cx);
+    else if (this.goal?.kind === "place") this.goal = null;
+  }
+
+  reachGoal(cx) {
+    const { goal, isSeen } = this;
+    const at = this.goalNow();
+    this.goal = null;
+    if (!at) return;
+    const { focus, selected } = at;
     const leave = () => {
       if (isSeen) this.leaveFor({ focus, selected });
     };
-    this.showLevel(focus, selected, cx, (cx) => {
+    const arrive = (cx) => {
       this.light(cx);
       this.explainSoon(cx);
       if (goal.ask) {
@@ -197,6 +227,13 @@ export class Lookout {
         this.loadAsks(cx);
       }
       if (this.detailsFolded && goal.kind !== "place") this.foldDetails(false, cx);
-    }, leave);
+    };
+    if (focus !== this.focus || this.dive || !this.view(null).laid) return this.showLevel(focus, selected, cx, arrive, leave);
+    this.levelAsked += 1;
+    leave();
+    this.selected = selected;
+    arrive(cx);
+    this.reveal(selected);
+    cx.notify();
   }
 }

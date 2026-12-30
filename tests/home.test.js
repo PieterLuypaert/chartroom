@@ -1273,7 +1273,7 @@ describe("questions and explanations stay on the chart they are about", () => {
     const read = await late(FIND_MAP, async () => {
       pin(panel, HERE);
       await settle();
-      pin(panel, FERRY);
+      pin(panel, ["/code/lighthouse", null]);
       await settle();
       pin(panel, HERE);
     });
@@ -3028,6 +3028,34 @@ describe("a machine that does not answer", () => {
   });
 });
 
+describe("a card whose machine takes its time", () => {
+  test("keeps the spinner while it opens, also when you press an arrow key", async () => {
+    herdr.spaces().push({ id: "s4", name: "dock", folder: "/srv/dock", machine: "slow", active: false, tabs: [{ id: "s4-terminal", active: true }] });
+    disk["/srv/dock"] = { chart: chartOf("Dock", 4) };
+    const { exec } = herdr;
+    let answer;
+    const waiting = new Promise((resolve) => (answer = resolve));
+    herdr.exec = async (command, args, options) => {
+      if (args[1] === FIND_MAP && options?.on === "slow") await waiting;
+      return exec(command, args, options);
+    };
+    const panel = await ready();
+    const spinning = () => allIn(panel.render(cx)).filter((one) => called(one, "id")[0]?.[0]?.startsWith("home-") && called(one, "border_1").length && allIn(one).some((part) => called(part, "spin").length)).map((one) => wordsIn(one)[0]);
+    click(panel.render(cx), "home-slow:/srv/dock", cx);
+    await settle();
+    expect([picked(panel), spinning()]).toEqual(["Dock", ["Dock"]]);
+    press(panel, "left");
+    expect(picked(panel)).not.toBe("Dock");
+    expect(spinning()).toEqual(["Dock"]);
+    answer();
+    await settle();
+    expect([panel.isHome, panel.chart.name]).toEqual([false, "Dock"]);
+    press(panel, "h");
+    await settle();
+    expect(spinning()).toEqual([]);
+  });
+});
+
 describe("a card of a machine that fell asleep", () => {
   let isAsleep;
   let answer;
@@ -3324,6 +3352,225 @@ describe("a chart in view with the terminal on a machine that does not answer", 
     });
   }
 
+  test("is the one you had in view on each visit, also after another project", async () => {
+    const panel = await left();
+    await goTo(panel, "s2");
+    expect([panel.chart.name, panel.error]).toEqual(["Ferry planner", ""]);
+    await goTo(panel, "s4");
+    expect([panel.chart.name, panel.error]).toEqual(["Ferry planner", "The chart could not be read: no route to host"]);
+    press(panel, "f");
+    expect(ran.at(-1)[1].props.project).toEqual({ folder: "/code/ferry", on: null, label: "Ferry planner" });
+    await goTo(panel, "s1");
+    expect([panel.chart.name, panel.focus, panel.error]).toEqual(["Tide tables", "api", ""]);
+  });
+
+  test("gives way to the chart of the machine itself, once that was read", async () => {
+    disk["/srv/beacon"] = { chart: chartOf("Beacon", 3) };
+    herdr.spaces().push({ id: "s5", name: "beacon", folder: "/srv/beacon", machine: "laptop", active: false, tabs: [{ id: "s5-terminal", active: true }] });
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    await goTo(panel, "s5");
+    await goTo(panel, "s2");
+    const { exec } = herdr;
+    herdr.exec = (command, args, options) => (options?.on === "laptop" ? Promise.reject(new Error("no route to laptop")) : exec(command, args, options));
+    await goTo(panel, "s5");
+    expect([panel.chart.name, panel.chartOn, panel.error]).toEqual(["Beacon", "laptop", "The chart could not be read: no route to laptop"]);
+  });
+
+  const waysBack = {
+    "the terminal": (panel) => goTo(panel, "s1"),
+    "the terminal, by way of another project": async (panel) => {
+      await goTo(panel, "s2");
+      expect(panel.chart.name).toBe("Ferry planner");
+      await goTo(panel, "s1");
+    },
+    "its card on home": async (panel) => {
+      press(panel, "h");
+      await openCard(panel, "/code/tide");
+      await drawn(panel);
+    },
+  };
+  for (const [name, goBack] of Object.entries(waysBack)) {
+    test(`opens on the level and the card you went to meanwhile when you are back by ${name}`, async () => {
+      const panel = await left();
+      panel.showLevel("site.pages", "f:site/src/pages/port.tsx", cx);
+      await drawn(panel);
+      await goBack(panel);
+      expect([panel.chart.name, panel.focus, panel.selected, panel.error]).toEqual(["Tide tables", "site.pages", "f:site/src/pages/port.tsx", ""]);
+      press(panel, "b");
+      await drawn(panel);
+      expect(panel.focus).toBe("api");
+    });
+  }
+
+  test("opens as you last saw it when the terminal came by its older level while home was open", async () => {
+    herdr.spaces().push({ id: "s6", name: "lib", folder: "/code/tide/lib", machine: null, active: false, tabs: [] });
+    const panel = await left();
+    await goTo(panel, "s6");
+    panel.showLevel("site.pages", null, cx);
+    await drawn(panel);
+    press(panel, "h");
+    await goTo(panel, "s1");
+    await goTo(panel, "s4");
+    await goTo(panel, "s1");
+    await openCard(panel, "/code/tide");
+    await drawn(panel);
+    expect([panel.chart.name, panel.focus]).toEqual(["Tide tables", "site.pages"]);
+  });
+
+  describe("and f to a tab that has it open", () => {
+    const withTab = async () => {
+      disk["/srv/beacon"] = { chart: chartOf("Beacon", 3) };
+      herdr.spaces().push({ id: "s5", name: "beacon", folder: "/srv/beacon", machine: "laptop", active: false, tabs: [{ id: "s5-terminal", active: true }, { id: "ours", active: false }] });
+      const props = { tab: true, space: "s5", isDirect: true, project: { folder: "/srv/beacon", on: "laptop", label: "Beacon" } };
+      const tab = await ready(props);
+      tab.showLevel("api", null, cx);
+      await drawn(tab);
+      const panel = await ready();
+      await goTo(panel, "s5");
+      click(panel.render(cx), "home-laptop:/srv/beacon", cx);
+      await drawn(panel);
+      const { exec } = herdr;
+      const machine = { isAway: true, answer: null };
+      herdr.exec = async (command, args, options) => {
+        if (options?.on === "laptop" && machine.isAway) await (machine.answer ?? Promise.reject(new Error("no route to laptop")));
+        return exec(command, args, options);
+      };
+      const pressF = async (place) => {
+        herdr.props = () => ({});
+        herdr.panes = () => [{ mod: "chartroom", tab: "ours" }];
+        Object.assign(panel, place);
+        setSystemTime(NOW + 1000);
+        press(panel, "f");
+        expect(ran.at(-1)).toEqual(["tab.select", { id: "ours" }]);
+        herdr.props = () => props;
+        await drawn(tab);
+      };
+      return { tab, machine, pressF };
+    };
+
+    test("goes to the level while its machine does not answer, and stays where you go after that", async () => {
+      const { tab, machine, pressF } = await withTab();
+      await pressF({ focus: "site.pages" });
+      expect([tab.chart.name, tab.focus, tab.error]).toEqual(["Beacon", "site.pages", "The chart could not be read: no route to laptop"]);
+      tab.showLevel("api.routes", null, cx);
+      await drawn(tab);
+      machine.isAway = false;
+      tab.refresh(cx);
+      await drawn(tab);
+      expect([tab.focus, tab.error]).toEqual(["api.routes", ""]);
+    });
+
+    test("goes there before the machine has answered", async () => {
+      const { tab, machine, pressF } = await withTab();
+      machine.answer = new Promise(() => {});
+      await pressF({ focus: "site.pages" });
+      expect([tab.focus, tab.isReading]).toEqual(["site.pages", true]);
+    });
+
+    test("stays where it is when its chart does not have that level, also when the machine answers later", async () => {
+      const { tab, machine, pressF } = await withTab();
+      await pressF({ focus: "not.yet" });
+      expect(tab.focus).toBe("api");
+      machine.isAway = false;
+      tab.refresh(cx);
+      await drawn(tab);
+      expect([tab.focus, tab.error]).toEqual(["api", ""]);
+    });
+  });
+
+  describe("and the code moved on", () => {
+    const REPOS = [{ path: "", head: "0123456789abcdef0123456789abcdef01234567" }];
+    const drawing = { step: "describe", isUpdate: true, done: 4, total: 9, files: 9, kept: 1, startedAt: before(0) };
+    const behind = (folder, name) => {
+      const chart = JSON.parse(chartOf(name, 2));
+      disk[folder] = { chart: JSON.stringify({ ...chart, meta: { ...chart.meta, repos: REPOS } }) };
+      const { exec } = herdr;
+      herdr.exec = async (command, args, options) => (args[1] === CHANGED && options?.on !== "gone" ? { code: 0, stdout: "2 1\n", stderr: "" } : exec(command, args, options));
+    };
+    const offers = async (panel) => {
+      panel.checkChanged(cx);
+      await settle();
+      const shown = panel.render(cx);
+      const { canDraw, canDrawAgain } = panel.keyState(panel.view(cx));
+      return { says: wordsIn(shown).some((one) => one.startsWith("The code moved on")), strip: Boolean(withId(shown, "update-chart")), header: Boolean(withId(shown, "redraw")), u: canDraw, again: canDrawAgain };
+    };
+
+    for (const [name, update] of Object.entries({
+      "the button in the strip": (panel) => click(panel.render(cx), "update-chart", cx),
+      "the button in the header": (panel) => click(panel.render(cx), "redraw", cx),
+      u: (panel) => press(panel, "u"),
+    })) {
+      test(`is updated by ${name}, and shows how far that is until the new chart is there`, async () => {
+        behind("/code/tide", "Tide tables");
+        const panel = await left();
+        expect(await offers(panel)).toEqual({ says: true, strip: true, header: true, u: true, again: true });
+        update(panel);
+        for (let turn = 0; turn < 40 && !panel.isDrawing; turn += 1) await Promise.resolve();
+        expect([started, said, panel.isDrawing, panel.chartOn, panel.place.on]).toEqual([["/code/tide"], [], true, null, "gone"]);
+        Object.assign(disk["/code/tide"], { isDrawing: true, progress: drawing });
+        panel.refresh(cx);
+        await drawn(panel);
+        expect([panel.progress.done, panel.isDrawing, panel.error]).toEqual([4, true, "The chart could not be read: no route to host"]);
+        disk["/code/tide"] = { chart: chartOf("Tide tables, updated", 0), progress: { step: "done" } };
+        panel.refresh(cx);
+        await drawn(panel);
+        expect([panel.chart.name, panel.isDrawing, panel.focus, panel.error]).toEqual(["Tide tables, updated", false, "api", "The chart could not be read: no route to host"]);
+        await goTo(panel, "s2");
+        await goTo(panel, "s4");
+        expect(panel.chart.name).toBe("Ferry planner");
+        await goTo(panel, "s1");
+        expect([panel.chart.name, panel.focus]).toEqual(["Tide tables, updated", "api"]);
+      });
+    }
+
+    for (const [name, id] of [["the machine of the terminal", "s5"], ["another machine than the terminal's", "s4"]]) {
+      test(`is not updated, and nothing offers it, when it is of ${name}`, async () => {
+        behind("/srv/beacon", "Beacon");
+        herdr.spaces().push({ id: "s5", name: "beacon", folder: "/srv/beacon", machine: "laptop", active: false, tabs: [] });
+        const panel = await ready();
+        await openCard(panel, "/code/tide");
+        for (const one of new Set(["s5", id])) await goTo(panel, one);
+        expect([panel.chart.name, panel.chartOn, await offers(panel)]).toEqual(["Beacon", "laptop", { says: true, strip: false, header: false, u: false, again: false }]);
+        press(panel, "u");
+        await settle();
+        expect([started, said.at(-1)?.body]).toEqual([[], "Drawing a chart needs the project on this computer."]);
+      });
+    }
+
+    test("shows its update to the end when that was started before the terminal went there", async () => {
+      disk["/code/tide"] = { ...disk["/code/tide"], isDrawing: true, progress: drawing };
+      const panel = await left({ focus: null });
+      expect([panel.isDrawing, panel.progress.done]).toEqual([true, 4]);
+      disk["/code/tide"] = { chart: chartOf("Tide tables, updated", 0), progress: { step: "done" } };
+      panel.refresh(cx);
+      await drawn(panel);
+      expect([panel.chart.name, panel.isDrawing]).toEqual(["Tide tables, updated", false]);
+    });
+
+    test("gives way to the chart of the machine when that answers while the update is read", async () => {
+      disk["/code/tide"] = { ...disk["/code/tide"], isDrawing: true, progress: drawing };
+      disk["/srv/dock"] = { chart: chartOf("Dock", 4) };
+      const panel = await left({ focus: null });
+      disk["/code/tide"] = { chart: chartOf("Tide tables, updated", 0), progress: { step: "done" } };
+      const { exec } = herdr;
+      let goOn;
+      const waiting = new Promise((resolve) => (goOn = resolve));
+      herdr.exec = async (command, args, options) => {
+        if (args[1] !== FIND_MAP) return exec(command, args, options);
+        const answer = await exec(command, args, options?.on === "gone" ? {} : options);
+        if (options?.on !== "gone") await waiting;
+        return answer;
+      };
+      panel.refresh(cx);
+      await drawn(panel);
+      expect([panel.chart.name, panel.chartOn, panel.error]).toEqual(["Dock", "gone", ""]);
+      goOn();
+      await drawn(panel);
+      expect([panel.chart.name, panel.folder, panel.chartOn, panel.isDrawing]).toEqual(["Dock", "/srv/dock", "gone", false]);
+    });
+  });
+
   test("is the one f opens, not the project you picked there", async () => {
     const panel = await ready();
     await openCard(panel, "/code/tide");
@@ -3401,6 +3648,105 @@ describe("a chart in view with the terminal on a machine that does not answer", 
       await settle();
       expect(askedFor(STOP_DRAW)).toEqual([["/code/harbour", null]]);
     });
+  });
+});
+
+describe("a chart you come back to", () => {
+  const drawn = async (panel) => {
+    for (let turn = 0; turn < 3; turn += 1) {
+      panel.render(cx);
+      await settle();
+    }
+  };
+  const terminalTo = async (panel, id) => {
+    for (const space of herdr.spaces()) space.active = space.id === id;
+    await drawn(panel);
+  };
+  const lookOf = ({ chart, focus, selected, zoom, pan }) => ({ chart: chart.name, focus, selected, zoom, pan: { ...pan } });
+  const isShown = (panel) => {
+    const card = panel.view(cx).laid.cards.find((one) => one.id === panel.selected);
+    return card.y >= panel.pan.y && card.y + card.h <= panel.pan.y + panel.visible().height;
+  };
+  const inTide = async () => {
+    const { exec } = herdr;
+    herdr.exec = async (command, args, options) => (command === "bun" ? { code: 0, stdout: JSON.stringify(inColumn(JSON.parse(args.slice(1).join("")))), stderr: "" } : exec(command, args, options));
+    const panel = await ready();
+    panel.resized({ width: 460, height: 300 }, cx);
+    await openCard(panel, "/code/tide");
+    await drawn(panel);
+    return panel;
+  };
+  const atCard = async (panel) => {
+    press(panel, "=");
+    await drawn(panel);
+    press(panel, "up");
+    await drawn(panel);
+    const look = lookOf(panel);
+    expect([look.selected === null, look.zoom > 1, look.pan.y > 0, isShown(panel)]).toEqual([false, true, true, true]);
+    return look;
+  };
+  const byP = async (panel, folder) => {
+    press(panel, "p");
+    const row = folder ? 1 + panel.projects().findIndex((one) => one.folder === folder) : 0;
+    while (panel.cursor > row) press(panel, "up");
+    while (panel.cursor < row) press(panel, "down");
+    press(panel, "enter");
+    await drawn(panel);
+  };
+
+  test("has its zoom, its place and its card after p to another project and back", async () => {
+    const panel = await inTide();
+    await byP(panel, "/code/tide");
+    const look = await atCard(panel);
+    await byP(panel, "/code/ferry");
+    expect([panel.chart.name, panel.zoom, panel.pan]).toEqual(["Ferry planner", null, { x: 0, y: 0 }]);
+    await byP(panel, "/code/tide");
+    expect(lookOf(panel)).toEqual(look);
+    await byP(panel, "/code/tide");
+    expect(lookOf(panel)).toEqual(look);
+  });
+
+  const message = (panel, { card, focus = null }) => {
+    panel.openGoal({ kind: "ask", folder: "/code/tide", label: "Tide tables", card, focus, ask: "1" }, cx);
+    return drawn(panel);
+  };
+
+  test("keeps its zoom and its place for a message about a card in view, and moves no more than it takes for another", async () => {
+    const panel = await inTide();
+    const look = await atCard(panel);
+    await message(panel, { card: look.selected });
+    expect([lookOf(panel), panel.shownAnswer]).toEqual([look, "1"]);
+    press(panel, "h");
+    await message(panel, { card: look.selected });
+    expect([panel.isHome, lookOf(panel)]).toEqual([false, look]);
+    const [first] = panel.view(cx).laid.cards;
+    await message(panel, { card: first.id });
+    expect([panel.selected, panel.zoom, isShown(panel)]).toEqual([first.id, look.zoom, true]);
+    expect(panel.pan.y).toBeLessThan(look.pan.y);
+    press(panel, "b");
+    await drawn(panel);
+    expect(lookOf(panel)).toEqual(look);
+  });
+
+  test("opens the level of a message about a card on another one from its beginning", async () => {
+    const panel = await inTide();
+    await atCard(panel);
+    await message(panel, { card: "f:site/src/pages/port.tsx", focus: "site.pages" });
+    expect([panel.focus, panel.selected, panel.zoom, isShown(panel)]).toEqual(["site.pages", "f:site/src/pages/port.tsx", null, true]);
+  });
+
+  test("opens with p on the level you saw last by way of the terminal", async () => {
+    const panel = await inTide();
+    await byP(panel, "/code/tide");
+    panel.showLevel("api", null, cx);
+    await drawn(panel);
+    await byP(panel, null);
+    panel.showLevel("site.pages", null, cx);
+    await drawn(panel);
+    await terminalTo(panel, "s2");
+    expect(panel.chart.name).toBe("Ferry planner");
+    await byP(panel, "/code/tide");
+    expect([panel.chart.name, panel.focus]).toEqual(["Tide tables", "site.pages"]);
   });
 });
 
@@ -3513,6 +3859,22 @@ describe("a project opened from home, seen from more than one folder", () => {
     panel.openGoal({ kind: "chart", folder: "/code/tide", label: "Tide tables", focus: null, card: null }, cx);
     await settle();
     expect([panel.isHome, panel.chart.name, panel.focus]).toEqual([false, "Tide tables", "site"]);
+  });
+
+  test("opens at the zoom, the place and the steps you left when its other folder has the same level and card", async () => {
+    const panel = await opened();
+    await goTo(panel, "api");
+    await moved(panel, "/code/tide/lib");
+    await goTo(panel, "site");
+    await goTo(panel, "api");
+    Object.assign(panel, { zoom: 1.4, pan: { x: -30, y: 40 } });
+    press(panel, "h");
+    await moved(panel, "/code/tide/src");
+    await openCard(panel, "/code/tide");
+    expect(panel).toMatchObject({ focus: "api", selected: null, zoom: 1.4, pan: { x: -30, y: 40 } });
+    press(panel, "b");
+    await settle();
+    expect(panel.focus).toBe("site");
   });
 
   test("shows its newest chart on that level when it was updated meanwhile", async () => {

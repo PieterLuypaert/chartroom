@@ -125,24 +125,26 @@ export class Home {
     const place = this.where();
     const context = JSON.stringify(place);
     if (isLoaded) {
-      Object.assign(this, { context, place });
+      Object.assign(this, { context, place, isLeaving: false });
       this.backToSeen(one, cx);
     } else this.takeView(context, one);
     const view = this.views.get(context);
     const isKnown = isLoaded || isThis(view?.folder, view?.chartOn);
     // The terminal is there already, with another chart still in view.
     if (isKnown && !isLoaded && context === this.context) this.context = null;
-    Object.assign(this, { homeAt: one.id, homeError: "", opening: context, drawFor: isDraw ? context : null, aim: this.pinned ? null : { context, one } });
+    if (isKnown && !isLoaded && context === this.leftFrom) this.leftFrom = null;
+    Object.assign(this, { homeAt: one.id, homeError: "", opening: context, openingCard: one.id, drawFor: isDraw ? context : null, aim: this.pinned ? null : { context, one } });
     this.closeMenus();
     this.handle.focus();
     this.refresh(cx);
     if (isKnown) this.leaveHome();
+    if (isKnown) this.reachPlaceSoon(cx);
     cx.notify();
   }
 
   // The terminal can pass through a folder of a project while home is open, which leaves a level nobody looked at.
   keepSeen() {
-    if (this.isHome || !this.folder || !this.chart || this.isLeaving) return;
+    if (this.isHome || !this.folder || !this.chart) return;
     const key = keyOf({ folder: this.folder, on: this.chartOn });
     this.seen.delete(key);
     this.seen.set(key, this.viewNow());
@@ -157,12 +159,13 @@ export class Home {
 
   backToSeen(one, cx) {
     const seen = this.seen.get(keyOf(one));
-    if (!seen || (seen.chartVersion === this.chartVersion && seen.focus === this.focus && seen.selected === this.selected)) return;
+    if (!seen) return;
+    const isSameCard = seen.chartVersion === this.chartVersion && seen.focus === this.focus && seen.selected === this.selected;
     const { room, ...view } = seen;
     const { focus, selected, steps, isSeen, zoom, pan, layouts, plain } = view;
     Object.assign(this, seen.chartVersion === this.chartVersion ? { focus, selected, steps, isSeen, zoom, pan, layouts, plain } : view);
     this.backInRoom(seen);
-    this.explainSoon(cx);
+    if (!isSameCard) this.explainSoon(cx);
   }
 
   async pinAimed(place, { code, stdout }) {
@@ -184,7 +187,7 @@ export class Home {
     store(PINNED, this.pinned);
     const to = this.where();
     const pinned = JSON.stringify(to);
-    if (this.folder && keyOf({ folder: this.folder, on: this.chartOn }) === keyOf(one)) Object.assign(this, { context: pinned, place: to });
+    if (this.folder && keyOf({ folder: this.folder, on: this.chartOn }) === keyOf(one)) Object.assign(this, { context: pinned, place: to, isLeaving: false });
     else this.takeView(pinned, one);
     if (this.opening === context) this.opening = pinned;
     if (this.drawFor === context) this.drawFor = pinned;
@@ -207,6 +210,7 @@ export class Home {
   }
 
   wasNotRead(context, isBroken, cx) {
+    this.leavePlace(cx);
     if (this.chart && !this.isHome) this.isSeen = true;
     if (this.opening !== context) return;
     if (isBroken) {
@@ -222,7 +226,7 @@ export class Home {
   homeBody(t) {
     const now = this.homeNow();
     return homeScreen({
-      t, home: now, at: atOf(now, this.homeAt), size: this.size, error: this.homeError, opening: this.opening ? this.homeAt : null, homeFolder: home(), scroll: this.homeScroll,
+      t, home: now, at: atOf(now, this.homeAt), size: this.size, error: this.homeError, opening: this.opening ? this.openingCard : null, homeFolder: home(), scroll: this.homeScroll,
       onOpen: (one, cx) => this.openProject(one, cx),
       onDraw: (one, cx) => this.openProject(one, cx, { isDraw: true }),
       onChoose: (cx) => this.chooseFolder(cx),

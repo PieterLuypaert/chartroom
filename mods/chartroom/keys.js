@@ -2,7 +2,7 @@ import { isUnfinished } from "./drawing-model.js";
 import { keyColumns } from "./keys-model.js";
 import { chartNote, keysButton, stepButtons } from "./keys-view.js";
 import { pickerRows } from "./projects.js";
-import { ZOOM_STEP, isFar, isTab } from "./shared.js";
+import { ZOOM_STEP, canDrawIn, isFar, isTab } from "./shared.js";
 
 export class Keys {
   onKey(e, cx) {
@@ -82,7 +82,7 @@ export class Keys {
       isOwn: this.kind === "chartroom",
       isDrawing: this.isDrawing,
       isUnfinished: isUnfinished(this.progress),
-      canDraw: Boolean(this.place?.cwd) && !this.place.on,
+      canDraw: canDrawIn(this),
       isDrawnOver: this.isDrawnOver(),
       isAskingAgain: this.isAskingAgain && canDrawAgain,
       isInside: Boolean(view) && view.level.focus !== null,

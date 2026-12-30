@@ -29,7 +29,7 @@ Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` 
   row opens the project's own screen; its button also starts the drawing. The card of the chart opened last has an
   `t.accent` frame: `↵` goes back to it, with its level, card and zoom as they were. The arrows walk the cards as they
   stand and then the rows, `esc` closes the panel. Home stays until the chart you open is read, with a spinner on its
-  card, and says so in `t.blocked` when it cannot be. Without a chart: "Welcome aboard" and "Your projects".
+  card, also when the arrows go on to another, and says so in `t.blocked` when it cannot be. Without a chart: "Welcome aboard" and "Your projects".
 - **Header, 42px** (8px padding): **‹ Chartroom** in semibold goes home (`h`); inside a part of a wide view the arrow is
   left to the button that goes a level up, and under 420px wide only the arrow is left. Then the project button (24px
   high, at most 220px wide, 1px `t.border` frame, `t.accent` while the picker is open, 11.5px `t.muted`; a
@@ -184,7 +184,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - **Opening.** The button or ⌥⌘F opens the space's Chartroom tab full size: it selects the tab when there
   is one, else opens a new "Chartroom" tab on the space's project. Pressed again from that tab, it goes back
   to the tab you came from, whatever opened it (after a restart it knows none, and its tooltip promises none). ⌥⇧⌘F shows or hides the side panel. In the panel, `f` opens full size on the
-  same level and card: in the Chartroom tab of this space or of the project's own when there is one, which then goes there and with `b` back to where it was, else in a new one; × (or `esc` at the top level) closes it and gives the keyboard back to the pane
+  same level and card: in the Chartroom tab of this space or of the project's own when there is one, which then goes there and with `b` back to where it was (at once when it has that chart open, and not later on when its machine does not answer), else in a new one; × (or `esc` at the top level) closes it and gives the keyboard back to the pane
   that had it.
 - **Which project.** It follows the focused pane's folder in the active space. The project button or `p`
   opens a dropdown under the button, over the chart, which stays (the search dropdown's frame: as wide as
@@ -202,7 +202,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 
   `↑↓` moves, `↵` or a click charts the row, `esc` or `p` closes it, and so does a press outside it,
   which goes no further. A picked
-  project shows a pin and stays picked after a restart. A project of the active space opened from home is followed,
+  project shows a pin and stays picked after a restart, and opens on the level, the card, the zoom and the place you last saw it on. A project of the active space opened from home is followed,
   unless the terminal is in another chart or repository inside it: then it is picked. The chart lives in `.chartroom/` of the folder or the
   nearest folder above it, short of home.
 - **No chart yet.** The drawing screen (below) at rest, so nothing moves when it starts: "No chart of <name> yet",
@@ -433,8 +433,10 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   the changed check runs there too. Drawing, asking and explaining are off ("Drawing a chart needs the
   project on this computer.", "Asking about a chart needs the project on this computer.").
 - **A machine that does not answer** leaves the chart you had in view, under the reason. What you do with that chart goes
-  to the machine it is from, not to the terminal's (`placeInView`): `f`, `o`, **Stop** and the changed check. When **Stop**
-  cannot reach it, a message says so.
+  to the machine it is from, not to the terminal's (`placeInView`): `f`, `o`, **Stop**, the changed check and **Update** (`canDrawIn`),
+  which nothing offers for a chart of another machine. When **Stop** cannot reach it, a message says so. A drawing on this computer
+  is followed there to its end (`followDrawing`). Such a chart stays the one of the place it was read for (`leftFrom`): its level and
+  card are kept for that place, and the machine without an answer never gets it as its own.
   From home, a card of a machine that does not answer opens its project as you left it, with the reason above it, or, when it was
   not open before, home stays and says why. A chart is kept for home under the machine it was read from (`chartOn`), whatever the
   terminal is on.

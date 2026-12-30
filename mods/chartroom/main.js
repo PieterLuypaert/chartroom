@@ -8,7 +8,7 @@ import { fromScratchWords } from "./find.js";
 import { againStrip, behindStrip, updateStrip } from "./drawing.js";
 import { undescribedIn } from "./drawing-model.js";
 import { NO_ROW } from "./dropdown.js";
-import { MOD, PINNED, PICKED, FOLDED_SETTING, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, IMPACT_WAY_SETTING, IMPACT_DIRECT_SETTING, ASK_MODEL, isOpen, location } from "./shared.js";
+import { MOD, PINNED, PICKED, FOLDED_SETTING, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, IMPACT_WAY_SETTING, IMPACT_DIRECT_SETTING, ASK_MODEL, canDrawIn, isOpen, location } from "./shared.js";
 import { Charting } from "./charting.js";
 import { Asking } from "./asking.js";
 import { Viewport } from "./viewport.js";
@@ -207,7 +207,9 @@ export default class Chartroom extends View {
   moveTo(context, place) {
     this.endDive();
     this.keepSeen();
-    if (this.context) this.remember();
+    // A chart that is only left in view stays the one of the place it was read for.
+    const own = this.isLeaving ? this.leftFrom : this.context;
+    if (own) this.remember(own);
     const view = this.views.get(context);
     if (!this.isSameProject(place, view)) this.closeMenus();
     this.context = context;
@@ -227,19 +229,19 @@ export default class Chartroom extends View {
       const { room, ...rest } = view;
       Object.assign(this, rest, { isChecked: true });
       this.backInRoom(view);
-    } else Object.assign(this, { isChecked: Boolean(this.chart), isLeaving: true });
+    } else Object.assign(this, { isChecked: Boolean(this.chart), isLeaving: true, leftFrom: own });
   }
 
   viewNow() {
     return {
-      folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps, isSeen: this.isSeen, chartOn: this.chartOn, isLeaving: this.isLeaving,
+      folder: this.folder, kind: this.kind, chart: this.chart, text: this.text, stamp: this.stamp, progress: this.progress, log: this.log, isDrawing: this.isDrawing, focus: this.focus, selected: this.selected, steps: this.steps, isSeen: this.isSeen, chartOn: this.chartOn, isLeaving: false,
       chartVersion: this.chartVersion, layouts: this.layouts, plain: this.plain, zoom: this.zoom, pan: this.pan, room: this.roomNow(), changed: this.changed,
     };
   }
 
-  remember() {
-    this.views.delete(this.context);
-    this.views.set(this.context, this.viewNow());
+  remember(context) {
+    this.views.delete(context);
+    this.views.set(context, this.viewNow());
     while (this.views.size > MAX_VIEWS) this.views.delete(this.views.keys().next().value);
   }
 
@@ -280,7 +282,7 @@ export default class Chartroom extends View {
         onDraw: (cx) => this.draw(cx, { isFresh: true }),
         onCancel: (cx) => this.dropAgain(cx),
       })))
-      .when(Boolean(view) && !this.isAskingAgain && !this.isDrawing && this.isBehind(), (el) => el.child(behindStrip({ t, changed: this.changed, undescribed: undescribedIn(this.chart, this.progress), isOwn: this.kind === "chartroom", onUpdate: (cx) => this.draw(cx) })))
+      .when(Boolean(view) && !this.isAskingAgain && !this.isDrawing && this.isBehind(), (el) => el.child(behindStrip({ t, changed: this.changed, undescribed: undescribedIn(this.chart, this.progress), isOwn: this.kind === "chartroom", onUpdate: canDrawIn(this) ? (cx) => this.draw(cx) : null })))
       .when(Boolean(view) && this.isAskingPage(), (el) => el.child(pageStrip({ t, words: this.pageAsked.words, onSave: (cx) => this.savePage(cx), onCancel: (cx) => this.dropPage(cx) })))
       .when(Boolean(view && this.savingPage), (el) => el.child(savingStrip({ t, saving: this.savingPage })))
       .when(Boolean(error), (el) => el.child(div().flex_none().px(16).py(6).text_size(12).line_height("17px").text_color(t.blocked).child(error)))
