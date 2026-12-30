@@ -1,10 +1,11 @@
 import { all, joinUrl, lineFinder, METHODS } from "./text.js";
 
 const VERB = "GET|POST|PUT|PATCH|DELETE";
-const CALLED = new RegExp(String.raw`(?<![\w.])([\w.]*)\.(${VERB}|Get|Post|Put|Patch|Delete)\(\s*"([^"]*)"`, "g");
+const CALLED = new RegExp(String.raw`(?<![\w.])([\w.]*)\.(${VERB}|Get|Post|Put|Patch|Delete)\(\s*"([^"]*)"(\s*,)?`, "g");
 const HANDLED = new RegExp(String.raw`(?<![\w.])([\w.]*)\.(?:HandleFunc|Handle)\(\s*"(?:(${VERB})\s+)?(\/[^"]*|)"`, "g");
 const GROUPED = /(?<![\w.])([\w.]+)\s*:?=\s*([\w.]+)\.(?:Group\(\s*"([^"]*)"|PathPrefix\(\s*"([^"]*)"\s*\)(?:\s*\.\s*\w+\([^()]*\))*?\s*\.\s*Subrouter\(\s*\))/g;
 const NESTED = /(?<![\w.])([\w.]*)\.(?:Route|Group)\(\s*(?:"([^"]*)"\s*,\s*)?func\(\s*(\w+)[^)]*\)\s*\{/g;
+const ASKS = /^R$|client|request/i;
 const MAX_DEPTH = 10;
 const LONGEST_NAME = 200;
 
@@ -19,12 +20,16 @@ export function goRoutes(text) {
     for (const method of methods) routes.push({ m: method, p: group === null ? m[3] : joinUrl(group, m[3]), line: lineAt(m.index) });
   }
   for (const m of all(CALLED, text)) {
-    const group = pathAt(groupAt, receiverOf(text, m), m.index);
-    if (group === null && !m[3].startsWith("/")) continue;
+    const receiver = receiverOf(text, m);
+    const group = pathAt(groupAt, receiver, m.index);
+    if ((group === null && !m[3].startsWith("/")) || isAsked(receiver, m[4])) continue;
     routes.push({ m: m[2].toUpperCase(), p: joinUrl(group ?? "", m[3]).replace(/\{(\w+)(?::[^{}]*)?\}/g, ":$1"), line: lineAt(m.index) });
   }
   return routes;
 }
+
+// On what another call gives, a route has its handler after its path: client.R().Get("/orders") asks another service.
+const isAsked = ({ calls }, hasHandler) => calls.length > 0 && (!hasHandler || calls.some((call) => ASKS.test(call.name)));
 
 // gorilla/mux: r.HandleFunc("/orders", list).Methods("GET", http.MethodPost).
 function methodsAfter(text, from) {

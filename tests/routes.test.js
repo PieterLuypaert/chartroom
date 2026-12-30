@@ -103,6 +103,22 @@ func Other(r chi.Router) {
     expect(extract("main.go", server).routes.map((route) => route.line)).toEqual([5, 6, 6, 8, 9, 10]);
   });
 
+  test("are not taken from a request to another service", () => {
+    const client = `func (c *Payments) Refund(id string) error {
+	_, err := c.http.R().Post("/refunds")
+	resp, err := c.http.R().SetPathParam("id", id).Get("/payments/{id}")
+	other, err := c.newClient().Post("/payouts", body)
+	return err
+}
+func Setup(e *echo.Echo) {
+	e.GET("/orders", all).Name = "orders"
+	e.Group("/v1", auth).GET("/tides", tides)
+	s.Router().Delete("/orders/{id}", remove)
+	ws.Route(ws.GET("/ports/{id}").To(port))
+}
+`;
+    expect(routesOf("payments.go", client)).toEqual(["GET /orders", "GET /v1/tides", "DELETE /orders/:id", "GET /ports/:id"]);
+  });
 });
 
 describe("Express and Hono routes", () => {
