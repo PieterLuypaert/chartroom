@@ -115,6 +115,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - Update lights up when a repository is added to a folder that is charted, or when a project without git gets it.
 - An update that is cut off or never begins says so above the chart.
 - `install.sh` sets the keys when `keys.json` is empty, and leaves a `keys.json` that is a link a link.
+- Endpoints of an Express router show their whole path when it is made by `require("…")()`, mounted in its own file, mounted without a path or followed by another handler.
+- Endpoints show the path a router is made with: `prefix` in Koa, `basePath` in Hono, and `register(require("…"), { prefix })` in Fastify.
+- A `fetch` with `new URLSearchParams(…)` or `await …` joined to its address leads to the endpoint that reads, not to one that writes.
+- Mocked requests of Mock Service Worker draw no lines to the server.
 
 ## [1.5.0] - 2026-12-24
 
