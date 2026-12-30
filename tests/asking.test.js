@@ -579,6 +579,47 @@ describe("a reply", () => {
   });
 });
 
+describe("the cards an answer names", () => {
+  const answered = (more) => ({ id: "5", question: "How does it work?", card: null, focus: null, status: "done", answer: "So.", model: null, ...more });
+  const says = () => wordsIn(withId(details(), "answer-5")).filter((words) => words.includes("on the chart"));
+  const isOffered = () => called(withId(details(), "answer-5"), "on_click").length > 0;
+
+  test("are not offered when it is about the part you are in, or about parts that are gone", () => {
+    for (const [focus, cards] of [["api", ["n:api"]], [null, ["n:before-drawn-again"]]]) {
+      panel.focus = focus;
+      panel.asks = [answered({ focus, cards })];
+      expect([says(), isOffered()]).toEqual([[], false]);
+    }
+  });
+
+  test("count once each, as many as light up", () => {
+    panel.focus = "api";
+    panel.asks = [answered({ focus: "api", cards: ["n:api", "n:api.routes", "f:api/src/routes/tides.ts", "f:api/src/routes/ports.ts"] })];
+    expect([says(), isOffered()]).toEqual([["1 on the chart: click to light them"], true]);
+    click(details(), "answer-5", cx);
+    expect([says(), [...panel.lighted()]]).toEqual([["Lit on the chart: 1"], ["n:api.routes"]]);
+  });
+
+  test("do not count the one you asked about, which is picked already", async () => {
+    await pick(API);
+    panel.asks = [answered({ card: API, cards: [API, SITE] })];
+    expect(says()).toEqual(["1 on the chart: click to light them"]);
+    panel.asks = [answered({ card: API, cards: [API] })];
+    expect([says(), isOffered()]).toEqual([[], false]);
+  });
+
+  test("count in the same way for an explanation", async () => {
+    const lit = () => wordsIn(details()).filter((words) => words.endsWith("lit on the chart"));
+    const about = (cards) => explaining(API, { status: "done", answer: "So.", cards, chart: panel.chart.meta.generatedAt ?? null });
+    about([API, SITE, "f:site/src/pages/home.tsx"]);
+    await pick(API);
+    expect([lit(), [...panel.lighted()]]).toEqual([["1 lit on the chart"], [SITE]]);
+    about([API]);
+    await pick(API);
+    expect([lit(), [...panel.lighted()]]).toEqual([[], []]);
+  });
+});
+
 describe("the card asked about", () => {
   test("is read until the answer is there, also with another card picked, and then has news", async () => {
     await pick(API);
@@ -828,6 +869,63 @@ describe("an explanation", () => {
     explained(API);
     await pass(POLL);
     expect(panel.explanation.status).toBe("done");
+  });
+
+  const FULL = "ENOSPC: no space left on device";
+  const neverBegins = () => (answersTo[WHY_NOT_ASKED] = ([, key]) => (key === explainKey(API) ? FULL : ""));
+  const waysToFail = {
+    "that never began": async () => {
+      neverBegins();
+      await start();
+      await pass(25 * 1000);
+      expect(offered()).toEqual(["Try again", `Not explained: ${FULL}`]);
+      await pick(SITE);
+    },
+    "that never began, with another card picked by then": async () => {
+      neverBegins();
+      await start();
+      await pick(SITE);
+      await pass(25 * 1000);
+    },
+    "that could not start": async () => {
+      answersTo[START_ASK] = () => {
+        throw new Error(FULL);
+      };
+      await start();
+      answersTo[START_ASK] = () => "started";
+      await pick(SITE);
+    },
+  };
+  for (const [name, fail] of Object.entries(waysToFail)) {
+    test(`${name} still says why when you come back to its card, until you try again`, async () => {
+      explaining(API, { status: "failed", error: LIMIT, startedAt: at(-60000) });
+      await fail();
+      answersTo[WHY_NOT_ASKED] = () => "";
+      expect(offered()).toEqual(["Explain", undefined]);
+      await pick(API);
+      expect(offered()).toEqual(["Try again", `Not explained: ${FULL}`]);
+      click(details(), "explain", cx);
+      await settle();
+      expect(panel.explanation).toEqual({ card: API, status: "asking" });
+      explaining(API, { status: "stopped" });
+      await pass(POLL);
+      await pick(SITE);
+      await pick(API);
+      expect(offered()).toEqual(["Explain", undefined]);
+    });
+  }
+
+  test("that began after it was given up is shown, not why it was", async () => {
+    neverBegins();
+    await start();
+    await pass(25 * 1000);
+    await pick(SITE);
+    explained(API);
+    await pick(API);
+    expect(panel.explanation).toMatchObject({ status: "done", answer: "It answers." });
+    explaining(API, { status: "failed", error: LIMIT });
+    await pick(API);
+    expect(offered()).toEqual(["Try again", `Not explained: ${LIMIT}`]);
   });
 
   test("that you stopped, or that is about an older chart, goes back to Explain", async () => {

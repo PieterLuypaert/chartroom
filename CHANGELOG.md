@@ -137,6 +137,11 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - **Update the chart** and `u` work on a chart of this computer while the terminal is on a machine that does not answer, and the panel follows the drawing there. Nothing offers to update the chart of another machine.
 - A chart opened from home comes back at the zoom and the place you left, also when you saw it from two folders of the project.
 - The spinner on home stays on the card that is being opened when you press an arrow key.
+- "Lit on the chart" under an answer or an explanation counts the cards that light up. It counted every name, also of parts that are not on the level or no longer there.
+- Why an explanation did not begin is still beside **Try again** when you come back to its card.
+- A click on a message opens the level its card is on now, also when a drawing from scratch gave the parts other ids. It opened the whole app with a card picked that is not on it.
+- Names in Cyrillic and Greek are written whole in pictures, web pages and on cards when they fit. Each letter counted as wide as a Chinese one.
+- A JavaScript file with a few dozen template strings inside each other that are never closed no longer holds up a drawing for good.
 
 ## [1.5.0] - 2026-12-24
 

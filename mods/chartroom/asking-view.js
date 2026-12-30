@@ -50,7 +50,8 @@ function conversation(t, asks, ask) {
 }
 
 function answerCard(t, one, ask, { frame, isFirst, isLast, canReply }) {
-  const hasCards = one.status === "done" && (one.cards?.length ?? 0) > 0;
+  const lit = one.status === "done" ? ask.litBy(one) : 0;
+  const hasCards = lit > 0;
   return v_flex().id(`answer-${one.id}`).flex_none().mx(2).border_l(1).border_r(1).border_color(frame).bg(t.background)
     .when(isFirst, (el) => el.mt(5).border_t(1).rounded_t(8))
     .when(isLast, (el) => el.mb(3).border_b(1).rounded_b(8))
@@ -60,7 +61,7 @@ function answerCard(t, one, ask, { frame, isFirst, isLast, canReply }) {
         .child(div().flex_1().min_w(0).text_size(TYPE.strong).font_medium().text_color(t.foreground).child(one.question))
         .when("model" in one, (el) => el.child(div().flex_none().pt(1).text_size(TYPE.small).text_color(t.dim).child(modelLabel(one.model)))))
       .child(answerBody(t, one, ask))
-      .when(hasCards || canReply, (el) => el.child(answerFoot(t, one, ask, { hasCards, canReply }))));
+      .when(hasCards || canReply, (el) => el.child(answerFoot(t, one, ask, { lit, canReply }))));
 }
 
 function answerBody(t, one, ask) {
@@ -69,11 +70,11 @@ function answerBody(t, one, ask) {
   return div().text_size(TYPE.label).text_color(t.blocked).child(one.status === "stopped" ? "Stopped." : `No answer: ${one.error ?? "for no reason it gave"}`);
 }
 
-function answerFoot(t, one, ask, { hasCards, canReply }) {
+function answerFoot(t, one, ask, { lit, canReply }) {
   const isShown = ask.shownId === one.id;
   return h_flex().gap(8).items_center()
-    .child(div().flex_1().min_w(0).when(hasCards, (el) => el.text_size(TYPE.small).text_color(isShown ? t.accent : t.dim)
-      .child(isShown ? `Lit on the chart: ${one.cards.length}` : `${one.cards.length} on the chart: click to light them`)))
+    .child(div().flex_1().min_w(0).when(lit > 0, (el) => el.text_size(TYPE.small).text_color(isShown ? t.accent : t.dim)
+      .child(isShown ? `Lit on the chart: ${lit}` : `${lit} on the chart: click to light them`)))
     .when(canReply, (el) => el.child(replyButton(t, one, ask)));
 }
 
@@ -98,7 +99,7 @@ export function explained(t, explain, label) {
       .child(div().size(6).flex_none().rounded_full().bg(t.accent))
       .child(div().flex_shrink_1().min_w(0).truncate().text_size(TYPE.small).font_medium().text_color(t.accent).child(title))
       .child(div().flex_1())
-      .when(!isAsking && (one.cards?.length ?? 0) > 0, (el) => el.child(div().flex_none().text_size(TYPE.small).text_color(t.dim).child(`${one.cards.length} lit on the chart`))))
+      .when(!isAsking && explain.lit > 0, (el) => el.child(div().flex_none().text_size(TYPE.small).text_color(t.dim).child(`${explain.lit} lit on the chart`))))
     .child(body)];
 }
 

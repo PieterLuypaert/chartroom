@@ -147,7 +147,7 @@ links" when nothing is named). A list of more than 60 is in a box that scrolls b
 a row shows there is more, and lower in low details (`boxRowsIn` in `ui-kit.js`), so that there is always room beside it to scroll the details. Then "Asked  N", at most 8 answer cards (8px radius, `t.background`, accent
 frame while lit, at alpha `44` while waiting or replied to): the question in medium with the model it was asked on beside it in 11px `t.dim`
 ("Opus"), then the answer in Markdown, the wait, or "No answer: …" in `t.blocked`; a finished answer that
-names cards adds "3 on the chart: click to light them". The last answer has a framed **Reply** at its right, 22px
+names cards adds "3 on the chart: click to light them", the number that light up on this level besides the picked one, or nothing when none does. The last answer has a framed **Reply** at its right, 22px
 high, which says **Replying** in `t.accent` while the box is on it. Replies stand under the answer they follow in
 the same card, a `t.border` line between them; one conversation counts as one in "Asked  N".
 
@@ -396,7 +396,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - **Explain.** Picking a card shows its kept explanation at once if the card has not changed since, else
   the **Explain** button. That or `e` has Claude explain the card in the background (about 120 words); the
   cards it names light up. It goes on when another card is picked; **Stop** ends it and puts **Explain**
-  back. One that failed says "Not explained: …" with why, beside **Try again**, also when you come back to its card. Explanations are kept per card until its code or links change: an update that
+  back. One that failed says "Not explained: …" with why, beside **Try again**, also when you come back to its card (one that never began left no record, so the panel keeps its reason until the next try). Explanations are kept per card until its code or links change: an update that
   leaves a card alone leaves its explanation.
 - **Ask.** `a` focuses the field, `↵` or **Ask** sends, `⇧↵` starts a new line, `esc` leaves the field. A
   suggestion fills the field and sends nothing. The details scroll to the question just asked. Answers are listed per card
@@ -421,7 +421,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   were left out), "Your Claude explained Server", or `Your Claude answered "What does this part do?"`.
   At home, on another chart and behind another tab count as not in view. One that ended early says so, with why ("The
   chart of Tide tables is not finished"); one the person stopped says nothing. A click opens the chart where it was
-  started, in the side panel or in a tab, and on the card or level it is about, with the answer lit (one about the chart
+  started, in the side panel or in a tab, and on the card or level it is about (the level that holds the card now, when it is on another since), with the answer lit (one about the chart
   itself leaves the level and the card in view as they are): in a tab, first
   the one that has that chart, then one in the space it was started in, then one in this space. With Herdr behind another
   app the message waits until Herdr is in front again. The end of a drawing plays Herdr's `done` sound at once
@@ -530,7 +530,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `picture.js`, pure: `pictureOf` (and `pictureInSlices`) writes a level as an SVG from the same layout (`fromElk` at
   100%), and from what the panel itself decides about a card and a line: `groundOf`, `wordsOn` and `isPill` in
   `cards.js`, `litOn` and `impactFor` in `chart.js`, `rounded` in `lines.js`. A change there changes both. It takes the
-  icons in as symbols. A text is cut by letter widths (`letters.js`), as nobody knows the font it will be read in.
+  icons in as symbols. A text is cut by letter widths (`letters.js`: Latin, Cyrillic and Greek as measured, any other letter a full em), as nobody knows the font it will be read in.
   `saving.js`: the folder, the name, the mark (`data-chartroom` in the SVG, the camera model in the PNG) and the message.
   600 cards with 1800 lines make 776 KB. `liveLevelOf` (and `liveLevelInSlices`) writes a level for the web page: without heading
   or icons, and with a number on each card (`data-card`) and line (`data-line`).

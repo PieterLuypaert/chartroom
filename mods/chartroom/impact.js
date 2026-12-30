@@ -1,4 +1,5 @@
 import { impactChain, impactInSlices, impactOn, impactSection } from "./impact-model.js";
+import { levelWith } from "./level-model.js";
 import { IMPACT_WAY_SETTING, IMPACT_DIRECT_SETTING, pauseOn, store } from "./shared.js";
 
 const NOTE_MS = 2500;
@@ -116,8 +117,7 @@ export class Impact {
     if (!ref) return;
     const view = this.view(cx);
     if (view && [...view.level.inside, ...view.level.outside].some((card) => card.id === ref)) return this.pickKeepingImpact(ref, cx);
-    const at = ref.startsWith("f:") ? this.chart.files.get(ref.slice(2))?.n ?? null : this.chart.nodes.get(ref.slice(2))?.parent ?? null;
-    this.showLevel(at, ref, cx, (cx) => this.explainSoon(cx));
+    this.showLevel(levelWith(this.chart, ref), ref, cx, (cx) => this.explainSoon(cx));
   }
 
   noteFor(words, cx) {

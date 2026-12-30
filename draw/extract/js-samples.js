@@ -11,11 +11,12 @@ const ADDRESS = /^(?:[^\s'"?]*|(?:\/|\w+:|\$)[^\s?]*)(?:\?|$)/;
 export function withoutSamples(text) {
   if (!text.includes("`")) return text;
   const kept = [];
+  const ends = new Map();
   let from = 0;
   const quotes = new RegExp(QUOTES);
   for (let quote = quotes.exec(text); quote; quote = quotes.exec(text)) {
     const at = quote.index;
-    const end = quote[0] === "/" ? endOfRegex(text, at) : quote[0] === "`" ? endOfTemplate(text, at) : endOfQuoted(text, at);
+    const end = quote[0] === "/" ? endOfRegex(text, at) : quote[0] === "`" ? endOfTemplate(text, at, ends) : endOfQuoted(text, at);
     if (quote[0] === "`" && end > at + 1 && TEMPLATE_AFTER.test(text.slice(Math.max(0, at - LOOK_BACK), at))) {
       kept.push(text.slice(from, at), codeOf(text.slice(at, end)));
       from = end;
@@ -33,11 +34,12 @@ function codeOf(template) {
 
 function piecesOf(template) {
   const pieces = [];
+  const ends = new Map();
   let from = 1;
   for (let at = 1; at < template.length - 1; at += 1) {
     if (template[at] === "\\") at += 1;
     else if (template[at] === "$" && template[at + 1] === "{") {
-      const end = endOfHole(template, at + 2);
+      const end = endOfHole(template, at + 2, ends);
       pieces.push({ words: template.slice(from, at) }, { code: template.slice(at + 2, end - 1) });
       from = end;
       at = end - 1;
