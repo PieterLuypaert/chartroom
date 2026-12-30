@@ -25,6 +25,15 @@ describe("the method of a fetch", () => {
     }
   });
 
+  test("is GET with something made or awaited joined to its address", () => {
+    for (const [call, to] of [
+      ["fetch('/orders?' + new URLSearchParams(filter))", "GET /orders"], ["fetch('/orders?' + new URLSearchParams({ page: next(1) }).toString())", "GET /orders"],
+      ["fetch('/orders/' + await currentId())", "GET /orders/:id"], ["fetch('/orders/' + (await current()).id)", "GET /orders/:id"], ["fetch(await base() + '/orders')", "GET /orders"],
+    ]) expect([call, answers(call)]).toEqual([call, [`server.ts ${to}`]]);
+    expect(asks("fetch('/orders/' + await currentId(), { method: 'DELETE' });")).toEqual(["DELETE /orders/:p"]);
+    expect(asks("fetch('/orders/' + newest);")).toEqual(["GET /orders/:p"]);
+  });
+
   test("counts as any when it is a variable or can come from one", () => {
     for (const options of ["{ method }", "{ method: verb }", "{ method: isNew ? 'POST' : 'PUT' }", "options", "{ ...options }", "isNew ? { method: 'POST' } : { method: 'PUT' }", "{ method: 'HEAD' }"]) {
       expect([options, asks(`fetch('/orders', ${options})`)]).toEqual([options, ["ANY /orders"]]);
@@ -55,7 +64,7 @@ describe("the address of a request", () => {
   });
 
   test("is none for a request that is only a variable", () => {
-    for (const call of ["axios.get(url)", "fetch(url, { method: 'POST' })", "axios.get(base + path)", "fetch(new Request('/orders'))", "axios.get('')", "fetch(`${url}`)", "http.get(key + 'x')"]) expect([call, asks(call)]).toEqual([call, []]);
+    for (const call of ["axios.get(url)", "fetch(url, { method: 'POST' })", "axios.get(base + path)", "fetch(new Request('/orders'))", "fetch(await url())", "axios.get('')", "fetch(`${url}`)", "http.get(key + 'x')"]) expect([call, asks(call)]).toEqual([call, []]);
     for (const call of ["requests.get(url)", "requests.get(base + path)", "client.get(key)", "session.get('key')"]) expect([call, asks(call, "a.py")]).toEqual([call, []]);
   });
 
