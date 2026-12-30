@@ -23,9 +23,12 @@ export function extractPython(_path, source) {
   const defs = all(/^(?:async\s+)?(?:def|class)\s+(\w+)/gm, text).map((m) => m[1]).filter((name) => !name.startsWith("_"));
   const { made, idAt } = madeIn(routersMade(text));
   const routes = [];
+  // A router of another file has the path it is given there.
+  const routerAt = (name, index) => (made.some((one) => one.name === name) ? (made.length > 1 ? idAt(name, index) : null) : bindings.has(name) ? name : null);
   for (const m of all(/@(\w+)\.(get|post|put|patch|delete|route|api_route)\(\s*['"](\/[^'"]*|)['"]([^)]*)\)/g, text)) {
     const methods = ["route", "api_route"].includes(m[2]) ? methodsIn(m[4], "GET") : [m[2].toUpperCase()];
-    for (const method of methods) routes.push({ ...(made.length > 1 && { on: idAt(m[1], m.index) }), m: method, p: m[3].replace(/<(?:\w+:)?(\w+)>/g, ":$1").replace(/\{(\w+)\}/g, ":$1"), line: lineAt(m.index) });
+    const on = routerAt(m[1], m.index);
+    for (const method of methods) routes.push({ ...(on && { on }), m: method, p: m[3].replace(/<(?:\w+:)?(\w+)>/g, ":$1").replace(/\{(\w+)\}/g, ":$1"), line: lineAt(m.index) });
   }
   const requests = [];
   for (const m of all(/\b(?:requests|httpx|client|session|self\.client|self\.session)\.(get|post|put|patch|delete)\(/g, text)) {

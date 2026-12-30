@@ -67,9 +67,14 @@ export function prefixesOf(files, resolve) {
     return found.length ? found : [joinUrl(own)];
   };
   const known = new Map();
-  return (file, router = null) => {
+  const prefixesFor = (file, router = null) => {
+    if (router && !file.routers?.has(router) && file.bindings?.has(router)) {
+      const [made] = leadsTo({ byPath, resolve }, file, file.bindings.get(router), null, 0).filter((one) => one.isMade);
+      return made ? prefixesFor(made.file, made.router) : prefixesFor(file);
+    }
     const key = `${file.path} ${router}`;
     if (!known.has(key)) known.set(key, [...new Set(pathsOf(file, router, []))]);
     return known.get(key);
   };
+  return prefixesFor;
 }

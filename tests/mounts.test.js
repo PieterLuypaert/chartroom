@@ -137,6 +137,30 @@ describe("a blueprint in Flask", () => {
     expect(at(", url_prefix='/orders'", ", name='shop'")).toEqual(["GET /orders/:id"]);
   });
 
+  test("gives its path to the routes other files put on it, from Blueprint() and from register_blueprint()", () => {
+    const app = (own, given) => ({
+      "app/__init__.py": `def create_app():\n    app = Flask(__name__)\n    from app.orders import bp as orders_bp\n    app.register_blueprint(orders_bp${given})\n    from .auth import auth as auth_blueprint\n    app.register_blueprint(auth_blueprint, url_prefix='/auth')\n    return app\n`,
+      "app/orders/__init__.py": `from flask import Blueprint\nbp = Blueprint('orders', __name__${own})\nfrom app.orders import routes\n`,
+      "app/auth/__init__.py": "from flask import Blueprint\nauth = Blueprint('auth', __name__)\nfrom . import views, tokens\n",
+      "app/auth/views.py": "from flask import request\nfrom . import auth\nfrom .. import db\n@auth.route('/login', methods=['POST'])\ndef login(): ...\n",
+      "app/auth/tokens.py": "from app.auth import auth as tokens\n@tokens.route('/token')\ndef token(): ...\n",
+      "web.js": "fetch('/api/orders/');\nfetch(`/api/orders/${id}`);\nfetch('/auth/login', { method: 'POST' });\n",
+    });
+    const views = (from, on) => `${from}\n@${on}.route('/')\ndef index(): ...\n@${on}.route('/<int:id>')\ndef one(id): ...\n`;
+    for (const [own, given] of [[", url_prefix='/api/orders'", ""], ["", ", url_prefix='/api/orders'"], [", url_prefix='/orders'", ", url_prefix='/api/orders'"]]) {
+      for (const routes of [views("from app.orders import bp", "bp"), views("from . import bp", "bp"), views("from app.orders import bp as orders", "orders")]) {
+        expect([own, given, routes, read({ ...app(own, given), "app/orders/routes.py": routes })]).toEqual([own, given, routes, {
+          routes: ["POST /auth/login", "GET /auth/token", "GET /api/orders", "GET /api/orders/:id"],
+          http: ["web.js > app/orders/routes.py GET /api/orders, GET /api/orders/:id", "web.js > app/auth/views.py POST /auth/login"],
+        }]);
+      }
+    }
+  });
+
+  test("does the same for a FastAPI router, beside one the file makes itself", () => {
+    expect(read({ "main.py": "from api import orders\nfrom base import router\napp = FastAPI()\napp.include_router(router, prefix='/v1')\n", "base.py": "router = APIRouter(prefix='/shop')\n", "api/orders.py": "from base import router\nother = APIRouter()\n@router.get('/{id}')\ndef one(id): ...\n@other.get('/more')\ndef more(): ...\n" }).routes).toEqual(["GET /v1/shop/:id", "GET /more"]);
+  });
+
   test("has the path of the blueprint it is registered on before that", () => {
     const api = (given, more = "") => read({
       "app.py": `from api import api\napp = Flask(__name__)\napp.register_blueprint(api${more})\n`,
