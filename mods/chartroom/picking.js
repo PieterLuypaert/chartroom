@@ -63,8 +63,10 @@ export class Picking {
     Object.assign(this, { pinned: project, aim: null });
     store(PINNED, project);
     this.isPicking = false;
+    this.keepSeen();
+    const seen = project && this.seen.get(keyOf(project));
+    if (seen) this.views.set(JSON.stringify(this.where()), seen);
     this.refresh(cx);
-    this.enter(cx);
     cx.notify();
   }
 

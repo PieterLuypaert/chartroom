@@ -3531,6 +3531,76 @@ describe("a chart in view with the terminal on a machine that does not answer", 
   });
 });
 
+describe("a chart you come back to", () => {
+  const drawn = async (panel) => {
+    for (let turn = 0; turn < 3; turn += 1) {
+      panel.render(cx);
+      await settle();
+    }
+  };
+  const terminalTo = async (panel, id) => {
+    for (const space of herdr.spaces()) space.active = space.id === id;
+    await drawn(panel);
+  };
+  const lookOf = ({ chart, focus, selected, zoom, pan }) => ({ chart: chart.name, focus, selected, zoom, pan: { ...pan } });
+  const isShown = (panel) => {
+    const card = panel.view(cx).laid.cards.find((one) => one.id === panel.selected);
+    return card.y >= panel.pan.y && card.y + card.h <= panel.pan.y + panel.visible().height;
+  };
+  const inTide = async () => {
+    const { exec } = herdr;
+    herdr.exec = async (command, args, options) => (command === "bun" ? { code: 0, stdout: JSON.stringify(inColumn(JSON.parse(args.slice(1).join("")))), stderr: "" } : exec(command, args, options));
+    const panel = await ready();
+    panel.resized({ width: 460, height: 300 }, cx);
+    await openCard(panel, "/code/tide");
+    await drawn(panel);
+    return panel;
+  };
+  const atCard = async (panel) => {
+    press(panel, "=");
+    await drawn(panel);
+    press(panel, "up");
+    await drawn(panel);
+    const look = lookOf(panel);
+    expect([look.selected === null, look.zoom > 1, look.pan.y > 0, isShown(panel)]).toEqual([false, true, true, true]);
+    return look;
+  };
+  const byP = async (panel, folder) => {
+    press(panel, "p");
+    const row = folder ? 1 + panel.projects().findIndex((one) => one.folder === folder) : 0;
+    while (panel.cursor > row) press(panel, "up");
+    while (panel.cursor < row) press(panel, "down");
+    press(panel, "enter");
+    await drawn(panel);
+  };
+
+  test("has its zoom, its place and its card after p to another project and back", async () => {
+    const panel = await inTide();
+    await byP(panel, "/code/tide");
+    const look = await atCard(panel);
+    await byP(panel, "/code/ferry");
+    expect([panel.chart.name, panel.zoom, panel.pan]).toEqual(["Ferry planner", null, { x: 0, y: 0 }]);
+    await byP(panel, "/code/tide");
+    expect(lookOf(panel)).toEqual(look);
+    await byP(panel, "/code/tide");
+    expect(lookOf(panel)).toEqual(look);
+  });
+
+  test("opens with p on the level you saw last by way of the terminal", async () => {
+    const panel = await inTide();
+    await byP(panel, "/code/tide");
+    panel.showLevel("api", null, cx);
+    await drawn(panel);
+    await byP(panel, null);
+    panel.showLevel("site.pages", null, cx);
+    await drawn(panel);
+    await terminalTo(panel, "s2");
+    expect(panel.chart.name).toBe("Ferry planner");
+    await byP(panel, "/code/tide");
+    expect([panel.chart.name, panel.focus]).toEqual(["Tide tables", "site.pages"]);
+  });
+});
+
 describe("a chart that cannot be read", () => {
   test("is drawn by Draw on home when its file is empty", async () => {
     disk["/code/harbour"] = { chart: "", progress: { step: "done" } };
