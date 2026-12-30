@@ -79,7 +79,7 @@ export function connect(files, resolve) {
       const route = request.host && !/^(localhost|127\.0\.0\.1)$/.test(request.host) ? null : endpointFor({ ...request, file: file.path }, routes);
       if (route) link(file.path, route.file, "http", `${route.m === "ANY" ? request.m : route.m} ${route.p}`);
     }
-    const { imports, requests, mounts, prefix, refs, actions, draws, usings, declares, opens, aliases, prefixes, types, bindings, exported, passes, routers, uses, goPackage, ...kept } = file;
+    const { imports, requests, mounts, prefix, refs, actions, draws, usings, declares, opens, aliases, prefixes, scoped, types, bindings, exported, passes, routers, uses, goPackage, ...kept } = file;
     return { ...kept, packages: [...packages], hosts: [...hosts], requestCount: requests.length };
   });
   return { files: out, routes, links: [...links.values()] };

@@ -41,5 +41,29 @@ export function extractElixir(_path, text) {
     aliases,
     prefixes: [...new Set(all(/\bscope\s+(?:(['"])[^'"\n]*\1\s*,\s*)?([A-Z]\w*(?:\.[A-Z]\w*)*)\s*(?:,|do\b)/g, text).map((m) => m[2]))],
     refs: namesWritten(code),
+    scoped: scopedNames(code),
   };
+}
+
+const SCOPE = /^([ \t]*)scope\b((?:[^\n]*,[ \t\r]*\n)*[^\n]*?)\bdo[ \t\r]*$/gm;
+const SCOPE_MODULE = /^[\s(]*(?:(["'])\1\s*,\s*)?([A-Z]\w*(?:\.[A-Z]\w*)*)|\balias:\s*([A-Z]\w*(?:\.[A-Z]\w*)*)/;
+
+// The names a router writes in each of its scopes, with the modules these put before them. The scope that starts last holds no other.
+function scopedNames(code) {
+  const scopes = all(SCOPE, code).map((m) => {
+    const from = m.index + m[0].length;
+    const end = new RegExp(`^${m[1]}end\\b`, "gm");
+    end.lastIndex = from;
+    const named = SCOPE_MODULE.exec(m[2]);
+    return { from, to: end.exec(code)?.index ?? code.length, module: named?.[2] ?? named?.[3] ?? "" };
+  });
+  const scoped = new Map();
+  const add = (names, module) => names.forEach((name) => scoped.set(name, (scoped.get(name) ?? new Set()).add(module)));
+  let rest = code;
+  for (const { from, to } of scopes.toReversed()) {
+    add(namesWritten(rest.slice(from, to)), scopes.filter((one) => one.from <= from && one.to >= to).map((one) => one.module).filter(Boolean).join("."));
+    rest = rest.slice(0, from) + " ".repeat(to - from) + rest.slice(to);
+  }
+  if (scopes.length) add(namesWritten(rest), "");
+  return scoped;
 }

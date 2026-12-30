@@ -76,6 +76,26 @@ describe("two apps in one folder that share class names", () => {
   });
 });
 
+describe("a Phoenix router", () => {
+  const controller = (name) => ({ [`lib/shop_web/controllers/${name.toLowerCase().replaceAll(".", "/")}.ex`]: `defmodule ShopWeb.${name} do\nend\n` });
+  const APP = { ...controller("OrderController"), ...controller("PageController"), ...controller("Admin.OrderController"), ...controller("Admin.StatsController"), ...controller("Admin.V2.OrderController"), "lib/shop_web/auth.ex": "defmodule ShopWeb.Auth do\nend\n", "lib/plug.ex": "defmodule OwnPlug do\nend\n" };
+  const linesFrom = (body) => linesOf({ ...APP, "lib/shop_web/router.ex": `defmodule ShopWeb.Router do\n${body}end\n` }).map((line) => line.replace(/^.*> lib\/(shop_web\/(controllers\/)?)?/, ""));
+
+  test("leads a controller's name to the scope it is written in", () => {
+    const shop = '  scope "/", ShopWeb do\n    pipe_through :browser\n    resources "/orders", OrderController\n    get "/", PageController, :home\n  end\n';
+    const admin = '  scope "/admin", ShopWeb.Admin, as: :admin do\n    plug OwnPlug\n    on_mount ShopWeb.Auth\n    resources "/orders", OrderController\n  end\n';
+    expect(linesFrom(shop + admin)).toEqual(["plug.ex", "auth.ex", "admin/ordercontroller.ex", "ordercontroller.ex", "pagecontroller.ex"]);
+    expect(linesFrom(admin)).toEqual(["plug.ex", "auth.ex", "admin/ordercontroller.ex"]);
+    expect(linesFrom(shop)).toEqual(["ordercontroller.ex", "pagecontroller.ex"]);
+  });
+
+  test("puts the module of a scope inside another after that one's, and reads alias:", () => {
+    const nested = '  scope "/", ShopWeb do\n    scope "/admin", Admin do\n      get "/stats", StatsController, :index\n      scope "/v2" do\n        scope path: "/x", alias: V2 do\n          resources "/orders", OrderController\n        end\n      end\n    end\n    get "/", PageController, :home\n  end\n';
+    expect(linesFrom(nested)).toEqual(["admin/statscontroller.ex", "admin/v2/ordercontroller.ex", "pagecontroller.ex"]);
+    expect(linesFrom('  scope "/admin",\n        ShopWeb.Admin,\n        as: :admin do\n    get "/orders", OrderController, :index\n  end\n')).toEqual(["admin/ordercontroller.ex"]);
+  });
+});
+
 test("a PHP file has the same lines with Windows line ends, after a text on more lines too", () => {
   const mailer = "<?php\nnamespace App;\nclass Mailer extends BaseMailer {\n  function send() {\n    $text = <<<HTML\n      <p>Here's your order</p>\n      HTML;\n    $more = <<<'TEXT'\n      It's a Refund\n      TEXT;\n    return Template::fill(new Order(), $text);\n  }\n}\n";
   const names = ["BaseMailer", "Order", "Template", "Refund"];
