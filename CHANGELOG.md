@@ -104,6 +104,12 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A question asked in the side panel also shows in the full-size tab when it takes a while to begin.
 - Find puts a file on top when you type its file name, such as `user.ts`. It could be missing from the list.
 - A picture of an impact with **Direct only** says so and no longer replaces the one with all steps, nor does one of another answer to the same words.
+- Impact counts and lights every file that uses the picked part, also when a connection your Claude added joins the two parts as well. It left those files out.
+- Impact of a file goes on when a connection leads back to its own part, to what depends on the rest of that part.
+- `⌫` lands with the part you came from in view, also on a level larger than the view.
+- A slow double-click with the details folded goes inside its card, also when the second click lands beside the cards.
+- The lines of a level you open with a double-click are as clear as when you open it with the keys.
+- An affected card without a description says "affected" on a wide chart too.
 
 ## [1.5.0] - 2026-12-24
 

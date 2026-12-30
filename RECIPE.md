@@ -287,7 +287,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   middle and fills most of the view (at most 250%, in 380ms, starting and landing gently), and then the level
   inside fades in, in 300ms. `⌫` or `esc` on the way goes back to what was on screen. `⌫`, `esc`, the back
   chevron or a crumb goes up, with the part you came from picked: the level fades in from near that card and
-  backs away to its whole in 380ms. A level of more than 60 cards does neither, nor does a plainly laid out
+  backs away in 380ms, to its start, or as far on as it takes to have that card in view. A level of more than 60 cards does neither, nor does a plainly laid out
   one, one still being laid out, a search result or a row under Impact's **Elsewhere**: the new level only
   fades in, in 180ms. `b` or `←` goes back to the level and the card you looked at before, and `⇧B` or `→` forward again, as
   in a browser. Going inside, up or by the path is a step, and so is a search result, a row in the details that leads to
@@ -301,7 +301,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   stay on top, and a level that now runs the other way starts over with the picked card in view, one laid out plainly keeps about its place with
   that card in view, and so does a project you come back to after a fold or another size on another one. A card found with `/`, picked with the arrow keys, a
   row in the details or a message comes in view, by no more than it takes; one that is in view, or clicked on the chart, moves nothing. With the details folded a click
-  picks at once and unfolds them 350 ms later, so that a double-click finds the card where it was; a slower second click goes inside the card of the first. The wheel or two fingers zoom around the pointer (60% to 160%, and further out, to 25%, on a
+  picks at once and unfolds them 350 ms later, so that a double-click finds the card where it was; a slower second click goes inside the card of the first, also when it lands beside the cards. The wheel or two fingers zoom around the pointer (60% to 160%, and further out, to 25%, on a
   level that needs it to be in view as a whole); with shift or ⌘ they
   pan. `−`/`+` zoom by 1.2×. A level opens at its width (at most 100%, at least 75%, so a wide
   chart then scrolls sideways). `0` or a click on the % goes from there to the whole level, heading included, in the middle of the
@@ -474,7 +474,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   its fewest `steps`, the end it was reached `from` and the link `via`; links in a circle end, and the source is
   not among those reached. A connection your Claude added joins two parts, and the chart cannot tell which files it is
   about: a file goes on through those of its part and the parts around it, and a part reached that way goes on from all
-  it holds, which counts as one part and no files. It gathers what it reaches by part (`groups`), as a file shows on any level as its
+  it holds, which counts as one part and no files. What it holds is only assumed there: a file in it counts when a line of
+  its own leads to it. One that leads back to the part of the source goes on from there too, without counting that part (`passed`). It gathers what it reaches by part (`groups`), as a file shows on any level as its
   part's card except inside that part, so `impactOn(chart, level, impact)` goes through parts, not files: the
   cards with their fewest steps and affected files, the source's cards, the lines towards the source, what has
   no card on the level by part (`elsewhere`), and `counts` (parts at the deepest, and files). On 20,000 files,
