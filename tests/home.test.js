@@ -3176,6 +3176,50 @@ describe("the full-size tab", () => {
     expect(ran).toEqual([["space.select", { id: "s2" }], ["tab.select", { id: "ours" }], ["space.select", { id: "s2" }], ["tab.select", { id: "ours" }]]);
   });
 
+  describe("of a project whose space is on a folder inside it", () => {
+    const spaceOn = (folder, machine = null) => herdr.spaces().push({ id: folder, name: folder, folder, machine, active: false, tabs: [{ id: `${folder}-terminal`, active: true }] });
+    const inFerry = async () => {
+      memory.set("chartroom.charts", JSON.stringify([{ folder: "/code/tide", on: null, name: "Tide tables", summary: "", files: 9, drawnAt: before(2) }]));
+      herdr.spaces().shift();
+      for (const space of herdr.spaces()) space.active = space.id === "s2";
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      expect(panel.chart.name).toBe("Tide tables");
+      return panel;
+    };
+    const pressed = (panel) => {
+      ran.length = 0;
+      press(panel, "f");
+      return ran.map(([name, args]) => [name, args.space ?? args.id]);
+    };
+
+    test("is made there once, and used again after that", async () => {
+      spaceOn("/code/tide/apps/web");
+      const panel = await inFerry();
+      expect(pressed(panel)).toEqual([["tab.new", "/code/tide/apps/web"]]);
+      expect(ran[0][1].props.project).toMatchObject({ folder: "/code/tide", on: null });
+      withTab("/code/tide/apps/web");
+      expect(pressed(panel)).toEqual([["space.select", "/code/tide/apps/web"], ["tab.select", "ours"]]);
+    });
+
+    test("is made in the space on the folder of the project itself when there is one, unless another has it", async () => {
+      for (const folder of ["/code/tide/apps/web", "/code/tide", "/code/tide/apps/api"]) spaceOn(folder);
+      const panel = await inFerry();
+      expect(pressed(panel)).toEqual([["tab.new", "/code/tide"]]);
+      withTab("/code/tide/apps/api");
+      expect(pressed(panel)).toEqual([["space.select", "/code/tide/apps/api"], ["tab.select", "ours"]]);
+    });
+
+    test("is not that of another chart inside it, of another machine or of a folder that only starts the same", async () => {
+      disk["/code/tide/apps/web"] = { chart: chartOf("Web app", 1) };
+      spaceOn("/code/tide/apps/web");
+      spaceOn("/code/tide/apps/api", "laptop");
+      spaceOn("/code/tide-old");
+      const panel = await inFerry();
+      expect(pressed(panel)).toEqual([["tab.new", "s2"]]);
+    });
+  });
+
   test("that is open on another chart shows the chart, the level and the card of the side panel", async () => {
     const tab = await ready({ ...TAB, isDirect: true });
     expect([tab.isHome, tab.chart.name]).toEqual([false, "Tide tables"]);

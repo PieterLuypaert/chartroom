@@ -1,7 +1,7 @@
 import { exec, focused, notify, pickFolder, run, spaces } from "herdr";
 import { pickerItems, projectsOf } from "./model.js";
 import { chartedFrom, FIND_CHARTS } from "./find.js";
-import { keyOf } from "./home-model.js";
+import { isIn, keyOf } from "./home-model.js";
 import { tellOpened } from "./home.js";
 import { pickerRows } from "./projects.js";
 import { BLOCK, MOD, PINNED, PICKED, baseName, placeInView, store } from "./shared.js";
@@ -87,16 +87,24 @@ export class Picking {
     });
   }
 
-  spaceFor(place) {
-    const list = spaces();
-    return place.space ?? list.find((one) => one.folder === place.cwd && (one.machine ?? null) === place.on)?.id ?? list.find((one) => one.active)?.id ?? null;
+  // First the space on its own folder, then those inside it that do not lead to another chart.
+  spacesOf({ cwd, on, space }) {
+    if (space) return spaces().filter((one) => one.id === space);
+    const folder = this.folder ?? cwd;
+    const onMachine = spaces().filter((one) => one.folder && (one.machine ?? null) === (on ?? null));
+    const at = (wanted) => onMachine.filter((one) => keyOf({ folder: one.folder, on }) === keyOf({ folder: wanted, on }));
+    const rootOf = (one) => this.homeFound.get(keyOf({ folder: one.folder, on }))?.root ?? folder;
+    const inside = onMachine.filter((one) => isIn(one.folder, folder) && keyOf({ folder: rootOf(one), on }) === keyOf({ folder, on }));
+    return [...at(cwd), ...at(folder), ...inside];
   }
 
   openFullSize() {
     const place = placeInView(this);
     if (!place?.cwd) return;
-    const at = this.spaceFor(place);
-    const space = [spaces().find((one) => one.active), spaces().find((one) => one.id === at)].find((one) => one && this.fullSizeTab(one));
+    const active = spaces().find((one) => one.active);
+    const own = this.spacesOf(place);
+    const at = (own[0] ?? active)?.id ?? null;
+    const space = [active, ...own].find((one) => one && this.fullSizeTab(one));
     const ours = space ? this.fullSizeTab(space) : null;
     const folder = this.folder ?? place.cwd;
     if (ours) {
