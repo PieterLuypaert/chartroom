@@ -1,5 +1,5 @@
 import { exec, notify } from "herdr";
-import { cardIdOn, isExplanationCurrent } from "./level-model.js";
+import { cardIdsOn, isExplanationCurrent } from "./level-model.js";
 import { MODELS } from "./models.js";
 import { asksFor, asksFrom, CALL_OFF, END_ASK, explainKey, FIND_ASKS, FIND_EXPLAIN, START_ASK, STOP_ASK, stopMark, WHY_NOT_ASKED } from "./find.js";
 import { ASK_MODEL, isFar, isOpen, store } from "./shared.js";
@@ -264,7 +264,7 @@ export class Asking {
 
   onLevel(refs) {
     if (!refs.length || !this.chart) return new Set();
-    return new Set(refs.map((ref) => cardIdOn(this.chart, this.focus, ref)).filter(Boolean));
+    return cardIdsOn(this.chart, this.focus, refs);
   }
 
   lighted() {

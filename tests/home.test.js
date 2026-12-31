@@ -727,6 +727,15 @@ describe("home and the chart under it", () => {
     expect(withKeys).toBe(elsewhere);
   });
 
+  test("names the calls that drawing again takes by the parts the chart has", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    panel.askAgain(cx);
+    const parts = new Set([...panel.chart.files.values()].map((file) => file.n));
+    expect(parts.size).toBeGreaterThan(2);
+    expect(wordsIn(panel.render(cx)).join("\n")).toContain(`describes all ${panel.chart.files.size} files: about ${parts.size + 1} calls`);
+  });
+
   test("asks one thing at a time: about a web page or about drawing again", async () => {
     const panel = await ready();
     await openCard(panel, "/code/tide");

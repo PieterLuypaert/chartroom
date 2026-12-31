@@ -52,8 +52,9 @@ describe("how long it still takes", () => {
   });
 
   test("before the first batch goes by the size, and says nothing while reading", () => {
-    expect(leftWords({ ...describing, done: 0, total: 2140 })).toBe("about 5 min left");
-    expect(leftWords({ step: "parts", files: 2140 })).toBe("about 6 min left");
+    expect(leftWords({ ...describing, done: 0, total: 2140 })).toBe("about 9 min left");
+    expect(leftWords({ ...describing, done: 0, total: 2140, calls: 61 })).toBe("about 5 min left");
+    expect(leftWords({ step: "parts", files: 2140 })).toBe("about 10 min left");
     expect(leftWords({ step: "scan", done: 5, total: 10 })).toBe("");
   });
 
@@ -85,9 +86,16 @@ describe("a drawing that ended", () => {
 });
 
 test("the card before a big project gives the files, the calls and the time", () => {
-  expect(bigFigures(18400).map((one) => one.figure)).toEqual(["18,400", "461", "~40 min"]);
-  expect(bigFigures(5001).map((one) => one.figure)).toEqual(["5,001", "127", "~11 min"]);
-  expect(bigFigures(60000)[2].figure).toBe("~2 h");
+  expect(bigFigures(18400).map((one) => one.figure)).toEqual(["18,400", "597", "~50 min"]);
+  expect(bigFigures(5001).map((one) => one.figure)).toEqual(["5,001", "197", "~17 min"]);
+  expect(bigFigures(60000)[2].figure).toBe("~2.5 h");
+});
+
+test("the calls named before a first drawing are close to what projects took, by files and calls", () => {
+  for (const [files, made] of [[1, 2], [48, 8], [163, 17], [220, 22], [261, 23], [480, 33], [855, 39], [1008, 73], [6128, 166]]) {
+    const said = Number(bigFigures(files)[1].figure);
+    expect([files, said / made > 0.75, said / made < 1.5]).toEqual([files, true, true]);
+  }
 });
 
 describe("the map", () => {

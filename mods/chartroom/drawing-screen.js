@@ -185,7 +185,7 @@ export function bigScreen({ t, size, name, files, onDraw, onCancel }) {
     .child(div().truncate().text_size(room.isNarrow ? 20 : 28).line_height(room.isNarrow ? "26px" : "34px").font_semibold().text_color(t.foreground).child(one.figure))
     .child(div().text_size(12.5).line_height("18px").text_color(t.muted).child(one.about));
   return page(room, 620)([
-    head(t, room, { title: `${name} is a big one`, words: "Your Claude describes its files 40 at a time, four calls at once." }),
+    head(t, room, { title: `${name} is a big one`, words: "Your Claude describes its files at most 40 at a time, four calls at once." }),
     h_flex().items_stretch().rounded(14).border_1().border_color(t.border).bg(t.background).children(bigFigures(files).map(figure)),
     div().text_size(13).line_height("19px").text_color(t.muted).child("You can stop at any time: what is described is kept, and drawing goes on from there."),
     h_flex().gap(8)

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { askClaude, stopAll } from "./claude.js";
-import { detailsOf, levelOf, revOf } from "../mods/chartroom/level-model.js";
+import { detailsOf, levelOf, levelWith, revOf } from "../mods/chartroom/level-model.js";
 import { readChart } from "../mods/chartroom/model.js";
 import { explainKey, stopMark } from "../mods/chartroom/find.js";
 import { isModelName } from "../mods/chartroom/models.js";
@@ -30,7 +30,7 @@ export async function chartIn(folder) {
 
 const cardLine = (ref, label, about) => `CARD ${ref}  ${label}${about ? ` — ${about}` : ""}`;
 
-export function askPrompt(chart, { question, card, focus, earlier = [] }) {
+export function askPrompt(chart, { question, card, focus, explain = false, earlier = [] }) {
   const parts = [...chart.nodes.values()].slice(0, MAX_PARTS).map((node) => cardLine(`n:${node.id}`, node.label, `${node.kind}${node.parent ? `, in n:${node.parent}` : ""}. ${node.summary ?? ""}`.trim()));
   return [
     `You are answering a question about the code in this folder, for the person who owns the app, who may not read code. Answer in plain everyday words, in at most about 150 words: short paragraphs or a short list, in Markdown. Read the code with your tools where the chart below is not enough, and name a file by its path when it helps.`,
@@ -40,7 +40,7 @@ export function askPrompt(chart, { question, card, focus, earlier = [] }) {
     "",
     "Its parts:",
     ...parts,
-    ...subjectLines(chart, card, focus),
+    ...subjectLines(chart, { card, focus, explain }),
     ...earlierLines(earlier),
     "",
     `Question: ${question}`,
@@ -56,20 +56,26 @@ function earlierLines(earlier) {
   ];
 }
 
-function subjectLines(chart, card, focus) {
-  if (card) return ["", ...aboutLines(chart, card, focus, "The question is about this card")];
+function subjectLines(chart, { card, focus, explain }) {
+  if (card) return ["", ...aboutLines(chart, card, "The question is about this card"), ...(explain ? [] : askedInside(chart, card, focus))];
   const part = chart.nodes.get(focus);
   if (!part) return [];
   const inside = [...chart.nodes.values()].filter((node) => node.parent === part.id);
   return [
     "",
-    ...aboutLines(chart, `n:${part.id}`, part.parent ?? null, "The question is asked inside this part, and is about it"),
+    ...aboutLines(chart, `n:${part.id}`, "The question is asked inside this part, and is about it"),
     ...(inside.length ? [`The parts in it: ${inside.map((node) => `${node.label} (n:${node.id})`).join(", ")}`] : []),
   ];
 }
 
-function aboutLines(chart, card, focus, words) {
-  const details = detailsOf(levelOf(chart, focus), card);
+// A level only draws what goes in or out of its part, so a card beside that part is described from its own level.
+function askedInside(chart, card, focus) {
+  const part = chart.nodes.get(focus);
+  return part && part.id !== levelWith(chart, card) ? [`It is asked while looking inside this part: ${cardLine(`n:${part.id}`, part.label, part.summary)}`] : [];
+}
+
+function aboutLines(chart, card, words) {
+  const details = detailsOf(levelOf(chart, levelWith(chart, card)), card);
   const lines = [`${words}: ${details ? cardLine(card, details.card.label, details.card.summary) : card}`];
   if (card.startsWith("n:")) {
     const files = [...chart.files.values()].filter((file) => file.n === card.slice(2)).slice(0, MAX_FILES);
@@ -173,7 +179,7 @@ async function main() {
     if (!explain && !isModelName(chosen)) throw new Error(`${JSON.stringify(chosen)} is not a model the Chartroom asks on`);
     const chart = await chartIn(folder);
     const earlier = await earlierIn(dir, follows);
-    const answer = await askClaude({ cwd: folder, prompt: askPrompt(chart, { question, card, focus, earlier }), schema: ASK_SCHEMA, tools: ASK_TOOLS, model });
+    const answer = await askClaude({ cwd: folder, prompt: askPrompt(chart, { question, card, focus, explain, earlier }), schema: ASK_SCHEMA, tools: ASK_TOOLS, model });
     await end({ status: "done", chart: chart.meta.generatedAt ?? null, rev: revOf(chart, card), ...checkAnswer(chart, answer) });
   } catch (error) {
     console.error(error);

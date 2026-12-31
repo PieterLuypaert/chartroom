@@ -47,7 +47,24 @@ async function pathsIn(repo) {
   return [...new Set(listed.out.split("\0").filter(Boolean))];
 }
 
-const leftOut = (path, error) => console.error(`chartroom: ${path} was left out: ${error.message}`);
+// One line each, as the panel reads why a drawing ended from the lines after these.
+const leftOut = (path, error) => console.error(`chartroom: ${path} was left out: ${error.message.split("\n")[0]}`);
+
+// One of several repositories can be a worktree whose own repository is gone, or belong to another user.
+async function readable(repos) {
+  const read = [];
+  const errors = [];
+  for (const repo of repos) {
+    try {
+      read.push({ repo, paths: await pathsIn(repo) });
+    } catch (error) {
+      errors.push({ repo, error });
+    }
+  }
+  if (!read.length) throw errors[0].error;
+  for (const { repo, error } of errors) leftOut(repo.path, error);
+  return read;
+}
 
 async function walk(dir, prefix) {
   const out = [];
@@ -87,18 +104,18 @@ async function inBatches(items, work) {
 }
 
 async function listedIn(root) {
-  const repos = await reposOf(root);
+  const read = await readable(await reposOf(root));
   const listed = [];
   const configs = [];
-  for (const repo of repos) {
-    for (const path of await pathsIn(repo)) {
+  for (const { repo, paths } of read) {
+    for (const path of paths) {
       const full = repo.path ? `${repo.path}/${path}` : path;
       if (isSkipped(full, repo.isPlain)) continue;
       if (/(^|\/)((tsconfig[\w.-]*|jsconfig|composer|package)\.json|go\.mod|Cargo\.toml|pubspec\.yaml|[^/]+\.csproj)$/.test(full)) configs.push(full);
       else if (langOf(full)) listed.push({ path: full, repo: repo.path });
     }
   }
-  return { repos, listed, configs };
+  return { repos: read.map(({ repo }) => repo), listed, configs };
 }
 
 export const countFiles = async (folder) => (await listedIn(await realpath(folder))).listed.length;

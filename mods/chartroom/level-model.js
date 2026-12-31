@@ -126,6 +126,15 @@ export function cardIdOn(chart, focus, ref) {
   return cardsOn(chart, at)(ref)?.id ?? null;
 }
 
+// A part without a line to a level has no card there. A level that is not worked out yet cannot tell.
+export function cardIdsOn(chart, focus, refs) {
+  const ids = new Set(refs.map((ref) => cardIdOn(chart, focus, ref)).filter(Boolean));
+  if (!ids.size || !isLevelReady(chart, focus)) return ids;
+  const { inside, outside } = levelOf(chart, focus);
+  const shown = new Set([...inside, ...outside].map((card) => card.id));
+  return new Set([...ids].filter((id) => shown.has(id)));
+}
+
 export const levelWith = (chart, ref) => (ref.startsWith("f:") ? chart.files.get(ref.slice(2))?.n : chart.nodes.get(ref.slice(2))?.parent) ?? null;
 
 export function revOf(chart, ref) {

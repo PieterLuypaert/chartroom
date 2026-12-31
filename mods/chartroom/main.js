@@ -278,7 +278,7 @@ export default class Chartroom extends View {
       .when(Boolean(view) && this.isDrawing, (el) => el.child(updateStrip({ t, progress: this.progress, onStop: (cx) => this.stop(cx), onSee: this.isDrawnOver() ? (cx) => this.showOldChart(false, cx) : null })))
       .when(Boolean(view) && this.isAskingAgain && this.canDrawAgain(), (el) => el.child(againStrip({
         t,
-        words: fromScratchWords({ name: this.chart.name, files: this.chart.files.size }),
+        words: fromScratchWords({ name: this.chart.name, sizes: [...this.chart.filesOf.values()].map((paths) => paths.length) }),
         onDraw: (cx) => this.draw(cx, { isFresh: true }),
         onCancel: (cx) => this.dropAgain(cx),
       })))

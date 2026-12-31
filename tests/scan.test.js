@@ -5,7 +5,7 @@ import { join } from "node:path";
 import "./fake-herdr.js";
 import { scan } from "../draw/scan.js";
 
-const { COUNT_FILES } = await import("../mods/chartroom/find.js");
+const { CHANGED, COUNT_FILES } = await import("../mods/chartroom/find.js");
 
 describe("scan, however large the project", () => {
   const work = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-scan-")));
@@ -89,6 +89,30 @@ describe("scan of what may not be read", () => {
     close("island/data/postgres");
     const { stdout, stderr } = Bun.spawnSync(["sh", "-c", COUNT_FILES, "count", join(work, "island"), join(import.meta.dir, "..", "draw", "draw.js")]);
     expect([stdout.toString(), stderr.toString()]).toEqual(["2\n", expect.stringMatching(/^chartroom: data\/postgres was left out: EACCES/)]);
+  });
+
+  test("leaves out a repository git cannot read, and draws the others", async () => {
+    const git = (path, ...args) => Bun.spawnSync(["git", "-C", join(work, path), "-c", "user.name=t", "-c", "user.email=t@t", ...args]);
+    for (const path of ["quay/api", "quay/old", "quay/web"]) {
+      write(`${path}/index.ts`);
+      for (const args of [["init", "-q"], ["add", "."], ["commit", "-qm", "1"]]) git(path, ...args);
+    }
+    git("quay/old", "worktree", "add", "-q", join(work, "quay", "old-feature"), "-b", "feature");
+    expect((await scan(join(work, "quay"))).repos).toHaveLength(4);
+    rmSync(join(work, "quay", "old"), { recursive: true });
+    const logged = spyOn(console, "error").mockImplementation(() => {});
+    const { files, repos } = await scan(join(work, "quay"));
+    const lines = logged.mock.calls.map(([line]) => line);
+    logged.mockRestore();
+    expect([files.map((file) => file.path), repos.map((repo) => repo.path).sort()]).toEqual([["api/index.ts", "web/index.ts"], ["api", "web"]]);
+    expect(lines).toEqual([expect.stringMatching(/^chartroom: old-feature was left out: git could not list the files in .*: fatal: [^\n]*$/)]);
+    const count = Bun.spawnSync(["sh", "-c", COUNT_FILES, "count", join(work, "quay"), join(import.meta.dir, "..", "draw", "draw.js")]);
+    expect(count.stdout.toString()).toBe("2\n");
+    write("quay/.chartroom/chart.json", "{}");
+    const since = Bun.spawnSync(["sh", "-c", CHANGED, "changed", join(work, "quay"), join(work, "quay", ".chartroom", "chart.json"), ...repos.flatMap((repo) => [repo.path, repo.head])]);
+    expect(since.stdout.toString()).toBe("0 0\n");
+    for (const path of ["quay/api", "quay/web"]) rmSync(join(work, path), { recursive: true });
+    await expect(scan(join(work, "quay"))).rejects.toThrow("git could not list the files in");
   });
 
   test("leaves out a folder that is gone by then", async () => {

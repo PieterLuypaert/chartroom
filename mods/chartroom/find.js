@@ -101,13 +101,15 @@ const CALLS_AT_ONCE = 4;
 const CALL_SECONDS = 20;
 export const grouped = (count) => String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
-export function costOf(files) {
-  const calls = Math.ceil(files / FILES_A_CALL) + 1;
-  return { calls, seconds: Math.ceil(calls / CALLS_AT_ONCE) * CALL_SECONDS };
-}
+export const costOfCalls = (calls) => ({ calls, seconds: Math.ceil(calls / CALLS_AT_ONCE) * CALL_SECONDS });
 
-export function fromScratchWords({ name, files }) {
-  const { calls, seconds } = costOf(files);
+// A call holds files of one part, so most hold fewer than 40. How many parts there will be is not known before a first drawing:
+// the square root of the files comes close for charts of up to 1,000 files, and is on the high side for a bigger one.
+export const costOf = (files) => costOfCalls(Math.min(files, Math.ceil(files / FILES_A_CALL + Math.sqrt(files))) + 1);
+
+export function fromScratchWords({ name, sizes }) {
+  const files = sizes.reduce((sum, size) => sum + size, 0);
+  const { calls, seconds } = costOfCalls(sizes.reduce((sum, size) => sum + Math.ceil(size / FILES_A_CALL), 1));
   const minutes = Math.round(seconds / 60);
   const hours = Math.round((seconds / 3600) * 2) / 2;
   const long = seconds < 60 ? "under a minute" : minutes < 90 ? `about ${minutes} minute${minutes === 1 ? "" : "s"}` : `about ${hours} hour${hours === 1 ? "" : "s"}`;
@@ -183,7 +185,8 @@ export const START_ASK = `command -v bun >/dev/null 2>&1 || { echo "bun is not o
 [ -f "$2" ] || { echo "there is no $2: run install.sh again" >&2; exit 4; };
 cd "$1" && mkdir -p .chartroom/asks && : >".chartroom/asks/$3.log" && (nohup bun "$2" "$1" "$3" "$4" </dev/null >".chartroom/asks/$3.log" 2>&1 &) && echo started`;
 
-export const FIND_ASKS = `${FUNCTIONS} ls -t "$1/.chartroom/asks" 2>/dev/null | grep -E "^[0-9]+\\.json$" | head -n 200 | while IFS= read -r n; do answer "$1/.chartroom/asks/$n"; done`;
+// By when each was asked, which is its name: a file is as new as its answer.
+export const FIND_ASKS = `${FUNCTIONS} ls "$1/.chartroom/asks" 2>/dev/null | grep -E "^[0-9]+\\.json$" | sort -rn | head -n 200 | while IFS= read -r n; do answer "$1/.chartroom/asks/$n"; done`;
 
 export const STOP_ASK = 'ps -p "$1" -o command= 2>/dev/null | grep -q "draw/ask.js" || { echo "that question is answered already" >&2; exit 1; }; kill "$1"';
 

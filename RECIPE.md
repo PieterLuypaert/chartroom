@@ -62,7 +62,7 @@ Everything sits on `t.chrome`, with 13px `t.foreground` text and 1px `t.border` 
   committed" and a solid **Update the chart** (`t.solid`, `t.solid_foreground` text). The same strip says "320 files have
   no description yet." when calls to Claude failed or an answer left files out, before the words about the code when both apply. Before a drawing from
   scratch, in its place: the dot, "Draw Chartroom again from scratch?" (medium), under it "Your Claude names
-  the parts again and describes all 35 files: about 2 calls, under a minute. The chart stays until the new
+  the parts again and describes all 35 files: about 7 calls, under a minute. The chart stays until the new
   one is done." (11.5px `t.muted`, wrapping), and under that a solid **Draw again** and a framed **Not
   now**. Errors: one 12px `t.blocked` line, such as "The last drawing failed: …", "… ended before it was done" (its process
   is gone) or "… ended before it began" (it wrote no progress of its own); one you stopped has none.
@@ -147,7 +147,7 @@ links" when nothing is named). A list of more than 60 is in a box that scrolls b
 a row shows there is more, and lower in low details (`boxRowsIn` in `ui-kit.js`), so that there is always room beside it to scroll the details. Then "Asked  N", at most 8 answer cards (8px radius, `t.background`, accent
 frame while lit, at alpha `44` while waiting or replied to): the question in medium with the model it was asked on beside it in 11px `t.dim`
 ("Opus"), then the answer in Markdown, the wait, or "No answer: …" in `t.blocked`; a finished answer that
-names cards adds "3 on the chart: click to light them", the number that light up on this level besides the picked one, or nothing when none does. The last answer has a framed **Reply** at its right, 22px
+names cards adds "3 on the chart: click to light them", the number that light up on this level besides the picked one, or nothing when none does (`cardIdsOn`: the part around this level, or one without a line to it, has no card here). The last answer has a framed **Reply** at its right, 22px
 high, which says **Replying** in `t.accent` while the box is on it. Replies stand under the answer they follow in
 the same card, a `t.border` line between them; one conversation counts as one in "Asked  N".
 
@@ -218,9 +218,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   tall. While looking: "Looking for a chart…".
 - **Before a big first drawing.** Up to 5,000 code files a first drawing starts at once. Above that (`draw.js
   --count`, the scan's own rules, reading no file) a column of at most 620px takes the place of "no chart
-  yet": "<name> is a big one", "Your Claude describes its files 40 at a time, four calls at once.", one
-  bordered box with three figures (18,400 code files, 461 calls to Claude, ~40 min for the first chart; the
-  sums of `costOf` in `find.js`), "You can stop at any time: …", a solid **Draw it** (`↵`) and an outlined
+  yet": "<name> is a big one", "Your Claude describes its files at most 40 at a time, four calls at once.", one
+  bordered box with three figures (18,400 code files, 597 calls to Claude, ~50 min for the first chart; the
+  sums of `costOf` in `find.js`: a call holds files of one part, and as nobody knows the parts yet, their number is guessed at the square root of the files), "You can stop at any time: …", a solid **Draw it** (`↵`) and an outlined
   **Not now** (`esc`), which leaves the panel as it was. An update, one from scratch and one that goes on
   show no card.
 - **Drawing.** A first drawing fills the view with a column of at most 760px: "Drawing the chart of <name>"
@@ -266,7 +266,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   percentage of what changed. **See the chart** or `esc` shows the old chart with the strip on top, **See the
   drawing** or `⇧U` goes back, and the updated chart takes over once it is written.
 - **Drawing again from scratch.** `⇧U`, or **Draw again from scratch…** in the menu beside Update, asks
-  first in a strip: the files the chart holds, about how many calls (one for the parts, one per 40 files)
+  first in a strip: the files the chart holds, about how many calls (one for the parts, and one per 40 files of each part the chart has)
   and about how long (four calls at once, about 20 seconds each), from `fromScratchWords` in `find.js`.
   Only **Draw again** starts it: `draw.js --fresh`, which names the parts and describes every
   file anew. A file whose call failed keeps the name and description it had. The drawing screen takes the chart's place, titled "Drawing <name> again", with the same
@@ -401,7 +401,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - **Ask.** `a` focuses the field, `↵` or **Ask** sends, `⇧↵` starts a new line, `esc` leaves the field. A
   suggestion fills the field and sends nothing. The details scroll to the question just asked. Answers are listed per card
   (a picked card lists only the questions about it, from any level) and per level (with nothing picked,
-  only that level's own). Claude is told which card is picked, or with nothing picked which part you are in, with its files, the parts
+  only that level's own). Claude is told which card is picked, with the lines it has on its own level, also when it was picked around another part (`levelWith`), or with nothing picked which part you are in, with its files, the parts
   in it and what is around it. Clicking a finished answer lights the cards it names; again turns them off.
   **Stop** ends one still running, also when its process is gone, as after a restart. One whose process has not begun is called off: a mark
   (`asks/<id>.stop`) that `ask.js` looks for once its record is there keeps it from asking. One without an answer after 31 minutes counts
@@ -414,7 +414,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - **Reply.** **Reply** puts the field on the last answer of a conversation; it is not there while a question in it
   is on its way. The reply is asked with the last three questions and answers it follows, on the model of its answer
   if the list has it, or the one picked for it, which is not remembered. The ×, **Replying**, and another card, level or project
-  end it. Without **Reply** a question knows nothing of earlier ones. A conversation stands where its newest question would.
+  end it. Without **Reply** a question knows nothing of earlier ones. A conversation stands where its newest question would, by when it was asked and not by when its answer came.
 - **A message when it is ready.** A drawing, an explanation or an answer started from the panel gives one message when
   it ends and its chart is not in view (in the side panel, or in the tab shown): "The chart of Tide tables is ready"
   ("is up to date" after an update, and with "320 files have no description yet. Update asks for them." under it when files
@@ -666,7 +666,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   drawn file to its controllers; a file there that nothing draws has no routes; left out: `node_modules`,
   `vendor`, `dist` and the like, `build`, `out` and the like where git does not know the folder,
   `.min.js`, `.map` and lockfiles, what is not text, and what may not be read or is gone by then: a file, a folder or a settings
-  file, each with a line in `draw.log`. A project's own `.d.ts` files are read: an
+  file, or one of several repositories that git cannot read, each with a line in `draw.log`. A project's own `.d.ts` files are read: an
   import leads to one only where no code file answers it, so `../types` reaches `types/index.d.ts`, while
   `./thing` with `thing.js` beside `thing.d.ts` reaches `thing.js`; and the programs a file runs, by the
   name written in the call: `spawn`, `execFile`, `execa`, `Bun.spawn`, `exec("git", [...])`, a bare `exec`
@@ -676,7 +676,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   a path, and no shells, runtimes, package managers or everyday shell tools), **parts** (one `claude -p`
   with Read, Grep, Glob; it is shown the packages, addresses and programs the code uses, with how many files
   use each, and names each outside service with the `packages`, `hosts` and `programs` that show it, so a
-  tool the code runs, such as git, is named on every drawing), **describe** (batches of 40 files, 4 at once, no tools, model `sonnet` or
+  tool the code runs, such as git, is named on every drawing), **describe** (batches of at most 40 files of one part, 4 at once, no tools, model `sonnet` or
   `$CHARTROOM_DESCRIBE_MODEL`; each file as a digest: its first comment, every name it defines and every test
   it holds by title, up to 60 each, what it uses, the programs it runs, how many use it, its endpoints, and its first 24 lines
   past the imports; the prompt says to describe the file as a whole, only as far as the code and the facts

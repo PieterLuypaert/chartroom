@@ -115,8 +115,9 @@ async function describedFor(scanned, parts, owner, earlier, before) {
   const hashOf = new Map(fresh.map((file) => [file.path, file.hash]));
   const shown = shownParts(scanned.files, parts.parts, owner, (file) => hashOf.has(file.path));
   let kept = scanned.files.length - fresh.length;
-  let batches = 0;
-  await report({ step: "describe", done: 0, total: fresh.length, note: "", files: scanned.files.length, kept, parts: shown.list, describingSince: new Date().toISOString() });
+  const batches = batchesOf(fresh, owner);
+  let answered = 0;
+  await report({ step: "describe", done: 0, total: fresh.length, calls: batches.length, note: "", files: scanned.files.length, kept, parts: shown.list, describingSince: new Date().toISOString() });
   const partsById = new Map(parts.parts.map((part) => [part.id, part]));
   const onTurn = (done, ids) => {
     const now = new Set(ids.map(shown.shownFor));
@@ -133,14 +134,14 @@ async function describedFor(scanned, parts, owner, earlier, before) {
       if (!isDescribed({ path: file.path, hash: hashOf.get(file.path) })) files[file.path] = { hash: hashOf.get(file.path), name: file.name, d: file.description };
     }
     for (const endpoint of answer.endpoints) endpoints[endpoint.key] = { name: endpoint.name, d: endpoint.description };
-    batches += 1;
-    if (batches % SAVE_EVERY === 0) await keepWork();
+    answered += 1;
+    if (answered % SAVE_EVERY === 0) await keepWork();
   };
   const onGone = (file, error) => {
     console.log(`chartroom: ${file.path} was left out, as it could not be read any more: ${error.message}`);
     gone.add(file.path);
   };
-  const errors = await describeAll({ root: scanned.root, project: parts.project, parts: partsById, batches: batchesOf(fresh, owner), scan: scanned, onBatch, onTurn, onGone });
+  const errors = await describeAll({ root: scanned.root, project: parts.project, parts: partsById, batches, scan: scanned, onBatch, onTurn, onGone });
   if (fresh.length && errors.length && kept === scanned.files.length - fresh.length) throw new Error(errors[0]);
   const left = scanned.files.filter((file) => !gone.has(file.path));
   const paths = new Set(left.map((file) => file.path));
