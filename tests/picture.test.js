@@ -92,6 +92,25 @@ describe("a level as a picture", () => {
     }
   });
 
+  test("ends an endpoint's path in its room, before the number of the others", () => {
+    const one = shot("api.routes", "RIGHT");
+    const card = one.level.inside.find((each) => each.routes?.length);
+    const drawnWith = (path, more) => {
+      const routes = [{ ...card.routes[0], m: "GET", p: path }, ...Array.from({ length: more }, () => card.routes[0])];
+      const tags = tagsIn(pictureOf({ ...one, level: { ...one.level, inside: one.level.inside.map((each) => (each === card ? { ...each, routes } : each)) } }));
+      return { written: tags.find((tag) => tag["font-family"]?.includes("monospace") && tag.words.slice(0, 4) === path.slice(0, 4)), rest: tags.find((tag) => tag.words === `+${more}`) };
+    };
+    const right = one.elk.cards[card.id][0] + 236;
+    for (const more of [0, 2]) {
+      const { written, rest } = drawnWith("/file/attachments/{uid}/list/of/titles/:id", more);
+      const end = Number(written.x) + written.words.length * 0.602 * 10.5;
+      expect(written.words).toEndWith("…");
+      expect(end).toBeLessThanOrEqual(more ? Number(rest.x) - 2 * 0.55 * 10.5 : right - 12);
+      expect(end).toBeGreaterThan((more ? Number(rest.x) - 2 * 0.6 * 10.5 : right - 12) - 16);
+      expect(drawnWith("/tides/:port/:id", more).written.words).toBe("/tides/:port/:id");
+    }
+  });
+
   test("draws the ground of a band's label under the lines and its words over them, both stepped aside", () => {
     const one = shot();
     const elk = one.elk;
