@@ -1,6 +1,7 @@
 import { appHome, exec, home, notify, pickFolder, readTextFile, setShared, shared, theme, writeTextFile } from "herdr";
 import { explainKey, FREE_PICTURE, MAKE_PNG, SHOW_FILE } from "./find.js";
 import { keyOf } from "./home-model.js";
+import { sourceLabel } from "./impact-model.js";
 import { trailOf } from "./level-model.js";
 import { iconsOf, pictureInSlices } from "./picture.js";
 import { ICONS, MOD, baseName, pauseOn } from "./shared.js";
@@ -43,7 +44,7 @@ export class Saving {
     const labelOf = (id) => [...level.inside, ...level.outside].find((card) => card.id === id)?.label ?? null;
     const live = this.liveImpact();
     if (live?.result) {
-      const label = labelOf(live.source) ?? this.chart.nodes.get(live.source.slice(2))?.label ?? baseName(live.source);
+      const label = sourceLabel(this.chart, live.result);
       const [about, way] = live.result.direction === "uses" ? [`What ${label} relies on`, "uses"] : [`Impact of ${label}`, "impact"];
       return this.impactDirectOnly ? { about: `${about}, direct only`, words: [way, label, "direct only"], card: live.source } : { about, words: [way, label], card: live.source };
     }
