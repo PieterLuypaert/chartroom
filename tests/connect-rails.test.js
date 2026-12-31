@@ -130,6 +130,17 @@ describe("connect, a Rails app's routes", () => {
     ]);
   });
 
+  test("takes the names and texts before a scope's options for its path, as Rails does", () => {
+    const orders = "    get '/orders', to: 'orders#index'\n  end\n";
+    const files = { "app/controllers/orders_controller.rb": controller("OrdersController", ["index"]), "app/controllers/api/orders_controller.rb": controller("Api::OrdersController", ["index"]) };
+    const at = (scope) => endpoints({ ...routing(`  ${scope} do\n${orders}`), ...files }).map((line) => line.replace(/^GET | app\/controllers|_controller.rb:2$/g, ""));
+    for (const scope of ["scope :api", "scope '/api'", "scope(:api)", "scope path: :api", "scope :api, path: 'no'", "scope :api, constraints: { id: /\\d{3}/ }", "scope 'api', format: false"]) expect([scope, at(scope)]).toEqual([scope, ["/api/orders/orders"]]);
+    expect([at("scope :api, :v1"), at("scope 'api', ':locale', as: :x"), at("scope :api, module: :api"), at("scope '(:locale)', locale: /en|nl/")]).toEqual([["/api/v1/orders/orders"], ["/api/:locale/orders/orders"], ["/api/orders/api/orders"], ["/orders/orders"]]);
+    for (const scope of ["scope module: :api", "scope :module => :api", "scope(:module => 'api')"]) expect([scope, at(scope)]).toEqual([scope, ["/orders/api/orders"]]);
+    const two = project({ ...routing("  scope :api do\n    get '/orders', to: 'orders#index'\n  end\n  get '/orders', to: 'api/orders#index'\n"), ...files, "web.js": "fetch('/api/orders');\n" });
+    expect(two.links.filter((link) => link.k === "http").map((link) => link.b)).toEqual(["app/controllers/orders_controller.rb"]);
+  });
+
   test("leads a resource to the controller of its plural name, also when it is plural already", () => {
     const controllers = ["settings", "relationships", "statuses", "addresses", "profiles", "identities", "people", "news", "media", "domain_blocks"];
     const files = Object.fromEntries(controllers.map((name) => [`app/controllers/${name}_controller.rb`, controller("AnyController", ["show"])]));

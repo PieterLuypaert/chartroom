@@ -6,6 +6,7 @@ const RESOURCE_ROUTES = [["GET", false, "", "index"], ["GET", false, "/new", "ne
 const ROUTE_VERBS = new Set(["get", "post", "put", "patch", "delete", "match"]);
 const urlOfParts = (...parts) => `/${parts.join("/").replace(/\([^)]*\)/g, "").split("/").filter(Boolean).join("/")}`;
 
+const POSITIONAL = /^\s*(?:(['"])([^'"]*)\1|:(\w+))\s*(?:,|(?=\))|$)/;
 const AROUND = { controller: "", member: "", collection: "", isAround: true };
 
 export function railsRoutesOf(text, isDrawn) {
@@ -62,7 +63,7 @@ function routeLine(here, word, rest, line) {
     return { routes: [], inside: { path: urlOfParts(here.path, optionOf(rest, "path") ?? name), module: joinFolders(here.module, name), res: null } };
   }
   if (word === "scope") {
-    const path = /^(['"])([^'"]*)\1/.exec(rest)?.[2] ?? optionOf(rest, "path") ?? "";
+    const path = positionalsIn(rest).join("/") || (optionOf(rest, "path") ?? "");
     return { routes: [], inside: { path: urlOfParts(here.path, path), module: joinFolders(here.module, optionOf(rest, "module") ?? ""), res: null } };
   }
   if ((word === "member" || word === "collection") && here.res) return { routes: [], inside: { ...here, path: here.res[word], under: here.res.isAround ? word : here.under } };
@@ -82,6 +83,16 @@ function routeLine(here, word, rest, line) {
     return { routes: at ? [{ m: "ANY", p: urlOfParts(here.path, at), line, isMount: true }] : [] };
   }
   return { routes: [] };
+}
+
+// Rails joins what comes before the options into the path: scope :api, "v1", module: :api.
+function positionalsIn(rest) {
+  const found = [];
+  for (let m = POSITIONAL.exec(rest), at = 0; m; m = POSITIONAL.exec(rest.slice(at))) {
+    found.push(m[2] ?? m[3]);
+    at += m[0].length;
+  }
+  return found;
 }
 
 // Rails: `resources` stands for seven actions, `resource` for six (no index, no :id, plural controller name).
