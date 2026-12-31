@@ -2,7 +2,7 @@ import { addressAt, argumentsAfter, jsStringAt } from "./address.js";
 import { withoutJsComments } from "./js-comments.js";
 import { withoutSamples } from "./js-samples.js";
 import { jsExports, jsImports } from "./js-names.js";
-import { jsMounts, routersMade, routesOn, TYPED } from "./js-routers.js";
+import { jsMounts, routersGiven, routersMade, routesOn, TYPED } from "./js-routers.js";
 import { all, lineFinder, METHODS, urlOf } from "./text.js";
 
 const FETCHED = new RegExp(String.raw`\b(?:fetch|\$fetch|ofetch|useFetch)${TYPED}\(`, "g");
@@ -11,16 +11,17 @@ const METHOD_NAMED = /(?<![\w$.])(['"]?)method\1\s*:\s*(['"`])(\w+)\2/g;
 
 export function extractJs(path, source) {
   const text = withoutSamples(withoutJsComments(source));
-  const { made, idAt } = routersMade(text);
+  const routers = routersMade(text);
+  const { made } = routers;
   const { imports, bindings } = jsImports(text);
   for (const spec of typesInDocs(source)) if (!imports.some((one) => one.spec === spec)) imports.push({ spec, names: [] });
   const defs = all(/(?:^|\n)\s*export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|interface|type|enum)\s+([\w$]+)/g, text).map((m) => m[1]);
-  const { routes, owners } = routesOn(text, { made, idAt });
-  const mounts = jsMounts(text, owners, idAt);
+  const { routes, calls } = routesOn(text, routers);
+  const mounts = jsMounts(text, calls, routers);
   const areApart = made.length > 1 || made.some((one) => one.prefix) || mounts.some((one) => !one.spec && made.some(({ id }) => id === one.name));
   return {
     imports, bindings, ...jsExports(text), defs: [...new Set(defs)], routes: [...lined(areApart ? routes : routes.map(({ on, ...route }) => route), text), ...nextRoutes(path, text)], requests: jsRequests(text, new Set([...made.map((one) => one.name), ...mockedBy(bindings)])),
-    mounts, routers: new Map(made.map((one) => [one.id, one.prefix])),
+    mounts, routers: new Map(made.map((one) => [one.id, one.prefix])), gives: routersGiven(text, routers),
   };
 }
 
