@@ -93,6 +93,16 @@ describe("Python's imports", () => {
     expect(linked(services).imports).toEqual(["pay/utils/main.py > pay/utils/dates.py", "ship/main.py > ship/utils/dates.py"]);
   });
 
+  test("by a bare name lead to a script beside it, also when another file takes one of them by its full name", () => {
+    const scripts = { "src/data.py": "", "src/model.py": "", "src/train.py": "from data import load\nfrom model import Net\n" };
+    expect(linked({ ...scripts, "app.py": "from src.model import Net\n" })).toMatchObject({ imports: ["src/train.py > src/data.py", "src/train.py > src/model.py", "app.py > src/model.py"], packages: { "src/train.py": [] } });
+    const jobs = { "ship/handler.py": "import rates\nimport stripe\nimport platform\n", "ship/rates.py": "", "ship/stripe.py": "", "ship/platform.py": "", "scripts/setup.py": "from ship.handler import run\nfrom ship import stripe, platform\n" };
+    const outside = linked({ ...jobs, "scripts/pay.py": "import stripe\n" });
+    expect(outside.imports.filter((line) => line.startsWith("ship/"))).toEqual(["ship/handler.py > ship/rates.py"]);
+    expect(outside.packages).toMatchObject({ "ship/handler.py": ["stripe"], "scripts/pay.py": ["stripe"] });
+    expect(linked({ ...jobs, "pay/main.py": "import stripe\n", "pay/stripe.py": "" }).imports).toContain("ship/handler.py > ship/stripe.py");
+  });
+
   test("by a bare name count in and below the folder of that file only, so no file hides a package", () => {
     expect(leads("import redis", "app/jobs.py", ["app/clients/redis.py"])).toEqual({ to: [], packages: ["redis"] });
     expect(leads("import redis", "app/clients/redis.py", [])).toEqual({ to: [], packages: ["redis"] });

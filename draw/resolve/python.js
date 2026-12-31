@@ -1,5 +1,5 @@
 import { dirOf, isTest, joinPath, push } from "./paths.js";
-import { packageOf } from "./packages.js";
+import { isPythonOwn, packageOf } from "./packages.js";
 
 const partsOf = (path) => path.split("/").filter(Boolean);
 const isInside = (dir, root) => !root || dir === root || dir.startsWith(`${root}/`);
@@ -43,6 +43,19 @@ function foldersImported(python, partsIn, rootOf) {
   return folders;
 }
 
+// Code that is run in a folder takes a file beside it by its bare name, also when the rest takes that file by its full one.
+// Not when the name is a module of Python itself, or a package: the file imports it itself, or one does that has no such file near.
+function outsideNames(python, paths) {
+  const importers = new Map();
+  for (const file of python) {
+    for (const name of new Set((file.imports ?? []).map(({ spec }) => spec.split(".")[0]))) if (name) push(importers, `${file.repo}|${name}`, file);
+  }
+  const folders = new Set(python.map((file) => dirOf(file.path)));
+  const hasOwn = (dir, name) => paths.has(joinPath(dir, `${name}.py`)) || folders.has(joinPath(dir, name)) || (dir !== "" && hasOwn(dirOf(dir), name));
+  const isPackageTo = (one, name, root) => !isTest(one) && !isAround(dirOf(one.path), root) && !hasOwn(dirOf(one.path), name);
+  return (name, { path, repo }, root) => isPythonOwn(name) || Boolean(importers.get(`${repo}|${name}`)?.some((one) => one.path === path || isPackageTo(one, name, root)));
+}
+
 // Every ending of a path is a name it can be imported by, from the folder that ending starts in.
 export function pythonIndex(files) {
   const python = files.filter((file) => file.lang === "python");
@@ -52,13 +65,14 @@ export function pythonIndex(files) {
   const partsIn = (file) => partsOf(/(^|\/)__init__\.py$/.test(file.path) ? dirOf(file.path) : file.path.replace(/\.py$/, "")).slice(partsOf(file.repo ?? "").length);
   const rootOf = (file, parts, start) => joinPath(file.repo, ...parts.slice(0, start));
   const imported = foldersImported(python, partsIn, rootOf);
-  const isPackage = (dir, repo) => (paths.has(joinPath(dir, "__init__.py")) ? isUsed(dir, repo) : imported.has(dir));
+  const isOutside = outsideNames(python, paths);
+  const isHidden = (root, name, file) => (paths.has(joinPath(root, "__init__.py")) ? isUsed(root, file.repo) : imported.has(root) && isOutside(name, file, root));
   for (const file of python) {
     const parts = partsIn(file);
     for (let start = 0; start < parts.length; start += 1) {
       const root = rootOf(file, parts, start);
       // A script imports what is beside it by its bare name, a module in a package does not. The top of a repository is where scripts and tests run.
-      if (start > 0 && parts.length - start === 1 && isPackage(root, file.repo)) continue;
+      if (start > 0 && parts.length - start === 1 && isHidden(root, parts[start], file)) continue;
       push(modules, `${file.repo}|${parts.slice(start).join(".")}`, { path: file.path, root });
     }
   }
