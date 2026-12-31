@@ -346,10 +346,50 @@ describe("a drawing", () => {
     goTo("tide");
     await does(tab, (view, cx) => view.refresh(cx));
     await does(tab, (view, cx) => view.draw(cx, { isFresh: true }));
-    tab.view.place = { ...tab.view.place, on: "vps" };
+    tab.view.chartOn = "vps";
     ended("/sea/tide");
     await look();
     expect(told.length).toBe(2);
+  });
+
+  describe("with the terminal on a machine that does not answer", () => {
+    const awayFrom = async (side) => {
+      const { exec } = herdr;
+      herdr.exec = async (command, args, options) => (options?.on === "gone" ? Promise.reject(new Error("no route to host")) : exec(command, args, options));
+      herdr.spaces().push({ id: "dock", name: "dock", folder: "/srv/dock", machine: "gone", active: false, tabs: [{ id: "dock-terminal", active: true }] });
+      goTo("dock");
+      await draw(side);
+      expect([side.view.chart.name, side.view.place.on]).toEqual(["Tide tables", "gone"]);
+    };
+
+    test("gives no message while its chart is in view, and one when it is not", async () => {
+      const side = await open(start(), "/sea/tide");
+      await awayFrom(side);
+      await does(side, (view, cx) => view.draw(cx));
+      disk["/sea/tide"].newChart = chartOf("Tide tables, updated");
+      ended("/sea/tide");
+      await does(side, (view, cx) => view.refresh(cx));
+      expect(side.view.chart.name).toBe("Tide tables, updated");
+      await look();
+      expect([told, sounds, memory.get("chartroom.waiting")]).toEqual([[], [], "[]"]);
+      await does(side, (view, cx) => view.draw(cx));
+      hide(true);
+      ended("/sea/tide");
+      await look();
+      expect([titles(), sounds]).toEqual([["The chart of Tide tables, updated is up to date"], ["done"]]);
+    });
+
+    test("still gives one for an explanation, which that chart does not show then", async () => {
+      const side = await open(start(), "/sea/tide");
+      await pick(side, null, "n:api");
+      await does(side, (view, cx) => view.explainSoon(cx, true));
+      await awayFrom(side);
+      const [file] = Object.keys(disk["/sea/tide"].files);
+      Object.assign(disk["/sea/tide"].files[file], { status: "done", text: "It answers." });
+      await look();
+      expect(side.view.explanation?.status).not.toBe("done");
+      expect(titles()).toEqual(["Your Claude explained Server"]);
+    });
   });
 
   test("opens in the tab that is on its chart already, and in no other", async () => {
