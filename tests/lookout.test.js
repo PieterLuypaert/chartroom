@@ -392,6 +392,48 @@ describe("a drawing", () => {
     });
   });
 
+  describe("with the same folder on another machine, in a space before it", () => {
+    const laptopTab = async () => {
+      herdr.spaces().unshift({ id: "laptop", name: "laptop", folder: "/sea/tide", machine: "laptop", active: false, tabs: [{ id: "laptop-terminal", active: true }] });
+      const tab = await draw(start({ tab: true, space: "laptop", isDirect: true, project: { folder: "/sea/tide", on: "laptop", label: "laptop" } }));
+      spaceTab("laptop", "chart-laptop");
+      expect([tab.view.folder, tab.view.chartOn]).toEqual(["/sea/tide", "laptop"]);
+      return tab;
+    };
+
+    test("gives a message while that one is in view, and opens in the tab that is on its own chart", async () => {
+      hide(true);
+      const own = await open(start(TAB("harbour", "/sea/harbour")), "/sea/tide");
+      spaceTab("harbour", "chart-here");
+      await laptopTab();
+      await does(own, (view, cx) => view.draw(cx));
+      goTo("laptop");
+      ended("/sea/tide");
+      await look();
+      expect(titles()).toEqual(["The chart of Tide tables is up to date"]);
+      await clickOn(told[0]);
+      expect(ran).toEqual([["space.select", { id: "harbour" }], ["tab.select", { id: "chart-here" }]]);
+    });
+
+    test("leaves that tab alone when it has no tab of its own any more", async () => {
+      hide(true);
+      const own = await open(start(TAB("tide", "/sea/tide")), "/sea/tide");
+      spaceTab("tide", "chart-here");
+      const tab = await laptopTab();
+      await does(own, (view, cx) => view.draw(cx));
+      goTo("harbour");
+      await own.view.close();
+      copies.splice(copies.indexOf(own), 1);
+      const tide = herdr.spaces().find((one) => one.id === "tide");
+      tide.tabs = [{ id: "tide-terminal", active: true }];
+      ended("/sea/tide");
+      await look();
+      await clickOn(told[0]);
+      expect(ran.map(([name, args]) => [name, args.id ?? args.space])).toEqual([["space.select", "tide"], ["tab.new", "tide"]]);
+      expect(tab.view.pinned).toMatchObject({ folder: "/sea/tide", on: "laptop" });
+    });
+  });
+
   test("opens in the tab that is on its chart already, and in no other", async () => {
     hide(true);
     for (const id of ["tide", "harbour"]) spaceTab(id, `chart-${id}`);

@@ -161,7 +161,7 @@ export class Lookout {
 
   spaceOf(target) {
     const all = spaces();
-    const onIt = [...copies].filter(({ own, folder }) => own.tab && isSameFolder(folder, target.folder));
+    const onIt = [...copies].filter((copy) => copy.own.tab && isOnChartHere(copy, target.folder));
     return all.find((space) => onIt.some(({ own }) => belongsTo(own, placeOf(space))) && this.fullSizeTab(space))
       ?? all.find((space) => space.id === target.space) ?? all.find((space) => space.active);
   }
