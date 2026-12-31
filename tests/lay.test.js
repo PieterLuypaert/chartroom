@@ -75,6 +75,54 @@ describe("layOutLevels", async () => {
   });
 });
 
+describe("a level whose cards are not all joined", () => {
+  const sizes = { RIGHT: { 0: [184, 36], 1: [236, 78], 2: [184, 36] }, DOWN: { 0: [160, 32], 1: [188, 50], 2: [160, 32] } };
+  const made = (direction, bands, lines) => ({
+    key: "level", direction, lines: lines.map(([from, to]) => ({ key: `${from}>${to}`, from, to })),
+    cards: Object.entries(bands).flatMap(([band, ids]) => ids.map((id) => ({ id, band: Number(band), w: sizes[direction][band][0], h: sizes[direction][band][1] }))),
+  });
+  const LEVELS = {
+    "one card without a line": [{ 0: ["website"], 1: ["orders", "types"] }, [["website", "orders"]]],
+    "two groups": [{ 0: ["website", "jobs"], 1: ["orders", "prices", "mails"], 2: ["db"] }, [["website", "orders"], ["orders", "prices"], ["jobs", "mails"], ["mails", "db"]]],
+    "two groups and many cards without a line": [{ 0: ["website", "jobs"], 1: ["orders", "mails", ..."abcdefghijkl"], 2: ["db"] }, [["website", "orders"], ["mails", "db"], ["jobs", "mails"]]],
+    "no lines at all": [{ 1: ["orders", "types", "mails"], 2: ["stripe", "sentry"] }, []],
+  };
+
+  for (const [name, [bands, lines]] of Object.entries(LEVELS)) for (const direction of ["RIGHT", "DOWN"]) {
+    test(`keeps its bands apart with ${name}, ${direction}`, async () => {
+      const level = made(direction, bands, lines);
+      const { level: laid } = await layOutLevels([level]);
+      const placed = boxes(level, laid);
+      const [at, size] = direction === "DOWN" ? ["y", "h"] : ["x", "w"];
+      const inBand = Object.keys(bands).map((band) => placed.filter((box) => box.band === Number(band)));
+      for (let i = 1; i < inBand.length; i += 1) expect(Math.min(...inBand[i].map((box) => box[at]))).toBeGreaterThan(Math.max(...inBand[i - 1].map((box) => box[at] + box[size])));
+      for (const [i, a] of placed.entries()) {
+        expect([a.x >= 0, a.y >= 24, a.x + a.w <= laid.width, a.y + a.h <= laid.height]).toEqual([true, true, true, true]);
+        for (const b of placed.slice(i + 1)) expect(overlaps(a, b)).toBe(false);
+      }
+      const byId = new Map(placed.map((box) => [box.id, box]));
+      for (const { key, from, to } of level.lines) {
+        const points = laid.lines[key];
+        expect([onEdge(byId.get(from), points[0]), onEdge(byId.get(to), points.at(-1))]).toEqual([true, true]);
+        for (let i = 1; i < points.length; i += 1) {
+          const [[ax, ay], [bx, by]] = [points[i - 1], points[i]];
+          expect(ax === bx || ay === by).toBe(true);
+          const segment = { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(ax - bx), h: Math.abs(ay - by) };
+          for (const box of placed) if (box.id !== from && box.id !== to) expect(overlaps(segment, box)).toBe(false);
+        }
+      }
+    });
+  }
+
+  test("stands the cards without a line in rows below the joined ones", async () => {
+    const [bands, lines] = LEVELS["two groups and many cards without a line"];
+    const { level: laid } = await layOutLevels([made("RIGHT", bands, lines)]);
+    const rows = [..."abcdefghijkl"].map((id) => laid.cards[id]);
+    expect(new Set(rows.map(([, y]) => y)).size).toBeLessThan(7);
+    expect(Math.min(...rows.map(([, y]) => y))).toBeGreaterThan(Math.max(...["orders", "mails", "website", "jobs", "db"].map((id) => laid.cards[id][1])));
+  });
+});
+
 describe("draw/lay.js", () => {
   test("answers on stdout when run with the levels as its argument", () => {
     const run = Bun.spawnSync(["bun", join(import.meta.dir, "..", "draw", "lay.js"), JSON.stringify({ levels: [levelFor(null, "DOWN")] })]);

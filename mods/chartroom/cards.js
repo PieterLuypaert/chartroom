@@ -2,6 +2,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { NAME } from "./card-names.js";
 import { kindOf, plural, chainWords, thin, iconOf, ICONS } from "./ui-kit.js";
+import { piecesOf, wideLettersIn } from "./letters.js";
 import { GLIDE } from "./lines.js";
 
 function subline(card) {
@@ -13,12 +14,16 @@ function subline(card) {
   return files ? `${kindOf(card).word} · ${plural(files, "file")}` : kindOf(card).word;
 }
 
+const LETTER_SHARE = 0.53;
+const lettersIn = (words) => words.length + wideLettersIn(words) * (1 / LETTER_SHARE - 1);
+
 function twoLines(words, width, size) {
-  const max = Math.max(8, Math.floor(width / (size * 0.53)));
-  const rest = (words || "").split(/\s+/).filter(Boolean);
+  const max = Math.max(8, Math.floor(width / (size * LETTER_SHARE)));
+  const rest = piecesOf(words || "");
+  const joined = (line, { piece, before }) => (line ? line + before : "") + piece;
   let first = "";
-  while (rest.length && (first ? first.length + 1 : 0) + rest[0].length <= max) first += (first ? " " : "") + rest.shift();
-  return [first || rest.shift() || "", rest.join(" ")].filter(Boolean);
+  while (rest.length && (!first || lettersIn(joined(first, rest[0])) <= max)) first = joined(first, rest.shift());
+  return [first, rest.reduce(joined, "")].filter(Boolean);
 }
 
 const wrapped = new WeakMap();

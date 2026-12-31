@@ -1,10 +1,12 @@
 import ELK from "elkjs/lib/elk-api.js";
+import { areBandsApart, joinedIn, PADDING, SPACING, withLoose } from "./loose-cards.js";
 
 const SIDES = { RIGHT: ["EAST", "WEST"], DOWN: ["SOUTH", "NORTH"] };
 
-function graphOf(level) {
+function graphOf(level, isWhole = false) {
   const [outSide, inSide] = SIDES[level.direction] ?? SIDES.RIGHT;
   const isRight = level.direction !== "DOWN";
+  const { node, layer } = isRight ? SPACING.RIGHT : SPACING.DOWN;
   const ports = new Map(level.cards.map((card) => [card.id, []]));
   const edges = [];
   for (const line of level.lines) {
@@ -20,9 +22,10 @@ function graphOf(level) {
       "elk.direction": isRight ? "RIGHT" : "DOWN",
       "elk.edgeRouting": "ORTHOGONAL",
       "elk.partitioning.activate": "true",
-      "elk.padding": "[top=34,left=16,bottom=20,right=16]",
-      "elk.spacing.nodeNode": isRight ? "20" : "14",
-      "elk.layered.spacing.nodeNodeBetweenLayers": isRight ? "64" : "44",
+      ...(isWhole && { "elk.separateConnectedComponents": "false" }),
+      "elk.padding": `[${Object.entries(PADDING).map((side) => side.join("=")).join(",")}]`,
+      "elk.spacing.nodeNode": String(node),
+      "elk.layered.spacing.nodeNodeBetweenLayers": String(layer),
       "elk.spacing.edgeEdge": "7",
       "elk.spacing.edgeNode": "12",
       "elk.layered.spacing.edgeNodeBetweenLayers": "14",
@@ -53,13 +56,21 @@ function placesOf(laid) {
   return { width: laid.width, height: laid.height, cards, lines };
 }
 
+// ELK lays out each group of joined cards by itself and packs the groups, which can put cards of one band beside those of another.
+async function placesFor(elk, level) {
+  const places = placesOf(await elk.layout(graphOf(level)));
+  if (areBandsApart(level, places)) return places;
+  const joined = joinedIn(level);
+  return withLoose(level, joined.cards.length ? placesOf(await elk.layout(graphOf(joined, true))) : { cards: {}, lines: {} });
+}
+
 export async function layOutLevels(levels) {
   const elk = new ELK({ workerUrl: Bun.resolveSync("elkjs/lib/elk-worker.min.js", import.meta.dir) });
   const layouts = {};
   try {
     for (const level of levels) {
       try {
-        layouts[level.key] = placesOf(await elk.layout(graphOf(level)));
+        layouts[level.key] = await placesFor(elk, level);
       } catch (error) {
         layouts[level.key] = { error: `ELK could not lay this level out: ${error.message ?? error}` };
       }

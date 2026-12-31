@@ -19,6 +19,25 @@ const firstWords = (box, isUsedBy, files) => {
   return wordsOn({ ...box, ...impactFor(box, impact) }, "DOWN", 1).lines[0];
 };
 
+describe("a description on a card", () => {
+  const linesOf = (summary) => wordsOn({ kind: "feature", isInside: true, label: "Orders", names: ["Orders"], w: 236, summary, stats: {} }, "RIGHT", 1).lines;
+
+  test("in Chinese or Japanese takes both of its lines", () => {
+    for (const summary of ["接收商店的订单，并把它们发送到厨房和司机那里。", "お店の注文を受け取り、厨房と配達の人に送ります。"]) {
+      const lines = linesOf(summary);
+      expect([lines.length, lines.join("")]).toEqual([2, summary]);
+      expect(lines[0].length).toBeWithin(12, 16);
+      expect(lines[1]).not.toMatch(/^[、。，]/);
+    }
+  });
+
+  test("goes on at a space in another language, and a long name in it does not", () => {
+    expect(linesOf("Takes the orders of the shop and sends them to the kitchen.")).toEqual(["Takes the orders of the shop", "and sends them to the kitchen."]);
+    expect(linesOf("packages/orders/src/services/incoming-orders.ts sends them")).toEqual(["packages/orders/src/services/incoming-orders.ts", "sends them"]);
+    expect(linesOf("Orders")).toEqual(["Orders"]);
+  });
+});
+
 describe("what a card says under an impact", () => {
   test("with Used by on: how much of it is affected", () => {
     expect(firstWords(part, true, 4)).toBe("4 of 6 files affected");

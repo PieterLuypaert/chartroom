@@ -26,7 +26,7 @@ let told;
 let kept;
 
 beforeAll(async () => {
-  Object.assign(layouts, await layOutLevels([null, "api"].map((focus) => elkLevel(String(focus), levelOf(chart, focus), "DOWN"))));
+  Object.assign(layouts, await layOutLevels([null, "api", "api.store"].map((focus) => elkLevel(String(focus), levelOf(chart, focus), "DOWN"))));
 });
 
 beforeEach(() => {
@@ -178,6 +178,15 @@ describe("saving the level in view", () => {
     expect([titleOf(impact), titleOf(`${impact}-direct-only`)]).toEqual([expect.stringContaining("Impact of Database"), expect.stringContaining("Impact of Database, direct only")]);
     expect(titleOf(impact)).not.toContain("direct only");
     expect(titleOf(`${uses}-direct-only`)).toContain("What Database relies on, direct only");
+  });
+
+  test("names the impact of a file as the panel does, on its own level and on one that does not show it", async () => {
+    for (const [focus, place] of [["api.store", "inside-storage"], [null, "whole-app"]]) {
+      Object.assign(panel, { focus, selected: "f:api/src/store/db.ts", impactResult: impactOf(chart, "f:api/src/store/db.ts") });
+      await save();
+      const svg = readFileSync(join(folder, `tide-tables-${place}-impact-database-client.svg`), "utf8");
+      expect(svg).toMatch(/<title>[^<]*: Impact of Database client<\/title>/);
+    }
   });
 
   test("marks a picture without an answer or Direct only as it always did, so an older one is still replaced", async () => {

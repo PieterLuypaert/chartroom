@@ -22,10 +22,17 @@ function* impactSteps(chart, ref, { direction = "usedBy" } = {}, sliceMs) {
     return around.get(part);
   };
   const own = new Set([...sources].flatMap(partsAround));
-  const [walked, assumed] = [new Set(), new Set()];
+  const walked = new Set();
+  // How deep the part is that each file was assumed for. The parts around a file lie in each other, so a deeper one leaves out less.
+  const assumed = new Map();
   const goOn = (ring, at, from, within = null) => {
-    if (!next.has(at) || walked.has(at) || (within && assumed.has(at))) return;
-    (within ? assumed : walked).add(at);
+    if (!next.has(at) || walked.has(at)) return;
+    if (!within) walked.add(at);
+    else {
+      const depth = partsAround(within).length;
+      if (assumed.get(at) >= depth) return;
+      assumed.set(at, depth);
+    }
     ring.push([at, from, within]);
   };
   const goOnFrom = (ring, end) => {
@@ -133,6 +140,8 @@ function endLabel(chart, end) {
   return chart.nodes.get(end.slice(2))?.label || end.slice(2);
 }
 
+export const sourceLabel = (chart, { source }) => endLabel(chart, endOf(chart, source) ?? source);
+
 export function impactChain(chart, impact, ref) {
   const out = [];
   for (let at = ref; at && out.length <= MAX_DEPTH * 64; at = (impact.affected.get(at) ?? impact.passed.get(at))?.from) out.push(endLabel(chart, at));
@@ -145,7 +154,7 @@ export function impactSection(chart, level, impact, { directOnly = false } = {})
   const on = impactOn(chart, level, impact, { steps: directOnly ? 1 : Infinity });
   const cardsById = new Map([...level.inside, ...level.outside].map((card) => [card.id, card]));
   const cardOf = cardsOn(chart, level.focus);
-  const label = endLabel(chart, endOf(chart, impact.source) ?? impact.source);
+  const label = sourceLabel(chart, impact);
   let tests = null;
   const toTests = (files) => (tests = { parts: (tests?.parts ?? 0) + 1, files: (tests?.files ?? 0) + files });
   const through = (id, ref) => {

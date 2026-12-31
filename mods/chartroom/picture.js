@@ -3,7 +3,7 @@ import { NAME } from "./card-names.js";
 import { DIMMED, groundOf, isMarkedBox, isPill, leadColor, wordsOn } from "./cards.js";
 import { impactFor, litOn } from "./chart.js";
 import { fromElk } from "./layout.js";
-import { shareOf, widthOf } from "./letters.js";
+import { piecesOf, shareOf, widthOf } from "./letters.js";
 import { BUSY_LINES, LINE_WIDTH, LIT_LINE_WIDTH, quietAlpha, ringRadius, rounded } from "./lines.js";
 import { inSlices, sliceClock, straight } from "./slices.js";
 import { iconOf, kindOf, plural, thin } from "./ui-kit.js";
@@ -34,11 +34,23 @@ export function colored(name, color) {
 
 export function fitted(words, room, size) {
   const text = clean(words);
-  if (widthOf(text, size) <= room + size / 2) return text;
+  return widthOf(text, size) <= room + size / 2 ? text : cutAt(text, room, size, shareOf);
+}
+
+// Every letter of the code font is as wide as the next, so what fits is known and not a guess.
+const CODE_SHARE = 0.602;
+const codeShareOf = (letter) => (letter < "\u2e80" ? CODE_SHARE : 1);
+
+export function fittedCode(words, room, size) {
+  const text = clean(words);
+  return Array.from(text).reduce((width, letter) => width + codeShareOf(letter) * size, 0) <= room ? text : cutAt(text, room, size, codeShareOf);
+}
+
+function cutAt(text, room, size, share) {
   let kept = "";
-  let width = widthOf("…", size);
+  let width = share("…") * size;
   for (const letter of text) {
-    width += shareOf(letter) * size;
+    width += share(letter) * size;
     if (width > room) break;
     kept += letter;
   }
@@ -47,10 +59,10 @@ export function fitted(words, room, size) {
 
 export function wrapped(words, room, size) {
   const lines = [];
-  for (const word of clean(words).split(/\s+/).filter(Boolean)) {
-    const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
+  for (const { piece, before } of piecesOf(clean(words))) {
+    const longer = lines.length ? lines.at(-1) + before + piece : piece;
     if (lines.length && widthOf(longer, size) <= room) lines[lines.length - 1] = longer;
-    else lines.push(fitted(word, room, size));
+    else lines.push(fitted(piece, room, size));
   }
   return lines;
 }
@@ -125,7 +137,7 @@ function routeOf(route, more, t, { x, y, end }) {
   const chip = widthOf(route.m, 9.5) + 10;
   const rest = more > 0 ? `+${more}` : "";
   const room = end - x - chip - 6 - (rest ? widthOf(rest, 10.5) + 6 : 0);
-  const path = fitted(route.p, room / 1.08, 10.5);
+  const path = fittedCode(route.p, room, 10.5);
   return box(x, y - 7.5, chip, 15, 3, colored("fill", thin(t.accent, "26"))) + text(route.m, { x: x + chip / 2, y, size: 9.5, color: t.accent, weight: 600, more: ' text-anchor="middle"' })
     + text(path, { x: x + chip + 6, y, size: 10.5, color: t.muted, more: ` font-family="${CODE_FONTS}"` })
     + (rest ? text(rest, { x: end, y, size: 10.5, color: t.dim, more: ' text-anchor="end"' }) : "");

@@ -92,6 +92,25 @@ describe("a level as a picture", () => {
     }
   });
 
+  test("ends an endpoint's path in its room, before the number of the others", () => {
+    const one = shot("api.routes", "RIGHT");
+    const card = one.level.inside.find((each) => each.routes?.length);
+    const drawnWith = (path, more) => {
+      const routes = [{ ...card.routes[0], m: "GET", p: path }, ...Array.from({ length: more }, () => card.routes[0])];
+      const tags = tagsIn(pictureOf({ ...one, level: { ...one.level, inside: one.level.inside.map((each) => (each === card ? { ...each, routes } : each)) } }));
+      return { written: tags.find((tag) => tag["font-family"]?.includes("monospace") && tag.words.slice(0, 4) === path.slice(0, 4)), rest: tags.find((tag) => tag.words === `+${more}`) };
+    };
+    const right = one.elk.cards[card.id][0] + 236;
+    for (const more of [0, 2]) {
+      const { written, rest } = drawnWith("/file/attachments/{uid}/list/of/titles/:id", more);
+      const end = Number(written.x) + written.words.length * 0.602 * 10.5;
+      expect(written.words).toEndWith("…");
+      expect(end).toBeLessThanOrEqual(more ? Number(rest.x) - 2 * 0.55 * 10.5 : right - 12);
+      expect(end).toBeGreaterThan((more ? Number(rest.x) - 2 * 0.6 * 10.5 : right - 12) - 16);
+      expect(drawnWith("/tides/:port/:id", more).written.words).toBe("/tides/:port/:id");
+    }
+  });
+
   test("draws the ground of a band's label under the lines and its words over them, both stepped aside", () => {
     const one = shot();
     const elk = one.elk;
@@ -240,5 +259,18 @@ describe("what goes into it", () => {
     for (const line of lines) expect(widthOf(line, 13)).toBeLessThanOrEqual(120);
     expect(wrapped("a".repeat(60), 120, 13)[0]).toEndWith("…");
     expect(wrapped("", 120, 13)).toEqual([]);
+  });
+
+  test("wraps a summary in Chinese or Japanese between two letters, never before a mark that closes", () => {
+    for (const [summary, count] of [
+      ["这个应用让餐厅接收网上的订单，并把它们发送到厨房。顾客可以查看菜单、选择餐点、在线付款（或者到店付款），然后看到什么时候可以来取。", 5],
+      ["港の潮の時刻を調べて、「出港」の時間を決めるためのアプリです。船長は港のページで、満潮・干潮をいつでも確認できます。", 5],
+      ["一个使用 React 和 PostgreSQL 的应用，用来管理订单。", 3],
+    ]) {
+      const lines = wrapped(summary, 170, 13);
+      expect(lines.length).toBeGreaterThanOrEqual(count);
+      expect(lines.join("").replaceAll(" ", "")).toBe(summary.replaceAll(" ", ""));
+      for (const line of lines) expect([line, widthOf(line, 13) <= 170, /^[、。，）」・ー]/.test(line), /[（「]$/.test(line)]).toEqual([line, true, false, false]);
+    }
   });
 });
