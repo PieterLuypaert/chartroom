@@ -34,6 +34,14 @@ describe("Python's imports", () => {
     }
   });
 
+  test("read modules on lines joined with a backslash", () => {
+    for (const newline of ["\n", "\r\n"]) {
+      const code = ["from app import mail, " + "\\", "    tides as water, " + "\\", "    weather", "from other import name"].join(newline);
+      const others = ["app/mail.py", "app/tides.py", "app/weather.py", "other/name.py"];
+      expect(leads(code, "app/main.py", others).to.sort()).toEqual(others.sort());
+    }
+  });
+
   test("lead to the package itself for a name in it that is no module", () => {
     const others = ["app/__init__.py", "app/models.py", "tests/__init__.py"];
     expect(leads("from app import create_app", "manage.py", others)).toEqual({ to: ["app/__init__.py"], packages: [] });
@@ -118,6 +126,16 @@ describe("Python's routes", () => {
       expect(routes).toEqual(["GET /orders/:order_id", "GET /users/:user_id"]);
       expect(http).toEqual(["web/client.ts > app/routers/orders.py GET /orders/:order_id", "web/client.ts > app/routers/users.py GET /users/:user_id"]);
     }
+  });
+
+  test("give a router imported after a backslash its mounted path", () => {
+    const { routes, http } = linked({
+      "app/main.py": "from app.routers import orders, \\\n    users as people\napp.include_router(orders.router, prefix='/orders')\napp.include_router(people.router, prefix='/users')\n",
+      "app/routers/orders.py": ROUTER("orders", "order_id"), "app/routers/users.py": ROUTER("users", "user_id"),
+      "web/client.ts": "fetch(`/orders/${id}`);\nfetch(`/users/${id}`);\n",
+    });
+    expect(routes).toEqual(["GET /orders/:order_id", "GET /users/:user_id"]);
+    expect(http).toEqual(["web/client.ts > app/routers/orders.py GET /orders/:order_id", "web/client.ts > app/routers/users.py GET /users/:user_id"]);
   });
 
   test("at the router's own path are read", () => {
