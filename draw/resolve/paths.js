@@ -73,4 +73,5 @@ export function lookUp({ index, words, spacesOf, groupsOf }, file, name, scopes,
 export const around = (entries, path) => entries.filter((entry) => !entry.dir || path.startsWith(`${entry.dir}/`)).sort((a, b) => b.dir.length - a.dir.length);
 
 const TEST = /(^|[/_.-])(__tests__|tests?|specs?|e2e|conftest)([/_.-]|$)/i;
-export const isTest = (file) => Boolean(file.tests?.length) || TEST.test(file.path);
+export const isTestPath = (path) => TEST.test(path);
+export const isTest = (file) => Boolean(file.tests?.length) || isTestPath(file.path);

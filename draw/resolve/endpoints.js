@@ -1,9 +1,21 @@
+import { isTestPath } from "./paths.js";
+
 // Less than any fixed part: a variable part of a request only settles what is tied without it.
 const VARIABLE = 0.01;
 const segmentsOf = (path) => path.split("/").filter(Boolean).map((part) => (/^(:|\{|<|\[|\*)/.test(part) ? ":" : part.toLowerCase()));
 
+// A mock server or a handler's test often has the paths of the app: an endpoint in a test answers only when no other does.
 export function endpointFor(request, routes) {
   const asked = segmentsOf(request.path);
+  for (const isInTest of [false, true]) {
+    const some = routes.filter((route) => isTestPath(route.file) === isInTest);
+    const best = endpointIn(some, request, asked) ?? mountIn(some, request, asked);
+    if (best) return best.isTied ? null : best.route;
+  }
+  return null;
+}
+
+function endpointIn(routes, request, asked) {
   let best = null;
   for (const route of routes) {
     if (route.file === request.file || route.isMount) continue;
@@ -16,11 +28,10 @@ export function endpointFor(request, routes) {
     if (!best || score > best.score) best = { route, score, isTied: false };
     else if (score === best.score && route.file !== best.route.file) best.isTied = true;
   }
-  if (best) return best.isTied ? null : best.route;
-  return mountFor(asked, request.file, routes);
+  return best;
 }
 
-function mountFor(asked, file, routes) {
+function mountIn(routes, { file }, asked) {
   let best = null;
   for (const route of routes) {
     if (!route.isMount || route.file === file) continue;
@@ -29,7 +40,7 @@ function mountFor(asked, file, routes) {
     if (!best || mounted.length > best.length) best = { route, length: mounted.length, isTied: false };
     else if (mounted.length === best.length && route.file !== best.route.file) best.isTied = true;
   }
-  return best && !best.isTied ? best.route : null;
+  return best;
 }
 
 function suffixScore(asked, answered) {
