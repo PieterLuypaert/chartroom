@@ -7,13 +7,14 @@ export function extractPython(_path, source) {
   const lineAt = lineFinder(text);
   const imports = [];
   const bindings = new Map();
-  // `from x import (a,\n b)` runs over lines, as Black and Ruff write long imports.
-  for (const m of all(/^[ \t]*from\s+(\.*[\w.]*)\s+import\s+(\([^)]*\)|[^\n]*)/gm, text)) {
+  // `from x import (a,\n b)` runs over lines, as Black and Ruff write long imports, and so does what ends in a backslash.
+  const importing = text.replace(/\\\r?\n/g, " ");
+  for (const m of all(/^[ \t]*from\s+(\.*[\w.]*)\s+import\s+(\([^)]*\)|[^\n]*)/gm, importing)) {
     const parts = m[2].replace(/[()\\]/g, " ").split(/[,\n]/).map((name) => name.trim().split(/\s+as\s+/)).filter(([name]) => /^[\w*]+$/.test(name));
     for (const [name, local = name] of parts) bindings.set(local, { spec: m[1], name });
     imports.push({ spec: m[1], names: parts.map(([name]) => name) });
   }
-  for (const m of all(/^[ \t]*import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*)/gm, text)) {
+  for (const m of all(/^[ \t]*import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*)/gm, importing)) {
     for (const part of m[1].split(",")) {
       const [spec, local] = part.trim().split(/\s+as\s+/);
       if (local) bindings.set(local, { spec, name: "*" });

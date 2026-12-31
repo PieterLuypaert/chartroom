@@ -112,6 +112,11 @@ describe("Python's imports", () => {
     expect(leads("import config", "jobs/nightly/run.py", ["config.py"]).to).toEqual(["config.py"]);
     expect(leads("import shop", "tests/test_shop.py", ["src/shop.py"]).to).toEqual(["src/shop.py"]);
   });
+
+  test("go on below a backslash at the end of a line", () => {
+    const { imports } = linked({ "app/__init__.py": "", "app/mail.py": "", "app/tides.py": "", "app/ports.py": "", "app/main.py": "from app import mail, \\\n    tides\nfrom app \\\r\n  import ports\n", "run.py": "import app.mail, \\\n  app.tides as tides\n" });
+    expect(imports).toEqual(["app/main.py > app/mail.py", "app/main.py > app/tides.py", "app/main.py > app/ports.py", "run.py > app/mail.py", "run.py > app/tides.py"]);
+  });
 });
 
 describe("Python's routes", () => {
@@ -128,6 +133,10 @@ describe("Python's routes", () => {
       expect(routes).toEqual(["GET /orders/:order_id", "GET /users/:user_id"]);
       expect(http).toEqual(["web/client.ts > app/routers/orders.py GET /orders/:order_id", "web/client.ts > app/routers/users.py GET /users/:user_id"]);
     }
+  });
+
+  test("get the path of a router that is imported after a backslash", () => {
+    expect(linked({ "main.py": "from routers import orders, \\\n    users\napp.include_router(orders.router, prefix='/orders')\napp.include_router(users.router, prefix='/users')\n", "routers/orders.py": ROUTER("orders", "id"), "routers/users.py": ROUTER("users", "id") }).routes).toEqual(["GET /orders/:id", "GET /users/:id"]);
   });
 
   test("at the router's own path are read", () => {
