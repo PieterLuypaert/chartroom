@@ -18,6 +18,7 @@ const copies = new Set();
 const listIn = (key) => (Array.isArray(shared(key)) ? shared(key) : []);
 const waiting = () => listIn(WAITING);
 const isSameFolder = (a, b) => Boolean(a && b) && keyOf({ folder: a, on: null }) === keyOf({ folder: b, on: null });
+const isOnChartHere = ({ folder, chartOn }, wanted) => !chartOn && isSameFolder(folder, wanted);
 const isAway = () => herdrWindow()?.active === false;
 const placeOf = (space) => ({ space: space.id, folder: space.folder, on: space.machine ?? null });
 
@@ -114,7 +115,7 @@ export class Lookout {
     if (isAway()) return keepOutcome(one, outcome) && ring(one, outcome);
     if (!take(one)) return;
     if (one.kind === "chart" && outcome.isUnbegun) setShared(UNBEGUN, { folder: one.folder, since: one.since, why: outcome.why });
-    if (this.isInView(one.folder)) return;
+    if (this.isInView(one)) return;
     if (!one.outcome) ring(one, outcome);
     say(one, outcome);
   }
@@ -126,12 +127,13 @@ export class Lookout {
     return `The last drawing ended before it began${last.why === NOT_BEGUN ? "." : `: ${last.why}`}`;
   }
 
-  isInView(folder) {
+  // A chart left in view with the terminal on another machine follows its drawing, but shows no answers.
+  isInView({ folder, kind }) {
     const space = spaces().find((one) => one.active);
     const shown = space?.tabs.find((tab) => tab.active)?.id;
     const isTabShown = Boolean(shown) && panes().some((pane) => pane.mod === MOD && pane.tab === shown);
     const isCopyShown = ({ own }) => (own.tab ? isTabShown && belongsTo(own, placeOf(space)) : isShown());
-    return [...copies].some((copy) => !copy.isHome && !copy.place?.on && isSameFolder(copy.folder, folder) && isCopyShown(copy));
+    return [...copies].some((copy) => !copy.isHome && isOnChartHere(copy, folder) && (kind === "chart" || !copy.place?.on) && isCopyShown(copy));
   }
 
   heardReady(command) {
@@ -159,7 +161,7 @@ export class Lookout {
 
   spaceOf(target) {
     const all = spaces();
-    const onIt = [...copies].filter(({ own, folder }) => own.tab && isSameFolder(folder, target.folder));
+    const onIt = [...copies].filter((copy) => copy.own.tab && isOnChartHere(copy, target.folder));
     return all.find((space) => onIt.some(({ own }) => belongsTo(own, placeOf(space))) && this.fullSizeTab(space))
       ?? all.find((space) => space.id === target.space) ?? all.find((space) => space.active);
   }

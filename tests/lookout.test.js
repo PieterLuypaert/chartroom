@@ -346,10 +346,92 @@ describe("a drawing", () => {
     goTo("tide");
     await does(tab, (view, cx) => view.refresh(cx));
     await does(tab, (view, cx) => view.draw(cx, { isFresh: true }));
-    tab.view.place = { ...tab.view.place, on: "vps" };
+    tab.view.chartOn = "vps";
     ended("/sea/tide");
     await look();
     expect(told.length).toBe(2);
+  });
+
+  describe("with the terminal on a machine that does not answer", () => {
+    const awayFrom = async (side) => {
+      const { exec } = herdr;
+      herdr.exec = async (command, args, options) => (options?.on === "gone" ? Promise.reject(new Error("no route to host")) : exec(command, args, options));
+      herdr.spaces().push({ id: "dock", name: "dock", folder: "/srv/dock", machine: "gone", active: false, tabs: [{ id: "dock-terminal", active: true }] });
+      goTo("dock");
+      await draw(side);
+      expect([side.view.chart.name, side.view.place.on]).toEqual(["Tide tables", "gone"]);
+    };
+
+    test("gives no message while its chart is in view, and one when it is not", async () => {
+      const side = await open(start(), "/sea/tide");
+      await awayFrom(side);
+      await does(side, (view, cx) => view.draw(cx));
+      disk["/sea/tide"].newChart = chartOf("Tide tables, updated");
+      ended("/sea/tide");
+      await does(side, (view, cx) => view.refresh(cx));
+      expect(side.view.chart.name).toBe("Tide tables, updated");
+      await look();
+      expect([told, sounds, memory.get("chartroom.waiting")]).toEqual([[], [], "[]"]);
+      await does(side, (view, cx) => view.draw(cx));
+      hide(true);
+      ended("/sea/tide");
+      await look();
+      expect([titles(), sounds]).toEqual([["The chart of Tide tables, updated is up to date"], ["done"]]);
+    });
+
+    test("still gives one for an explanation, which that chart does not show then", async () => {
+      const side = await open(start(), "/sea/tide");
+      await pick(side, null, "n:api");
+      await does(side, (view, cx) => view.explainSoon(cx, true));
+      await awayFrom(side);
+      const [file] = Object.keys(disk["/sea/tide"].files);
+      Object.assign(disk["/sea/tide"].files[file], { status: "done", text: "It answers." });
+      await look();
+      expect(side.view.explanation?.status).not.toBe("done");
+      expect(titles()).toEqual(["Your Claude explained Server"]);
+    });
+  });
+
+  describe("with the same folder on another machine, in a space before it", () => {
+    const laptopTab = async () => {
+      herdr.spaces().unshift({ id: "laptop", name: "laptop", folder: "/sea/tide", machine: "laptop", active: false, tabs: [{ id: "laptop-terminal", active: true }] });
+      const tab = await draw(start({ tab: true, space: "laptop", isDirect: true, project: { folder: "/sea/tide", on: "laptop", label: "laptop" } }));
+      spaceTab("laptop", "chart-laptop");
+      expect([tab.view.folder, tab.view.chartOn]).toEqual(["/sea/tide", "laptop"]);
+      return tab;
+    };
+
+    test("gives a message while that one is in view, and opens in the tab that is on its own chart", async () => {
+      hide(true);
+      const own = await open(start(TAB("harbour", "/sea/harbour")), "/sea/tide");
+      spaceTab("harbour", "chart-here");
+      await laptopTab();
+      await does(own, (view, cx) => view.draw(cx));
+      goTo("laptop");
+      ended("/sea/tide");
+      await look();
+      expect(titles()).toEqual(["The chart of Tide tables is up to date"]);
+      await clickOn(told[0]);
+      expect(ran).toEqual([["space.select", { id: "harbour" }], ["tab.select", { id: "chart-here" }]]);
+    });
+
+    test("leaves that tab alone when it has no tab of its own any more", async () => {
+      hide(true);
+      const own = await open(start(TAB("tide", "/sea/tide")), "/sea/tide");
+      spaceTab("tide", "chart-here");
+      const tab = await laptopTab();
+      await does(own, (view, cx) => view.draw(cx));
+      goTo("harbour");
+      await own.view.close();
+      copies.splice(copies.indexOf(own), 1);
+      const tide = herdr.spaces().find((one) => one.id === "tide");
+      tide.tabs = [{ id: "tide-terminal", active: true }];
+      ended("/sea/tide");
+      await look();
+      await clickOn(told[0]);
+      expect(ran.map(([name, args]) => [name, args.id ?? args.space])).toEqual([["space.select", "tide"], ["tab.new", "tide"]]);
+      expect(tab.view.pinned).toMatchObject({ folder: "/sea/tide", on: "laptop" });
+    });
   });
 
   test("opens in the tab that is on its chart already, and in no other", async () => {

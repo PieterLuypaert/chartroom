@@ -40,6 +40,9 @@ export function store(key, value) {
   else localStorage.setItem(key, JSON.stringify(value));
 }
 
+// A chart is known to be there before it is in, which takes a while for a big one.
+export const isHalfRead = ({ kind, chart }) => kind !== "none" && !chart;
+
 export const isFar = ({ place, chartOn }) => Boolean(place?.on || chartOn);
 
 // A chart stays in view while the terminal is on a machine that has not answered.

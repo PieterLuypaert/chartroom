@@ -75,6 +75,7 @@ export class Dive {
     if (dive.isInto) return dive.open(cx);
     this.endDive();
     this.reveal(dive.id);
+    if (this.selected !== dive.id) this.reveal(this.selected);
     cx.notify();
   }
 

@@ -6,7 +6,7 @@ import { projectList } from "./projects.js";
 import { drawMenu, endedWords } from "./drawing.js";
 import { isUnfinished, undescribedIn } from "./drawing-model.js";
 import { bigScreen, drawingScreen, endedScreen, firstScreen, lookingNote } from "./drawing-screen.js";
-import { BUTTON, ICONS, find, panel, isTab, baseName, canDrawIn, location, placeInView } from "./shared.js";
+import { BUTTON, ICONS, find, panel, isTab, baseName, canDrawIn, isHalfRead, location, placeInView } from "./shared.js";
 
 const SHORT_HEADER = 420;
 // An image through the link install.sh makes draws; an SVG through it does not.
@@ -23,9 +23,9 @@ export class HeaderView {
       this.handle.focus();
       this.togglePicker(cx);
     };
-    if (this.isChecked && isUnfinished(progress)) return endedScreen({ t, size, progress, isShown: this.arePartsShown(cx), canDraw: canDrawIn(this), onDraw: (cx) => this.draw(cx), onPick });
     const place = placeInView(this);
-    if (place?.cwd && !this.isChecked) return lookingNote(t);
+    if (place?.cwd && (!this.isChecked || (isHalfRead(this) && !this.error))) return lookingNote(t);
+    if (this.isChecked && isUnfinished(progress)) return endedScreen({ t, size, progress, isShown: this.arePartsShown(cx), canDraw: canDrawIn(this), onDraw: (cx) => this.draw(cx), onPick });
     return firstScreen({ t, size, name, place, reason: place?.cwd ? endedWords(progress, this.log) : "", isStarting: Boolean(this.isStarting), onDraw: (cx) => this.draw(cx), onPick });
   }
 

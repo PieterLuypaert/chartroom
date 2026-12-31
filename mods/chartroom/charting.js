@@ -7,7 +7,7 @@ import { cursorAfter, NO_ROW } from "./dropdown.js";
 import { isUnfinished } from "./drawing-model.js";
 import { waitFor } from "./lookout.js";
 import { levelsToCheck, NO_STEPS, stepsOn } from "./steps-model.js";
-import { MOD, baseName, canDrawIn, isOpen, pauseOn, placeInView } from "./shared.js";
+import { MOD, baseName, canDrawIn, isHalfRead, isOpen, pauseOn, placeInView } from "./shared.js";
 
 const WATCHED = /\/((chart|graph|progress)\.json|pid)$/;
 
@@ -117,16 +117,21 @@ export class Charting {
     }
     if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for the chart ended with ${result.code}`);
     const found = mapFrom(result.stdout);
-    if (this.folder && (found.folder !== this.folder || place.on !== this.chartOn)) {
+    const isOther = found.folder !== this.folder || place.on !== this.chartOn;
+    const seen = isOther && this.pinned ? this.lastSeen({ folder: found.folder, on: place.on }) : null;
+    if (this.folder && isOther) {
       Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isChecked: false, impact: null, explanation: null, watched: null });
       this.impactAsked += 1;
       this.watchCount += 1;
       this.leaveMenus(cx);
     }
-    Object.assign(this, { folder: found.folder, chartOn: place.on, isLeaving: false, error: "" });
+    if (seen) this.takeUp(seen);
+    Object.assign(this, { folder: found.folder, chartOn: place.on, isLeaving: false, error: isHalfRead(this) ? this.error : "" });
+    if (seen) this.explainSoon(cx);
     this.loadOwnAsks(cx);
     if (found.isDrawing || found.kind !== "none") this.big = null;
     await this.take(found, place, () => context === this.context, cx);
+    if (context === this.context) this.error = "";
   }
 
   async take(found, place, isInView, cx) {
@@ -318,8 +323,8 @@ export class Charting {
       try {
         const stopped = await exec("sh", ["-c", STOP_DRAW, "stop", folder], { on });
         if (stopped.code !== 0) throw new Error(stopped.stderr.trim() || "it may have ended already");
-        // Its chart is not read again until the terminal is back on that machine.
-        if (this.folder === folder && placeInView(this) !== this.place) this.isDrawing = false;
+        // Of another machine it is not read again until the terminal is back there. One here is followed to its end.
+        if (on && this.folder === folder && placeInView(this) !== this.place) Object.assign(this, { isDrawing: false, progress: { ...this.progress, step: "stopped" } });
       } catch (error) {
         notify({ title: "Chartroom", body: `The drawing in ${folder} did not stop: ${error.message ?? error}`, level: "warning" });
       }

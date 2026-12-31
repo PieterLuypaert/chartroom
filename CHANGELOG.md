@@ -162,6 +162,14 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A long endpoint path in a saved picture or web page ends in "…" inside its card. It ran through the "+2" behind it, or past the edge.
 - A description in Chinese or Japanese takes both of its lines on a card, and as many as it needs at the top of a saved picture. It was cut after the first.
 - A saved picture of the impact of a file has the file's name on the chart in its title and file name, also one level up, where it was named "db.ts".
+- Going back to a project with `p` or "Choose a folder…" opens it where you left it, also when its space is open on a folder inside it. It started at the top level each time.
+- `f` goes to the Chartroom tab in the space of a project that is open on a folder inside it. It opened another tab, in the space in front.
+- `f` opens the chart in view when you picked another project on the same machine and that machine does not answer. It opened the picked one.
+- "Looking for a chart…" stays until a chart is in. "No chart yet" with "Draw the chart" could show instead: when you came back to a big one that was still being read, and for a moment at the end of a first drawing.
+- A click on a message goes to the tab of the project on this computer, not to one with the same folder on another machine.
+- No message and no sound for a drawing you watched to its end while the terminal was on a machine that does not answer.
+- Stop says that the drawing was stopped, or nothing for an update, also while the terminal is on a machine that does not answer. It said in red that the drawing ended before it was done.
+- A card you pick with an arrow key while the view is still backing out of a part comes into view.
 
 ## [1.5.0] - 2026-12-24
 

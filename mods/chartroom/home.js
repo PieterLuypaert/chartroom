@@ -3,7 +3,7 @@ import { FIND_HOME, homeFrom, SAME_ROOT, mapFrom } from "./find.js";
 import { atOf, CHOOSE, homeOf, homeSources, keyOf, leadsTo, movedAt, rowOf, withOpened } from "./home-model.js";
 import { homeRoom, homeScreen } from "./home-view.js";
 import { belongsTo } from "./lookout.js";
-import { PINNED, isOpen, isTab, location, store } from "./shared.js";
+import { PINNED, isHalfRead, isOpen, isTab, location, store } from "./shared.js";
 
 const KEPT = "chartroom.charts";
 const OPENED = "chartroom.opened";
@@ -114,7 +114,7 @@ export class Home {
 
   openProject(one, cx, { isDraw = false } = {}) {
     const isThis = (folder, on) => Boolean(folder) && keyOf({ folder, on }) === keyOf(one);
-    const isLoaded = this.isChecked && !this.error && isThis(this.folder, this.chartOn);
+    const isLoaded = this.isChecked && !this.error && !isHalfRead(this) && isThis(this.folder, this.chartOn);
     // A message, or f in the side panel, opens a project over the chart in view, which is then the one seen last.
     this.keepSeen();
     if (!isThis(this.pinned?.folder, this.pinned?.on)) {
@@ -151,9 +151,14 @@ export class Home {
     while (this.seen.size > MOST_SEEN) this.seen.delete(this.seen.keys().next().value);
   }
 
+  // What was seen last is kept under the folder of its chart, which can be above the one that was picked.
+  lastSeen(one, view) {
+    return this.seen.get(keyOf(one)) ?? (view?.folder ? this.seen.get(keyOf({ folder: view.folder, on: view.chartOn })) : undefined);
+  }
+
   takeView(context, one) {
     const isOf = (view) => view?.folder && keyOf({ folder: view.folder, on: view.chartOn }) === keyOf(one);
-    const seen = this.seen.get(keyOf(one)) ?? [this.views.get(context), ...this.views.values()].find(isOf);
+    const seen = this.lastSeen(one, this.views.get(context)) ?? [this.views.get(context), ...this.views.values()].find(isOf);
     if (seen) this.views.set(context, seen);
   }
 

@@ -301,6 +301,18 @@ describe("going up to a level larger than the view", () => {
     }
   });
 
+  test("lands with the card in view that an arrow key picked on the way", () => {
+    tall(1);
+    panel.focus = "api";
+    panel.view(null);
+    panel.up(cx);
+    pass(200);
+    for (const _press of [1, 2, 3]) panel.step(panel.view(cx), -1);
+    expect([panel.dive === null, panel.selected]).toEqual([false, "n:site"]);
+    pass(300);
+    expect([panel.dive, isInView(panel.selected)]).toEqual([null, true]);
+  });
+
   test("is there too when the way is cut short, and is where b leads back to", () => {
     tall(1);
     panel.focus = "api";
