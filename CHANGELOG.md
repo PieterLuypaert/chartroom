@@ -152,6 +152,11 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A Rails `resource` with a plural name, such as `resource :settings`, has its endpoints on its controller. They stood on the routes file, and requests led there.
 - Rails endpoints in `member { … }` and `collection { … }`, on one line or in braces, are on the chart, `scope :api` gives its path, and a scope whose options go on over the next lines keeps its own.
 - `::Order` in Ruby and an attribute by its short name in C#, such as `[Audited]`, draw their line to the class.
+- An explanation of a card picked around another part, and a question about it, go by all that the card uses and all that uses it. They only knew of the lines to the part you were inside of.
+- A folder with several repositories is drawn when git cannot read one of them, such as a worktree whose own repository is gone. That one is left out, with a line in `draw.log`.
+- The calls and the time named before a drawing are close to what it takes. They were less than half of it for a project with many small parts.
+- An answer to an older question no longer jumps above the newer one you are reading.
+- "Lit on the chart" counts only the cards that light up, also inside a part when an answer names the part around it.
 
 ## [1.5.0] - 2026-12-24
 
