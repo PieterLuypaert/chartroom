@@ -1,4 +1,4 @@
-import { costOf, grouped } from "./find.js";
+import { costOf, costOfCalls, grouped } from "./find.js";
 
 export const STEPS = [
   { step: "scan", label: "Reading the code", short: "Read", share: 0.1 },
@@ -45,7 +45,7 @@ export function leftWords(progress) {
   const rest = progress.total - progress.done;
   if (rest <= 0) return "almost there";
   const secondsToLastBatch = (Date.parse(progress.updatedAt) - Date.parse(progress.describingSince)) / 1000;
-  const seconds = progress.done && secondsToLastBatch > 0 ? (secondsToLastBatch / progress.done) * rest : costOf(rest).seconds;
+  const seconds = progress.done && secondsToLastBatch > 0 ? (secondsToLastBatch / progress.done) * rest : (progress.calls ? costOfCalls(progress.calls) : costOf(rest)).seconds;
   return seconds < 45 ? "under a minute left" : `about ${longWords(seconds)} left`;
 }
 

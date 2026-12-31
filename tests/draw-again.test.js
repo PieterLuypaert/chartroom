@@ -2,6 +2,10 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import "./fake-herdr.js";
+import { readChart } from "../mods/chartroom/model.js";
+
+const { fromScratchWords } = await import("../mods/chartroom/find.js");
 
 const work = realpathSync(mkdtempSync(join(tmpdir(), "chartroom-again-")));
 const claudeLog = join(work, "claude.log");
@@ -113,4 +117,17 @@ test("a pattern from Claude with braces, and one that cannot be read, do not end
   write("vite.config.ts", "export default {};\n");
   expect(draw([], { FAKE_CLAUDE_PATHS: JSON.stringify({ web: ["{*.config.js,*.config.ts}", null, "web/**"] }) })).toBe(0);
   expect(chart().files.map((file) => [file.p, file.n])).toEqual([["vite.config.ts", "web"], ["web/page.ts", "web"]]);
+});
+
+test("the calls named before drawing again are the calls it makes, however small the parts", () => {
+  for (let part = 0; part < 12; part += 1) many(`area${part}`, 3 + part);
+  many("web", 41);
+  write("run.ts", "export const run = 1;\n");
+  expect(draw()).toBe(0);
+  const { name, filesOf } = readChart(readFileSync(join(project, ".chartroom", "chart.json"), "utf8"));
+  const { detail } = fromScratchWords({ name, sizes: [...filesOf.values()].map((paths) => paths.length) });
+  expect(draw(["--fresh"])).toBe(0);
+  expect(asked()).toHaveLength(16);
+  expect(detail).toContain("all 144 files: about 16 calls");
+  expect(progress().calls).toBe(15);
 });

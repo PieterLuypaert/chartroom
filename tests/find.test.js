@@ -466,16 +466,17 @@ describe("CHANGED, one change at a time", () => {
 
 describe("fromScratchWords", () => {
   test("asks before drawing a chart again, with its files, the calls and about how long", () => {
-    expect(fromScratchWords({ name: "Chartroom", files: 35 })).toEqual({
+    expect(fromScratchWords({ name: "Chartroom", sizes: [35] })).toEqual({
       ask: "Draw Chartroom again from scratch?",
       detail: "Your Claude names the parts again and describes all 35 files: about 2 calls, under a minute. The chart stays until the new one is done.",
     });
   });
 
-  test("says how long a big project takes: a call is 40 files, four at once, about 20 seconds each", () => {
-    expect(fromScratchWords({ name: "Shop", files: 6000 }).detail).toContain("all 6,000 files: about 151 calls, about 13 minutes.");
-    expect(fromScratchWords({ name: "Shop", files: 20000 }).detail).toContain("all 20,000 files: about 501 calls, about 42 minutes.");
-    expect(fromScratchWords({ name: "Shop", files: 60000 }).detail).toContain("all 60,000 files: about 1,501 calls, about 2 hours.");
-    expect(fromScratchWords({ name: "Shop", files: 1 }).detail).toContain("the one file: about 2 calls, under a minute.");
+  test("says how long a big project takes: a call is at most 40 files of one part, four at once, about 20 seconds each", () => {
+    expect(fromScratchWords({ name: "Shop", sizes: [6000] }).detail).toContain("all 6,000 files: about 151 calls, about 13 minutes.");
+    expect(fromScratchWords({ name: "Shop", sizes: [20000] }).detail).toContain("all 20,000 files: about 501 calls, about 42 minutes.");
+    expect(fromScratchWords({ name: "Shop", sizes: [60000] }).detail).toContain("all 60,000 files: about 1,501 calls, about 2 hours.");
+    expect(fromScratchWords({ name: "Shop", sizes: Array(400).fill(15) }).detail).toContain("all 6,000 files: about 401 calls, about 34 minutes.");
+    expect(fromScratchWords({ name: "Shop", sizes: [1] }).detail).toContain("the one file: about 2 calls, under a minute.");
   });
 });

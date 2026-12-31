@@ -175,7 +175,7 @@ describe("the first drawing of a big project", () => {
     press("u");
     await settle();
     expect(ran).toEqual(["count"]);
-    expect(words()).toEqual(expect.arrayContaining(["tide is a big one", "6,000", "151", "Draw it", "Not now"]));
+    expect(words()).toEqual(expect.arrayContaining(["tide is a big one", "6,000", "229", "Draw it", "Not now"]));
     click(body(), "draw-big", cx);
     await settle();
     expect(ran).toEqual(["count", started()]);
