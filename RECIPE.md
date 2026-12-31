@@ -184,7 +184,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - **Opening.** The button or ⌥⌘F opens the space's Chartroom tab full size: it selects the tab when there
   is one, else opens a new "Chartroom" tab on the space's project. Pressed again from that tab, it goes back
   to the tab you came from, whatever opened it (after a restart it knows none, and its tooltip promises none). ⌥⇧⌘F shows or hides the side panel. In the panel, `f` opens full size on the
-  same level and card: in the Chartroom tab of this space or of the project's own when there is one, which then goes there and with `b` back to where it was (at once when it has that chart open, and not later on when its machine does not answer), else in a new one; × (or `esc` at the top level) closes it and gives the keyboard back to the pane
+  same level and card: in the Chartroom tab of this space or of the project's own when there is one (the space on its folder first, then one on a folder inside it that does not lead to another chart), which then goes there and with `b` back to where it was (at once when it has that chart open, and not later on when its machine does not answer), else in a new one; × (or `esc` at the top level) closes it and gives the keyboard back to the pane
   that had it.
 - **Which project.** It follows the focused pane's folder in the active space. The project button or `p`
   opens a dropdown under the button, over the chart, which stays (the search dropdown's frame: as wide as
@@ -202,7 +202,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 
   `↑↓` moves, `↵` or a click charts the row, `esc` or `p` closes it, and so does a press outside it,
   which goes no further. A picked
-  project shows a pin and stays picked after a restart, and opens on the level, the card, the zoom and the place you last saw it on. A project of the active space opened from home is followed,
+  project shows a pin and stays picked after a restart, and opens on the level, the card, the zoom and the place you last saw it on, whichever of its folders was picked (`lastSeen`: kept under the folder of its chart, so known once that is found). A project of the active space opened from home is followed,
   unless the terminal is in another chart or repository inside it: then it is picked. The chart lives in `.chartroom/` of the folder or the
   nearest folder above it, short of home.
 - **No chart yet.** The drawing screen (below) at rest, so nothing moves when it starts: "No chart of <name> yet",
@@ -291,7 +291,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   middle and fills most of the view (at most 250%, in 380ms, starting and landing gently), and then the level
   inside fades in, in 300ms. `⌫` or `esc` on the way goes back to what was on screen. `⌫`, `esc`, the back
   chevron or a crumb goes up, with the part you came from picked: the level fades in from near that card and
-  backs away in 380ms, to its start, or as far on as it takes to have that card in view. A level of more than 60 cards does neither, nor does a plainly laid out
+  backs away in 380ms, to its start, or as far on as it takes to have that card in view, and the one an arrow key picked meanwhile. A level of more than 60 cards does neither, nor does a plainly laid out
   one, one still being laid out, a search result or a row under Impact's **Elsewhere**: the new level only
   fades in, in 180ms. `b` or `←` goes back to the level and the card you looked at before, and `⇧B` or `→` forward again, as
   in a browser. Going inside, up or by the path is a step, and so is a search result, a row in the details that leads to
@@ -419,11 +419,11 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   it ends and its chart is not in view (in the side panel, or in the tab shown): "The chart of Tide tables is ready"
   ("is up to date" after an update, and with "320 files have no description yet. Update asks for them." under it when files
   were left out), "Your Claude explained Server", or `Your Claude answered "What does this part do?"`.
-  At home, on another chart and behind another tab count as not in view. One that ended early says so, with why ("The
+  At home, on another chart and behind another tab count as not in view. A chart left in view with the terminal on a machine that does not answer counts for its drawing, which is followed there, not for an explanation or an answer, which it does not show then. One that ended early says so, with why ("The
   chart of Tide tables is not finished"); one the person stopped says nothing. A click opens the chart where it was
   started, in the side panel or in a tab, and on the card or level it is about (the level that holds the card now, when it is on another since), with the answer lit (one about the chart
   itself leaves the level and the card in view as they are): in a tab, first
-  the one that has that chart, then one in the space it was started in, then one in this space. With Herdr behind another
+  the one that has that chart (of this computer, not the same folder on another machine), then one in the space it was started in, then one in this space. With Herdr behind another
   app the message waits until Herdr is in front again. The end of a drawing plays Herdr's `done` sound at once
   (`blocked` when it ended early), unless its sounds are off; explanations and answers are silent. What ends while Herdr
   is closed is told when it opens.
@@ -434,13 +434,13 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   project on this computer.", "Asking about a chart needs the project on this computer.").
 - **A machine that does not answer** leaves the chart you had in view, under the reason. What you do with that chart goes
   to the machine it is from, not to the terminal's (`placeInView`): `f`, `o`, **Stop**, the changed check and **Update** (`canDrawIn`),
-  which nothing offers for a chart of another machine. When **Stop** cannot reach it, a message says so. A drawing on this computer
+  which nothing offers for a chart of another machine. When **Stop** cannot reach it, a message says so. `f` also opens the chart in view when a project on its own machine was picked. A drawing on this computer
   is followed there to its end (`followDrawing`). Such a chart stays the one of the place it was read for (`leftFrom`): its level and
   card are kept for that place, and the machine without an answer never gets it as its own.
   From home, a card of a machine that does not answer opens its project as you left it, with the reason above it, or, when it was
   not open before, home stays and says why. A chart is kept for home under the machine it was read from (`chartOn`), whatever the
   terminal is on.
-- The last 8 places shown come back at the level and card they were left on. The same folder on another machine
+- The last 8 places shown come back at the level and card they were left on. One that was left before its chart was in (`isHalfRead`) is not kept: "Looking for a chart…" stands there until it is, also at the end of a first drawing. The same folder on another machine
   is another place (`chartOn` is the machine the chart was read from, `asksOn` the one the questions are for). Each
   place gets its own questions and the explanation of its card again, and what still comes in for the one before is
   dropped, though an explanation asked for there is still made. The questions on screen and the reply begun wait
