@@ -314,7 +314,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   they arrive; wheel zoom follows at once.
 - **Saving a picture.** `c` or the button beside the zoom asks for a folder and writes the level that was in view at
   that moment: all of it at 100%, also what is out of view, under the kind, the name, the summary and what is lit
-  ("Impact of Server", "What Server relies on", each with ", direct only" when that is on, the question asked, or "New since the last drawing"). The name says the same:
+  ("Impact of Server", "What Server relies on", named by `sourceLabel` as in the details, each with ", direct only" when that is on, the question asked, or "New since the last drawing"). The name says the same:
   `tide-tables-whole-app`, `tide-tables-inside-server`, `tide-tables-whole-app-impact-server`. A message says where it
   is, and a click on it shows the file in Finder (the folder, on Linux). The same picture saved again replaces the one
   there, known by a mark in the file, made of the project's folder and machine, the level, the card, what is lit and which answer; for any other file with that name, a link too, it takes the next number.
@@ -481,7 +481,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   not among those reached. A connection your Claude added joins two parts, and the chart cannot tell which files it is
   about: a file goes on through those of its part and the parts around it, and a part reached that way goes on from all
   it holds, which counts as one part and no files. What it holds is only assumed there: a file in it counts when a line of
-  its own leads to it. One that leads back to the part of the source goes on from there too, without counting that part (`passed`). It gathers what it reaches by part (`groups`), as a file shows on any level as its
+  its own leads to it, and one assumed for two parts, one inside the other, for the inner one, which leaves out fewer lines. One that leads back to the part of the source goes on from there too, without counting that part (`passed`). It gathers what it reaches by part (`groups`), as a file shows on any level as its
   part's card except inside that part, so `impactOn(chart, level, impact)` goes through parts, not files: the
   cards with their fewest steps and affected files, the source's cards, the lines towards the source, what has
   no card on the level by part (`elsewhere`), and `counts` (parts at the deepest, and files). On 20,000 files,
@@ -530,7 +530,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
 - `picture.js`, pure: `pictureOf` (and `pictureInSlices`) writes a level as an SVG from the same layout (`fromElk` at
   100%), and from what the panel itself decides about a card and a line: `groundOf`, `wordsOn` and `isPill` in
   `cards.js`, `litOn` and `impactFor` in `chart.js`, `rounded` in `lines.js`. A change there changes both. It takes the
-  icons in as symbols. A text is cut by letter widths (`letters.js`: Latin, Cyrillic and Greek as measured, any other letter a full em), as nobody knows the font it will be read in.
+  icons in as symbols. A text is cut by letter widths (`letters.js`: Latin, Cyrillic and Greek as measured, any other letter a full em), as nobody knows the font it will be read in; an endpoint's path by the one width of the code font (`fittedCode`). A text goes on to the next line at a space, or between two Chinese or Japanese letters (`piecesOf`), never before a mark such as `。`; the cards in the panel do the same.
   `saving.js`: the folder, the name, the mark (`data-chartroom` in the SVG, the camera model in the PNG) and the message.
   600 cards with 1800 lines make 776 KB. `liveLevelOf` (and `liveLevelInSlices`) writes a level for the web page: without heading
   or icons, and with a number on each card (`data-card`) and line (`data-line`).
@@ -695,7 +695,10 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   answer fails saying so. A reply's `follows` is the id of the answer before it, which `ask.js` reads from the same
   folder, up to three back; it fails when that answer is gone. Kept are the newest 8 conversations per card and per level and
   about 200 questions in all, a conversation always whole. `lay.js '<levels json>'` runs ELK
-  (layered, partitioned by band, orthogonal edges, fixed-side ports) and prints `{layouts}`.
+  (layered, partitioned by band, orthogonal edges, fixed-side ports) and prints `{layouts}`. ELK packs groups of cards without a line
+  between them as it likes, also a card of one band beside those of another. When that happens, the joined cards are laid out once more as one group, and
+  `loose-cards.js` puts those without a line in a grid within their own band, past every line; it makes the band wider when the grid needs it. In a
+  narrow panel they go above the first band's other cards and below the last one's, so the level gets no wider.
 - `keys.json`: `"global": { "cmd-alt-f": "chartroom.full", "cmd-alt-shift-f": "layout.toggle:chartroom" }`.
 - `install.sh [layout]` needs `jq`, `bun` and `herdr-app` (from the PATH, else `~/.local/bin`, which a new
   macOS terminal does not search), each missing one named with where to get it, and warns when `claude` is

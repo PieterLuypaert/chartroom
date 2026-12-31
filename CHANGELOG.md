@@ -157,6 +157,11 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - The calls and the time named before a drawing are close to what it takes. They were less than half of it for a project with many small parts.
 - An answer to an older question no longer jumps above the newer one you are reading.
 - "Lit on the chart" counts only the cards that light up, also inside a part when an answer names the part around it.
+- Impact and "What it relies on" find the same files in whichever order your Claude added a connection to a part and one to a part inside it.
+- "Used by", "Inside" and "Uses" stay apart when some cards on a level have no line to the rest. Cards without a line stand in rows within their own band; they could end up in another one, or push two band labels onto each other.
+- A long endpoint path in a saved picture or web page ends in "…" inside its card. It ran through the "+2" behind it, or past the edge.
+- A description in Chinese or Japanese takes both of its lines on a card, and as many as it needs at the top of a saved picture. It was cut after the first.
+- A saved picture of the impact of a file has the file's name on the chart in its title and file name, also one level up, where it was named "db.ts".
 
 ## [1.5.0] - 2026-12-24
 
