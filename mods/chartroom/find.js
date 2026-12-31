@@ -183,7 +183,8 @@ export const START_ASK = `command -v bun >/dev/null 2>&1 || { echo "bun is not o
 [ -f "$2" ] || { echo "there is no $2: run install.sh again" >&2; exit 4; };
 cd "$1" && mkdir -p .chartroom/asks && : >".chartroom/asks/$3.log" && (nohup bun "$2" "$1" "$3" "$4" </dev/null >".chartroom/asks/$3.log" 2>&1 &) && echo started`;
 
-export const FIND_ASKS = `${FUNCTIONS} ls -t "$1/.chartroom/asks" 2>/dev/null | grep -E "^[0-9]+\\.json$" | head -n 200 | while IFS= read -r n; do answer "$1/.chartroom/asks/$n"; done`;
+// By when each was asked, which is its name: a file is as new as its answer.
+export const FIND_ASKS = `${FUNCTIONS} ls "$1/.chartroom/asks" 2>/dev/null | grep -E "^[0-9]+\\.json$" | sort -rn | head -n 200 | while IFS= read -r n; do answer "$1/.chartroom/asks/$n"; done`;
 
 export const STOP_ASK = 'ps -p "$1" -o command= 2>/dev/null | grep -q "draw/ask.js" || { echo "that question is answered already" >&2; exit 1; }; kill "$1"';
 

@@ -211,6 +211,15 @@ describe("asks", () => {
     expect(asksFrom(sh(FIND_ASKS, asked).stdout).map((one) => [one.id, one.question])).toEqual([["2", "Why?"], ["1", undefined]]);
   });
 
+  test("an answer that comes after that of a newer question stays below it", () => {
+    const tide = project("neap", {});
+    for (const [id, date] of [["1767000000999", "202601020000"], ["999", "202601030000"], ["1767000001000", "202601010000"]]) {
+      write(join(tide, ".chartroom", "asks", `${id}.json`), `{"id":"${id}"}`);
+      Bun.spawnSync(["touch", "-t", date, join(tide, ".chartroom", "asks", `${id}.json`)]);
+    }
+    expect(asksFrom(sh(FIND_ASKS, tide).stdout).map((one) => one.id)).toEqual(["1767000001000", "1767000000999", "999"]);
+  });
+
   test("asksFrom leaves out a line that is not an answer yet", () => {
     expect(asksFrom('{"id":"3"}\n{"id":\n\n')).toEqual([{ id: "3" }]);
   });
