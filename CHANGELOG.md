@@ -142,6 +142,10 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A click on a message opens the level its card is on now, also when a drawing from scratch gave the parts other ids. It opened the whole app with a card picked that is not on it.
 - Names in Cyrillic and Greek are written whole in pictures, web pages and on cards when they fit. Each letter counted as wide as a Chinese one.
 - A JavaScript file with a few dozen template strings inside each other that are never closed no longer holds up a drawing for good.
+- A JavaScript or TypeScript helper that escapes a text, such as `` `'${text.replace(/'/g, "''")}'` ``, no longer hides the endpoints, requests and imports below it.
+- A request with its method on the next line, as Prettier writes `axios` and Angular's `this.http` in a long chain, draws its line.
+- A request leads to the app's endpoint when a mock server or a test has the same path. It drew no line, so the best tested endpoints had none.
+- A router keeps its path when it is mounted with `orders.routes()` in Koa, with a call such as `ordersRouter(db)` in Express, or after `basePath()` in a Hono chain, and a Fastify plugin written in place has the endpoints in it on the chart.
 
 ## [1.5.0] - 2026-12-24
 
