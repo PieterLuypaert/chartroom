@@ -146,6 +146,12 @@ What changed in each release of the Chartroom. The format follows [Keep a Change
 - A request with its method on the next line, as Prettier writes `axios` and Angular's `this.http` in a long chain, draws its line.
 - A request leads to the app's endpoint when a mock server or a test has the same path. It drew no line, so the best tested endpoints had none.
 - A router keeps its path when it is mounted with `orders.routes()` in Koa, with a call such as `ordersRouter(db)` in Express, or after `basePath()` in a Hono chain, and a Fastify plugin written in place has the endpoints in it on the chart.
+- Python scripts in a folder keep the lines between them when another file imports one of them by its full name, such as `from src.model import Net`. They counted as outside packages.
+- `types`, `smtplib` and the other modules of Python itself are no longer listed as outside packages.
+- The names after a backslash in a Python import draw their lines, and a FastAPI router or Flask blueprint taken as `orders.router` after `import orders` keeps its path.
+- A Rails `resource` with a plural name, such as `resource :settings`, has its endpoints on its controller. They stood on the routes file, and requests led there.
+- Rails endpoints in `member { … }` and `collection { … }`, on one line or in braces, are on the chart, `scope :api` gives its path, and a scope whose options go on over the next lines keeps its own.
+- `::Order` in Ruby and an attribute by its short name in C#, such as `[Audited]`, draw their line to the class.
 
 ## [1.5.0] - 2026-12-24
 

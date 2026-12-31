@@ -45,10 +45,17 @@ function csharpScopesOf(file, { globals, groupOf, scopesOf }) {
 }
 
 export function csharpName(file, name, index, scopes) {
+  const attribute = /^\[(.+)\]$/.exec(name)?.[1];
+  if (!attribute) return typeNamed(file, name, index, scopes);
+  const found = typeNamed(file, `${attribute}Attribute`, index, scopes, true);
+  return found.length ? found : typeNamed(file, attribute, index, scopes);
+}
+
+function typeNamed(file, name, index, scopes, isExact = false) {
   const [first, ...rest] = name.split(".");
   const alias = (file.usings ?? []).find((using) => using.alias === first);
-  if (alias) return lookUp(index, file, [alias.name, ...rest].join("."), [""], ".");
-  return lookUp(index, file, name, csharpScopesOf(file, scopes), ".");
+  if (alias) return lookUp(index, file, [alias.name, ...rest].join("."), [""], ".", isExact);
+  return lookUp(index, file, name, csharpScopesOf(file, scopes), ".", isExact);
 }
 
 export function resolveCsharp(file, spec, index, { own }) {

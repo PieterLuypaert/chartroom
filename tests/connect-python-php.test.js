@@ -93,6 +93,16 @@ describe("Python's imports", () => {
     expect(linked(services).imports).toEqual(["pay/utils/main.py > pay/utils/dates.py", "ship/main.py > ship/utils/dates.py"]);
   });
 
+  test("by a bare name lead to a script beside it, also when another file takes one of them by its full name", () => {
+    const scripts = { "src/data.py": "", "src/model.py": "", "src/train.py": "from data import load\nfrom model import Net\n" };
+    expect(linked({ ...scripts, "app.py": "from src.model import Net\n" })).toMatchObject({ imports: ["src/train.py > src/data.py", "src/train.py > src/model.py", "app.py > src/model.py"], packages: { "src/train.py": [] } });
+    const jobs = { "ship/handler.py": "import rates\nimport stripe\nimport platform\n", "ship/rates.py": "", "ship/stripe.py": "", "ship/platform.py": "", "scripts/setup.py": "from ship.handler import run\nfrom ship import stripe, platform\n" };
+    const outside = linked({ ...jobs, "scripts/pay.py": "import stripe\n" });
+    expect(outside.imports.filter((line) => line.startsWith("ship/"))).toEqual(["ship/handler.py > ship/rates.py"]);
+    expect(outside.packages).toMatchObject({ "ship/handler.py": ["stripe"], "scripts/pay.py": ["stripe"] });
+    expect(linked({ ...jobs, "pay/main.py": "import stripe\n", "pay/stripe.py": "" }).imports).toContain("ship/handler.py > ship/stripe.py");
+  });
+
   test("by a bare name count in and below the folder of that file only, so no file hides a package", () => {
     expect(leads("import redis", "app/jobs.py", ["app/clients/redis.py"])).toEqual({ to: [], packages: ["redis"] });
     expect(leads("import redis", "app/clients/redis.py", [])).toEqual({ to: [], packages: ["redis"] });
@@ -101,6 +111,11 @@ describe("Python's imports", () => {
     expect(leads("import helpers", "scripts/run.py", ["scripts/helpers.py"]).to).toEqual(["scripts/helpers.py"]);
     expect(leads("import config", "jobs/nightly/run.py", ["config.py"]).to).toEqual(["config.py"]);
     expect(leads("import shop", "tests/test_shop.py", ["src/shop.py"]).to).toEqual(["src/shop.py"]);
+  });
+
+  test("go on below a backslash at the end of a line", () => {
+    const { imports } = linked({ "app/__init__.py": "", "app/mail.py": "", "app/tides.py": "", "app/ports.py": "", "app/main.py": "from app import mail, \\\n    tides\nfrom app \\\r\n  import ports\n", "run.py": "import app.mail, \\\n  app.tides as tides\n" });
+    expect(imports).toEqual(["app/main.py > app/mail.py", "app/main.py > app/tides.py", "app/main.py > app/ports.py", "run.py > app/mail.py", "run.py > app/tides.py"]);
   });
 });
 
@@ -118,6 +133,17 @@ describe("Python's routes", () => {
       expect(routes).toEqual(["GET /orders/:order_id", "GET /users/:user_id"]);
       expect(http).toEqual(["web/client.ts > app/routers/orders.py GET /orders/:order_id", "web/client.ts > app/routers/users.py GET /users/:user_id"]);
     }
+  });
+
+  test("get the path of a router that is imported after a backslash", () => {
+    expect(linked({ "main.py": "from routers import orders, \\\n    users\napp.include_router(orders.router, prefix='/orders')\napp.include_router(users.router, prefix='/users')\n", "routers/orders.py": ROUTER("orders", "id"), "routers/users.py": ROUTER("users", "id") }).routes).toEqual(["GET /orders/:id", "GET /users/:id"]);
+  });
+
+  test("get the path of a router taken from a module after a plain import", () => {
+    const more = { "routers/orders.py": ROUTER("orders", "id"), "orders.py": ROUTER("orders", "id") };
+    const at = (imported, router, path) => linked({ [path]: more[path], "main.py": `import logging, ${imported}\napp = FastAPI()\napp.include_router(${router}, prefix='/orders')\n@app.get('/health')\ndef ok(): ...\n` }).routes.sort();
+    for (const given of [["orders", "orders.router", "orders.py"], ["orders as shop", "shop.router", "orders.py"], ["routers.orders", "routers.orders.router", "routers/orders.py"], ["routers.orders as shop", "shop.router", "routers/orders.py"], ["routers, routers.orders", "routers.orders.router", "routers/orders.py"]]) expect([given, at(...given)]).toEqual([given, ["GET /health", "GET /orders/:id"]]);
+    expect(linked({ "app.py": "import auth\napp = Flask(__name__)\napp.register_blueprint(auth.bp, url_prefix='/auth')\n", "auth.py": "bp = Blueprint('auth', __name__)\n@bp.route('/login')\ndef login(): ...\n" }).routes).toEqual(["GET /auth/login"]);
   });
 
   test("at the router's own path are read", () => {

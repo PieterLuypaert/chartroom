@@ -113,7 +113,7 @@ describe("extract", () => {
       '  scope :recent, -> { where(kind: "has_many :coupons") }',
       "end",
     ].join("\n"));
-    expect(found.refs).toEqual(expect.arrayContaining(["Order", "Address", "LineItem", "Tag", "Billing::Invoice", "Memo", "Account"]));
+    expect(found.refs).toEqual(expect.arrayContaining(["Order", "Address", "LineItem", "Tag", "Billing::Invoice", "::Memo", "Account"]));
     for (const name of ["Commentable", "Refund", "Coupon", "Invoice", "Note"]) expect(found.refs).not.toContain(name);
   });
 

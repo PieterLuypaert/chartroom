@@ -4,11 +4,11 @@ import { elixirName, resolveElixir } from "./resolve/elixir.js";
 import { goName, goPackages, resolveGo } from "./resolve/go.js";
 import { appsIn, resolveJs } from "./resolve/js.js";
 import { jvmIndex, jvmName, jvmTypesOf, resolveJvm } from "./resolve/jvm.js";
-import { around, dirOf, lookUp, namesIndex, push } from "./resolve/paths.js";
+import { around, dirOf, namesIndex, push } from "./resolve/paths.js";
 import { resolvePhp } from "./resolve/php.js";
 import { phpClasses, phpName } from "./resolve/php-names.js";
 import { pythonIndex, resolvePython } from "./resolve/python.js";
-import { resolveRuby, rubyIndex } from "./resolve/ruby.js";
+import { resolveRuby, rubyIndex, rubyName } from "./resolve/ruby.js";
 import { resolveRust } from "./resolve/rust.js";
 import { resolveSwift, swiftModules, swiftName } from "./resolve/swift.js";
 
@@ -59,7 +59,7 @@ export function resolverFor(files, { aliases = [], goModules = [], psr4 = [], cr
   };
   resolve.inScope = (file, name) => {
     if (file.lang === "csharp") return csharpName(file, name, index, csharp);
-    if (file.lang === "ruby") return ruby.appOf(file) === null ? [] : lookUp(index, file, name, [...(file.opens ?? []), ""], "::");
+    if (file.lang === "ruby") return rubyName(file, name, index, ruby);
     if (file.lang === "elixir") return elixirName(file, name, index);
     if (file.lang === "swift") return swiftName(file, name, index, swift);
     if (file.lang === "go") return goName(file, name, go);

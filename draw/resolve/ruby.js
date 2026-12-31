@@ -1,4 +1,4 @@
-import { dirOf, joinPath } from "./paths.js";
+import { dirOf, joinPath, lookUp } from "./paths.js";
 import { packageOf } from "./packages.js";
 
 // RSpec and Minitest put spec/ and test/ on the load path. Rails autoloads by name: each folder under app/ (and its concerns/) and lib/ is a root, and a path below it camelized is the constant it defines.
@@ -27,6 +27,11 @@ export function rubyIndex(files) {
   // A Rails app loads its own classes, so these come before another app's of the same name.
   const spacesOf = (file) => (appOf(file) === null ? ["ruby"] : [`ruby@${appOf(file)}`, "ruby"]);
   return { required, appOf, loadedAs, spacesOf, groups: { groupOf: appAt } };
+}
+
+export function rubyName(file, name, index, { appOf }) {
+  if (appOf(file) === null) return [];
+  return name.startsWith("::") ? lookUp(index, file, name.slice(2), [""], "::") : lookUp(index, file, name, [...(file.opens ?? []), ""], "::");
 }
 
 // Ruby: require_relative resolves from the file's own folder.
