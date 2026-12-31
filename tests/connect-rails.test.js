@@ -48,6 +48,16 @@ describe("connect, a Rails app's associations", () => {
     ]);
   });
 
+  test("leads a name that starts with two colons to the class at the top, past one in the module around it", () => {
+    const models = { ...app, "app/models/order.rb": "class Order < ApplicationRecord\nend\n", "app/models/billing/order.rb": "module Billing\n  class Order < ApplicationRecord\n  end\nend\n" };
+    const uses = (code) => lines({ ...models, "app/services/billing/charge.rb": `module Billing\n  class Charge\n    ${code}\n  end\nend\n` }).filter((line) => line.startsWith("app/services"));
+    const [top, own] = ["app/services/billing/charge.rb > app/models/order.rb Order", "app/services/billing/charge.rb > app/models/billing/order.rb Order"];
+    for (const code of ["def run(id) = ::Order.find(id)", "belongs_to :buy, class_name: '::Order'", "KINDS = [::Order].freeze", "class Late < ::Order; end"]) expect([code, uses(code)]).toEqual([code, [top]]);
+    for (const code of ["def run(id) = Order.find(id)", "belongs_to :buy, class_name: 'Order'"]) expect([code, uses(code)]).toEqual([code, [own]]);
+    expect(uses("def run(id) = Billing::Order.find(id)")).toEqual([own.replace(/Order$/, "Billing::Order")]);
+    expect([uses("attr_reader :order, :Order"), uses("x = ::Missing"), uses("# ::Order")]).toEqual([[], [], []]);
+  });
+
   test("draws no association line for a Ruby file outside a Rails app", () => {
     expect(lines({ "lib/shop/customer.rb": "class Customer\n  has_many :orders\nend\n", "lib/shop/order.rb": "class Order\nend\n" })).toEqual([]);
   });
