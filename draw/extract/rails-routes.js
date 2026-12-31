@@ -1,4 +1,5 @@
 import { pluralOf, singularOf } from "./inflect.js";
+import { statementsOf } from "./rails-statements.js";
 import { all, METHODS } from "./text.js";
 
 // Rails: `namespace` and `scope` prefix a path and a controller folder; routes in a `resources` block nest under /orders/:order_id; `draw(:admin)` loads config/routes/admin.rb in place.
@@ -36,22 +37,6 @@ export function railsRoutesOf(text, isDrawn) {
     if (isBlock) stack.push({ here: found.inside ?? here, routes, draws });
   }
   return { routes: file.routes, draws: file.draws, concerns };
-}
-
-// A line that ends in a comma or an option's name, or in a list that is still open, goes on below.
-const GOES_ON = /(?:,|=>|\w:|\\)$|\[[^\]/]*$/;
-
-function statementsOf(text) {
-  const statements = [];
-  let open = null;
-  text.split("\n").forEach((raw, at) => {
-    const code = raw.trimEnd().replace(/(^|\s)#(?!\{).*$/, "").trimEnd();
-    if (!code) return;
-    const whole = open ? { code: `${open.code.replace(/\\$/, "")} ${code.trimStart()}`, line: open.line } : { code, line: at + 1 };
-    open = GOES_ON.test(whole.code) ? whole : null;
-    if (!open) statements.push(whole);
-  });
-  return open ? [...statements, open] : statements;
 }
 
 // A concern is a set of routes that is put in at each place that names it, as a file that is drawn is.

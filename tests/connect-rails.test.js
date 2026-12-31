@@ -148,6 +148,32 @@ describe("connect, a Rails app's routes", () => {
     expect(endpoints({ ...routing(names.map((name) => `  resource :${name}, only: :show\n`).join("")), ...files })).toEqual(names.map((name, at) => `GET /${name} app/controllers/${controllers[at]}_controller.rb:2`));
   });
 
+  test("reads a block the same in braces, with do and end, and on one line", () => {
+    const wide = "  concern :batch do\n    collection do\n      post :batch\n    end\n  end\n  resources :media, only: :show, concerns: :batch do\n    member do\n      get :player\n      get :cover\n    end\n    collection do\n      get :newest, constraints: { format: :csv }\n    end\n  end\n  get '/health', to: 'health#show'\n";
+    const paths = (draw) => endpoints(routing(draw)).map((line) => line.replace(/ config.*$/, ""));
+    expect(paths(wide)).toEqual(["GET /media/:id", "GET /media/:id/player", "GET /media/:id/cover", "GET /media/newest", "GET /health", "POST /media/batch"]);
+    for (const [written, instead] of [
+      ["member do\n      get :player\n      get :cover\n    end", "member { get :player; get :cover }"],
+      ["member do\n      get :player\n      get :cover\n    end", "member {\n      get :player\n      get :cover\n    }"],
+      ["member do\n      get :player\n      get :cover\n    end", "member do get :player; get :cover end"],
+      ["collection do\n      post :batch\n    end", "collection { post :batch }"],
+      ["concern :batch do\n    collection do\n      post :batch\n    end\n  end", "concern :batch do collection { post :batch } end"],
+      ["collection do\n      get :newest, constraints: { format: :csv }\n    end", "collection { get :newest, constraints: { format: :csv } }"],
+      ["get :cover\n    end", "get :cover\n    end if covers?"],
+    ]) {
+      expect(wide).toContain(written);
+      expect([instead, paths(wide.replace(written, instead))]).toEqual([instead, paths(wide)]);
+    }
+  });
+
+  test("takes a hash, a lambda and a pattern in braces for no block, also over more lines", () => {
+    const lines = (scope) => endpoints(routing(`  namespace :admin do\n    ${scope} do\n      resources :users, only: :index\n    end\n    resources :orders, only: :index\n  end\n  resources :tides, only: :index\n`)).map((line) => line.split(" ")[1]);
+    for (const scope of ["scope '/v1', constraints: {\n      format: :json\n    }", "scope '/v1', constraints: { format: :json }", "scope '/v1', :constraints => {\n      id: /[a-z]{2}\\d{3}/,\n      host: \"#{HOST}\"\n    }, defaults: { format: 'json' }", "scope '/v1', constraints: ->(req) {\n      req.host == 'shop'\n    }", "scope '/v1', constraints: lambda { |req| req.ssl? }", "scope '/v1', constraints: { id: %r{\\w{3}/x} }"]) {
+      expect([scope, lines(scope)]).toEqual([scope, ["/admin/v1/users", "/admin/orders", "/tides"]]);
+    }
+    expect(lines("scope '/v1'").concat(endpoints(routing("  get '/old', to: redirect { |params, req| '/new' }\n  get '/new', to: 'home#show'\n")).map((line) => line.split(" ")[1]))).toEqual(["/admin/v1/users", "/admin/orders", "/tides", "/new"]);
+  });
+
   test("reads the options of a route on whichever line they stand", () => {
     const actions = ["index", "show", "new", "create", "edit", "update", "destroy"];
     const app = { "app/controllers/products_controller.rb": controller("ProductsController", actions), "app/controllers/carts_controller.rb": controller("CartsController", actions), "app/controllers/health_controller.rb": controller("HealthController", ["show"]) };
