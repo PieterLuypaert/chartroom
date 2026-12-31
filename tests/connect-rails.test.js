@@ -130,6 +130,13 @@ describe("connect, a Rails app's routes", () => {
     ]);
   });
 
+  test("leads a resource to the controller of its plural name, also when it is plural already", () => {
+    const controllers = ["settings", "relationships", "statuses", "addresses", "profiles", "identities", "people", "news", "media", "domain_blocks"];
+    const files = Object.fromEntries(controllers.map((name) => [`app/controllers/${name}_controller.rb`, controller("AnyController", ["show"])]));
+    const names = ["settings", "relationships", "status", "address", "profile", "identity", "person", "news", "media", "domain_blocks"];
+    expect(endpoints({ ...routing(names.map((name) => `  resource :${name}, only: :show\n`).join("")), ...files })).toEqual(names.map((name, at) => `GET /${name} app/controllers/${controllers[at]}_controller.rb:2`));
+  });
+
   test("reads the options of a route on whichever line they stand", () => {
     const actions = ["index", "show", "new", "create", "edit", "update", "destroy"];
     const app = { "app/controllers/products_controller.rb": controller("ProductsController", actions), "app/controllers/carts_controller.rb": controller("CartsController", actions), "app/controllers/health_controller.rb": controller("HealthController", ["show"]) };
