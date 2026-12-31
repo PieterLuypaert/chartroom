@@ -117,13 +117,17 @@ export class Charting {
     }
     if (result.code !== 0) throw new Error(result.stderr.trim() || `looking for the chart ended with ${result.code}`);
     const found = mapFrom(result.stdout);
-    if (this.folder && (found.folder !== this.folder || place.on !== this.chartOn)) {
+    const isOther = found.folder !== this.folder || place.on !== this.chartOn;
+    const seen = isOther && this.pinned ? this.lastSeen({ folder: found.folder, on: place.on }) : null;
+    if (this.folder && isOther) {
       Object.assign(this, { chart: null, text: null, stamp: null, focus: null, selected: null, steps: NO_STEPS, isSeen: false, isChecked: false, impact: null, explanation: null, watched: null });
       this.impactAsked += 1;
       this.watchCount += 1;
       this.leaveMenus(cx);
     }
+    if (seen) this.takeUp(seen);
     Object.assign(this, { folder: found.folder, chartOn: place.on, isLeaving: false, error: isHalfRead(this) ? this.error : "" });
+    if (seen) this.explainSoon(cx);
     this.loadOwnAsks(cx);
     if (found.isDrawing || found.kind !== "none") this.big = null;
     await this.take(found, place, () => context === this.context, cx);

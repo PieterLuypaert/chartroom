@@ -1134,14 +1134,22 @@ describe("questions and explanations stay on the chart they are about", () => {
 
   test("two terminals in one project each show the explanation of their own card", async () => {
     const panel = await at(HERE);
-    await go(panel, ["/code/tide/src", null]);
+    panel.pin(null, cx);
+    const terminalIn = async (folder) => {
+      herdr.spaces()[0].folder = folder;
+      for (let draw = 0; draw < 3; draw += 1) {
+        panel.render(cx);
+        await settle();
+      }
+    };
+    await terminalIn("/code/tide/src");
     await pick(panel);
     expect(explained(panel)).toBe("Yes.");
-    await go(panel, HERE);
+    await terminalIn("/code/tide");
     panel.selected = "n:site";
     panel.explainSoon(cx);
     await settle();
-    await go(panel, ["/code/tide/src", null]);
+    await terminalIn("/code/tide/src");
     expect([panel.selected, explained(panel)]).toEqual(["n:api", "Yes."]);
   });
 
@@ -3786,6 +3794,67 @@ describe("a chart you come back to", () => {
     await atCard(panel);
     await message(panel, { card: "f:site/src/pages/port.tsx", focus: "site.pages" });
     expect([panel.focus, panel.selected, panel.zoom, isShown(panel)]).toEqual(["site.pages", "f:site/src/pages/port.tsx", null, true]);
+  });
+
+  const spaceOn = (folder, machine = null) => herdr.spaces().push({ id: folder, name: folder, folder, machine, active: false, tabs: [{ id: `${folder}-terminal`, active: true }] });
+
+  test("opens with p where you left it when its space is on a folder inside it", async () => {
+    spaceOn("/code/tide/apps/web");
+    const panel = await inTide();
+    await terminalTo(panel, "/code/tide/apps/web");
+    panel.showLevel("api", null, cx);
+    await drawn(panel);
+    const look = await atCard(panel);
+    await byP(panel, "/code/ferry");
+    expect([panel.chart.name, panel.focus]).toEqual(["Ferry planner", null]);
+    await byP(panel, "/code/tide/apps/web");
+    expect(lookOf(panel)).toEqual(look);
+    press(panel, "b");
+    await drawn(panel);
+    expect(panel.focus).toBe(null);
+    panel.showLevel("site.pages", null, cx);
+    await drawn(panel);
+    await terminalTo(panel, "s2");
+    await byP(panel, "/code/ferry");
+    await byP(panel, "/code/tide");
+    panel.showLevel("site", null, cx);
+    await drawn(panel);
+    await byP(panel, "/code/ferry");
+    await byP(panel, "/code/tide/apps/web");
+    expect([panel.chart.name, panel.focus]).toEqual(["Tide tables", "site"]);
+  });
+
+  test("keeps a level of its own when it is inside another project with a chart", async () => {
+    disk["/code/tide/apps/web"] = { chart: chartOf("Web app", 1) };
+    spaceOn("/code/tide/apps/web");
+    const panel = await inTide();
+    panel.showLevel("api", null, cx);
+    await drawn(panel);
+    await byP(panel, "/code/tide/apps/web");
+    expect([panel.chart.name, panel.focus]).toEqual(["Web app", null]);
+    panel.showLevel("site", null, cx);
+    await drawn(panel);
+    for (const [folder, name, focus] of [["/code/tide", "Tide tables", "api"], ["/code/tide/apps/web", "Web app", "site"], ["/code/ferry", "Ferry planner", null], ["/code/tide/apps/web", "Web app", "site"], ["/code/tide", "Tide tables", "api"]]) {
+      await byP(panel, folder);
+      expect([panel.chart.name, panel.focus]).toEqual([name, focus]);
+    }
+  });
+
+  test("opens with Choose a folder… where you left it, also for a folder inside it, and tells of its card", async () => {
+    const panel = await inTide();
+    herdr.pickFolder = async () => "/code/tide/src";
+    for (const [from, focus, card] of [["home", "api", "n:api.routes"], ["ferry", "site", "n:site.pages"], ["home", "api", "n:api.routes"]]) {
+      await byP(panel, "/code/tide");
+      panel.showLevel(focus, card, cx);
+      await drawn(panel);
+      await byP(panel, "/code/ferry");
+      if (from === "home") press(panel, "h");
+      ran.length = 0;
+      panel.chooseFolder(cx);
+      await drawn(panel);
+      expect([panel.isHome, panel.chart.name, panel.focus, panel.selected]).toEqual([false, "Tide tables", focus, card]);
+      expect(panel.explanation).not.toBeNull();
+    }
   });
 
   test("opens with p on the level you saw last by way of the terminal", async () => {

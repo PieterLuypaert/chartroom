@@ -151,9 +151,14 @@ export class Home {
     while (this.seen.size > MOST_SEEN) this.seen.delete(this.seen.keys().next().value);
   }
 
+  // What was seen last is kept under the folder of its chart, which can be above the one that was picked.
+  lastSeen(one, view) {
+    return this.seen.get(keyOf(one)) ?? (view?.folder ? this.seen.get(keyOf({ folder: view.folder, on: view.chartOn })) : undefined);
+  }
+
   takeView(context, one) {
     const isOf = (view) => view?.folder && keyOf({ folder: view.folder, on: view.chartOn }) === keyOf(one);
-    const seen = this.seen.get(keyOf(one)) ?? [this.views.get(context), ...this.views.values()].find(isOf);
+    const seen = this.lastSeen(one, this.views.get(context)) ?? [this.views.get(context), ...this.views.values()].find(isOf);
     if (seen) this.views.set(context, seen);
   }
 

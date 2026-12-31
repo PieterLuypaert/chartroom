@@ -226,11 +226,8 @@ export default class Chartroom extends View {
     this.shownCard = null;
     this.watchCount = (this.watchCount ?? 0) + 1;
     this.watched = null;
-    if (view) {
-      const { room, ...rest } = view;
-      Object.assign(this, rest, { isChecked: true });
-      this.backInRoom(view);
-    } else Object.assign(this, { isChecked: Boolean(this.chart), isLeaving: true, leftFrom: own });
+    if (view) this.takeUp(view);
+    else Object.assign(this, { isChecked: Boolean(this.chart), isLeaving: true, leftFrom: own });
   }
 
   viewNow() {

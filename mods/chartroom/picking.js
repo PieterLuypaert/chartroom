@@ -64,8 +64,9 @@ export class Picking {
     store(PINNED, project);
     this.isPicking = false;
     this.keepSeen();
-    const seen = project && this.seen.get(keyOf(project));
-    if (seen) this.views.set(JSON.stringify(this.where()), seen);
+    const context = JSON.stringify(this.where());
+    const seen = project && this.lastSeen(project, this.views.get(context));
+    if (seen) this.views.set(context, seen);
     this.refresh(cx);
     cx.notify();
   }

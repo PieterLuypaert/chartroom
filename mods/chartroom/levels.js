@@ -348,6 +348,12 @@ export class Levels {
     return this.chart ? { layout: this.levelKey(this.focus, this.direction()), width: this.chartWidth(), view: this.visible() } : null;
   }
 
+  takeUp(view) {
+    const { room, ...rest } = view;
+    Object.assign(this, rest, { isChecked: true });
+    this.backInRoom(view);
+  }
+
   backInRoom({ room, zoom, pan }) {
     if (!room || JSON.stringify(room) === JSON.stringify(this.roomNow()) || this.settleAt({ zoom, pan, ...room })) return;
     Object.assign(this, { zoom: null, pan: { x: 0, y: 0 } });
