@@ -8,7 +8,7 @@ export function extractPython(_path, source) {
   const imports = [];
   const bindings = new Map();
   // `from x import (a,\n b)` runs over lines, as Black and Ruff write long imports.
-  for (const m of all(/^[ \t]*from\s+(\.*[\w.]*)\s+import\s+(\([^)]*\)|[^\n]*)/gm, text)) {
+  for (const m of all(/^[ \t]*from\s+(\.*[\w.]*)\s+import\s+(\([^)]*\)|(?:\\\r?\n|[^\n])*)/gm, text)) {
     const parts = m[2].replace(/[()\\]/g, " ").split(/[,\n]/).map((name) => name.trim().split(/\s+as\s+/)).filter(([name]) => /^[\w*]+$/.test(name));
     for (const [name, local = name] of parts) bindings.set(local, { spec: m[1], name });
     imports.push({ spec: m[1], names: parts.map(([name]) => name) });
