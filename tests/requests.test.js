@@ -80,3 +80,22 @@ describe("the address of a request", () => {
     expect(asks('client.get(f"/orders/{id")\nclient.get("/ports")\nclient.get("""/tides""")\n', "a.py")).toEqual(["GET /ports", "GET /tides"]);
   });
 });
+
+describe("an endpoint in a test", () => {
+  const web = { "web/a.js": "axios.get('/api/orders');\n" };
+
+  test("leaves a request to the app, with a mock server and with a handler's test in Go", () => {
+    const mock = "const app = express();\napp.get('/api/orders', (req, res) => res.json([]));\n";
+    const app = { "server/app.js": "const app = express();\napp.get('/api/orders', list);\n" };
+    expect(linked({ ...web, ...app, "e2e/mock-server.js": mock })).toEqual(["server/app.js GET /api/orders"]);
+    expect(linked({ ...web, "a/app.js": "const app = express();\napp.get('/orders', list);\n", "tests/mock.js": mock })).toEqual(["a/app.js GET /orders"]);
+    const inGo = (name) => `package server\n\nfunc ${name}(r *gin.Engine) {\n\tr.GET("/api/orders", h.List)\n}\n`;
+    expect(linked({ ...web, "server/routes.go": inGo("Setup"), "server/orders_test.go": inGo("TestList") })).toEqual(["server/routes.go GET /api/orders"]);
+    expect(linked({ ...web, ...app, "admin/app.js": app["server/app.js"], "tests/mock.js": mock })).toEqual([]);
+  });
+
+  test("answers when no other does", () => {
+    const mock = "const app = express();\napp.get('/pay/tokens', make);\n";
+    expect(linked({ "server/app.js": SERVER, "tests/mock.js": mock, "tests/pay.test.js": "axios.get('/pay/tokens');\n" })).toEqual(["tests/mock.js GET /pay/tokens"]);
+  });
+});

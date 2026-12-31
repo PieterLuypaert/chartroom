@@ -50,6 +50,18 @@ test("template strings that are never closed do not hold up the reading, however
   expect([found.imports.map((one) => one.spec), found.requests[0]?.path]).toEqual([["./a"], "/orders"]);
 });
 
+test("a regex in a template string hides no code below it, and a division is none", () => {
+  const code = "const app = express();\napp.get('/orders', (req, res) => res.send(`orders of ${req.query.port}`));\nfetch('/tides');\napp.post('/ports', (req, res) => res.send(`saved ${req.body.name}\n`));\nconst db = require('./db');\napp.get('/tides', tides);\n";
+  const readIn = (helper) => {
+    const { routes, requests, imports } = extract("app.js", `${helper}\n${code}`);
+    return [routes.map((one) => `${one.m} ${one.p}`), requests.map((one) => one.path), imports.map((one) => one.spec)];
+  };
+  for (const helper of [
+    "const name = (v) => `<${v.replace(/`/g, '')}>`;", "const quote = (v) => `'${v.replace(/'/g, \"''\")}'`;", "const cell = (v) => `\"${v.replace(/\"/g, '\"\"')}\"`;", "const open = (v) => `${v.replace(/[{]/, '')}`;", "const close = (v) => `${v.split(/}/)[0]}`;", "const both = (v) => `${/[`'/]/.test(v) ? v : ''}`;",
+    "const half = (a, b) => `${a / b}`;", "const rate = (a, b) => `${a / b} of ${(a + 1) / 2} or '${b / 2 / a}'`;",
+  ]) expect([helper, readIn(helper)]).toEqual([helper, [["GET /orders", "POST /ports", "GET /tides"], ["/tides"], ["./db"]]]);
+});
+
 test("what a require or an import takes is named as the other file calls it", () => {
   const names = (code) => extract("a.js", code).imports;
   expect(names("const { pay, refund: giveBack, total = 0 } = require('./pay');\nconst db = require('../db');\nconst log = require('./log').debug;\nrequire('./setup');\n")).toEqual([{ spec: "./pay", names: ["pay", "refund", "total"] }, { spec: "../db", names: ["db"] }, { spec: "./log", names: ["log"] }, { spec: "./setup", names: [] }]);
@@ -64,6 +76,13 @@ describe("requests in JavaScript and TypeScript", () => {
     for (const call of ["axios.get<Order[]>('/api/orders')", "api.get<ApiResponse<Order[]>>('/api/orders')", "this.http.get<Order[]>('/api/orders')", "$fetch<Order[]>('/api/orders')", "axios.get<\n  Page<Map<string, Order>>\n>('/api/orders')"]) {
       expect([call, askedBy(call)]).toEqual([call, ["web.ts > server.ts GET /api/orders"]]);
     }
+  });
+
+  test("are read with the method on the next line, as Prettier writes them", () => {
+    for (const call of ["axios\n  .get('/api/orders')\n  .then(show)\n  .catch(fail)", "return this.http\n      .get<Order[]>('/api/orders')\n      .pipe(retry(2))", "api // the shop\n  .get('/api/orders')", "axios.\n  get('/api/orders')"]) {
+      expect([call, askedBy(call)]).toEqual([call, ["web.ts > server.ts GET /api/orders"]]);
+    }
+    expect(extract("web.ts", "start();\naxios\n  .post('/api/orders', order);\n").requests).toEqual([{ m: "POST", host: null, path: "/api/orders", line: 2 }]);
   });
 
   test("count what is joined to a path as a part of it", () => {

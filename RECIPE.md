@@ -632,7 +632,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   routers are `app`, `router` and the like, and whatever a file makes with `Router()`, `express()`, `fastify()`,
   `new Hono()` or `require("express-promise-router")()`, each under the path it is made with (Koa's `prefix`, Hono's `basePath()`) and
   every path it is mounted at (`mounts.js`), in its own file too, by the name it has there (`import { router as orders }`,
-  `const { orders } = require(…)`, `orders.router`), through the files that pass it on, or with `require` in place, on a router that is
+  `const { orders } = require(…)`, `orders.router`), through the files that pass it on, or with `require` in place, as Koa's `orders.routes()`,
+  as a call to a function that returns the router it makes (`ordersRouter(db)`, `routersGiven`), after a `basePath()` in the same chain of Hono, or as a
+  Fastify plugin written in place (`app.register(async (api) => {…}, { prefix })`, `isInPlace`), on a router that is
   mounted itself too, in FastAPI and Flask as well, where a route has the path of the router it is written on also when another file makes that
   (`from app.orders import bp`), and Flask's `register_blueprint(url_prefix=…)` replaces the blueprint's own; without a path (`router.use(orders)`) and beside other handlers
   (`app.use("/orders", auth, orders, onError)`) only what is known to be made as a router counts, save the last after a path, which may be a guess
@@ -645,7 +647,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   (`"/orders/" + id`) counts as a variable part, as in a template, and in Python as in JS/TS (`address.js`); a base before the path
   (`API_URL + "/orders"`) and a variable right after a name (`/orders${query}`) are left out; a `fetch` that names no method is a
   GET, and one whose method can come from a variable any; `http` from `msw` asks for nothing; web requests matched to the endpoints that answer them,
-  a variable part to a parameter before a fixed part (`/orders/${id}` is `/orders/:id`, not `/orders/stats`),
+  a variable part to a parameter before a fixed part (`/orders/${id}` is `/orders/:id`, not `/orders/stats`), two that answer equally well to neither,
+  and to an endpoint in the file of a test (`isTestPath`: a mock server, a handler's test) only when no other answers (`endpoints.js`),
   a Rails app's (a folder with `config/application.rb`) read from its `config/routes.rb`: verbs and `match ... via:` with
   `to:` or `=>`, `root`, `resources` (`index` to `destroy`, `update` as `PATCH` and `PUT`) and `resource` (no `index`,
   no `:id`) with `only:`, `except:`, `controller:`, `path:` and `param:`, nested under `/orders/:order_id`, with

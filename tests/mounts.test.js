@@ -171,6 +171,71 @@ describe("a blueprint in Flask", () => {
   });
 });
 
+describe("a router that is not mounted by its name alone", () => {
+  const LISTS = ".get('/', all);\n";
+  test("has its path in Koa from routes(), with allowedMethods() after it, on a router with a path of its own", () => {
+    for (const orders of ["orders.routes(), orders.allowedMethods()", "orders.middleware()", "require('./routes/orders').routes(), limit()"]) {
+      const app = `const orders = require('./routes/orders');\nconst api = new Router({ prefix: '/api' });\napi.use('/orders', ${orders});\napp.use(api.routes()).use(api.allowedMethods());\n`;
+      expect([orders, read({ "app.js": app, "routes/orders.ts": router("orders", "module.exports = orders;"), "web.ts": WEB })]).toEqual([orders, FOUND]);
+    }
+    const bare = "const orders = require('./orders');\nconst api = new Router({ prefix: '/api' });\napi.use(orders.routes());\n";
+    expect(read({ "app.js": bare, "orders.js": `const orders = new Router({ prefix: '/orders' });\norders${LISTS}module.exports = orders;\n` }).routes).toEqual(["GET /api/orders"]);
+  });
+
+  test("has its path from a call to the function that gives it", () => {
+    const body = "{\n  const router = Router();\n  router.get('/', all);\n  router.get('/:id', one);\n  return router;\n}";
+    const cases = [
+      ["const ordersRouter = require('./routes/orders');", `module.exports = (db) => ${body};\n`],
+      ["const { ordersRouter } = require('./routes/orders');", `function ordersRouter(db) ${body}\nmodule.exports = { ordersRouter };\n`],
+      ["import ordersRouter from './routes/orders';", `const log = (x) => { print(x); };\nexport default function make(db: Db): Router ${body}\n`],
+      ["import { ordersRouter } from './routes/orders';", `export const ordersRouter = (db: Db): Router => ${body};\n`],
+      ["import { ordersRouter } from './routes';", `export async function ordersRouter({ db }) ${body}\n`],
+      ["import { ordersRouter } from './routes/orders';", "export const ordersRouter = (db) => Router().get('/', all).get('/:id', one);\n"],
+      ["import { ordersRouter } from './routes/orders';", "export function ordersRouter(db) {\n  return new Hono().get('/', all).get('/:id', one);\n}\n"],
+    ];
+    for (const [imported, orders] of cases) {
+      const found = read({ "app.ts": `${imported}\napp.use('/api/orders', auth('admin'), ordersRouter({ db: open(1) }), onError);\n`, "routes/index.ts": "export * from './orders';\n", "routes/orders.ts": orders, "web.ts": WEB });
+      expect([orders, found]).toEqual([orders, FOUND]);
+    }
+    expect(read({ "app.js": `const app = express();\nfunction orders() ${body}\napp.use('/api/orders', orders());\napp.get('/health', ok);\n` }).routes).toEqual(["GET /api/orders", "GET /api/orders/:id", "GET /health"]);
+    expect(read({ "app.js": "app.use('/api/orders', require('./routes/orders')(db));\n", "routes/orders.ts": `module.exports = (db) => ${body};\n`, "web.ts": WEB })).toEqual(FOUND);
+  });
+
+  test("gets no path from a call to a function that gives none", () => {
+    const auth = `const router = Router();\nrouter.post('/login', login);\nexport const allow = (role) => (req, res, next) => next();\nexport default router;\n`;
+    expect(read({ "app.ts": "import auth, { allow } from './auth';\nimport cors from 'cors';\nimport orders from './orders';\napp.use('/auth', auth);\napp.use('/admin', allow('admin'));\napp.use('/orders', cors(), allow('user'), orders);\n", "auth.ts": auth, "orders.ts": `const orders = Router();\norders${LISTS}export default orders;\n` }).routes).toEqual(["POST /auth/login", "GET /orders"]);
+  });
+
+  test("has the base path of its chain in Hono", () => {
+    const orders = "const orders = new Hono();\norders.get('/', all);\norders.get('/:id', one);\nexport default orders;\n";
+    for (const app of ["const app = new Hono();\napp.basePath('/api').route('/orders', orders);\n", "const app = new Hono().basePath('/api').route('/orders', orders);\n", "export default new Hono().basePath('/api').route('/orders', orders);\n"]) {
+      expect([app, read({ "app.ts": `import orders from './routes/orders';\n${app}`, "routes/orders.ts": orders, "web.ts": WEB })]).toEqual([app, FOUND]);
+    }
+  });
+});
+
+describe("a plugin written in place in Fastify", () => {
+  test("has the path it is registered with, whatever it calls its router", () => {
+    for (const [name, plugin] of [["api", "async (api) =>"], ["api", "async (api: FastifyInstance, options): Promise<void> =>"], ["one", "one =>"], ["fastify", "async function (fastify, options)"], ["app", "function routes(app, options, done)"]]) {
+      const app = `const app = Fastify();\napp.register(${plugin} {\n  ${name}.addHook('onRequest', check);\n  ${name}.get('/orders', { schema: { prefix: '/no' } }, all);\n}, { logLevel: 'warn', prefix: '/api' });\napp.get('/health', ok);\n`;
+      expect([plugin, read({ "app.ts": app }).routes]).toEqual([plugin, ["GET /api/orders", "GET /health"]]);
+    }
+  });
+
+  test("goes under the one around it, and so does what it registers", () => {
+    const api = "  fastify.register(async (fastify) => {\n    fastify.get('/me', me);\n    fastify.register(orders, { prefix: '/orders' });\n  });\n  fastify.register(async (admin) => { admin.get('/users', users); }, { prefix: '/admin' });\n";
+    const orders = "module.exports = async (fastify) => {\n  fastify.get('/', all);\n};\n";
+    const app = `const orders = require('./orders');\nconst fastify = require('fastify')();\nfastify.register(async (fastify) => {\n${api}}, { prefix: '/api' });\nfastify.get('/health', ok);\n`;
+    expect(read({ "app.js": app, "orders.js": orders }).routes).toEqual(["GET /api/me", "GET /api/admin/users", "GET /health", "GET /api/orders"]);
+    expect(read({ "app.js": "app.register(require('./api'), { prefix: '/api' });\n", "api.js": `const orders = require('./orders');\nmodule.exports = async (fastify) => {\n${api}};\n`, "orders.js": orders }).routes).toEqual(["GET /api/me", "GET /api/admin/users", "GET /api/orders"]);
+  });
+
+  test("leaves the same name outside it alone", () => {
+    const found = extract("app.ts", "server.register(async (api) => { api.get('/orders', all); }, { prefix: '/v1' });\ncontainer.register((cache) => { cache.get('/key'); });\napi.get('/ports', done);\n");
+    expect(found.routes.map((one) => one.p)).toEqual(["/orders"]);
+  });
+});
+
 describe("a router passed on by an index file", () => {
   const app = "import { ordersRouter } from './routes';\napp.use('/api/orders', ordersRouter);";
   test("has the path the index file is mounted with", () => {
