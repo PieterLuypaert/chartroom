@@ -3803,6 +3803,86 @@ describe("a chart you come back to", () => {
   });
 });
 
+describe("a chart that is still being read", () => {
+  const terminalTo = (panel, id) => {
+    for (const space of herdr.spaces()) space.active = space.id === id;
+    panel.render(cx);
+  };
+  const untilFound = async (panel, folder) => {
+    for (let turn = 0; turn < 40 && !(panel.folder === folder && panel.kind === "chartroom"); turn += 1) await Promise.resolve();
+    expect([panel.folder, panel.kind, panel.chart]).toEqual([folder, "chartroom", null]);
+  };
+  const says = (panel) => words(panel).filter((one) => /^(No chart|Looking for|Draw the chart|The chart could)/.test(one));
+
+  test("is looked for when you come back to it, not said to be missing", async () => {
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    terminalTo(panel, "s2");
+    await untilFound(panel, "/code/ferry");
+    terminalTo(panel, "s1");
+    await settle();
+    expect(panel.chart.name).toBe("Tide tables");
+    terminalTo(panel, "s2");
+    expect(says(panel)).toEqual([]);
+    await untilFound(panel, "/code/ferry");
+    expect(says(panel)).toEqual(["Looking for a chart…"]);
+    await settle();
+    expect([panel.chart.name, says(panel)]).toEqual(["Ferry planner", []]);
+  });
+
+  test("leaves home open with the reason when its machine fell asleep after you passed by it", async () => {
+    herdr.spaces().push({ id: "s4", name: "beacon", folder: "/srv/beacon", machine: "laptop", active: false, tabs: [] });
+    disk["/srv/beacon"] = { chart: chartOf("Beacon", 3) };
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    terminalTo(panel, "s4");
+    await untilFound(panel, "/srv/beacon");
+    terminalTo(panel, "s1");
+    await settle();
+    const { exec } = herdr;
+    herdr.exec = (command, args, options) => (options?.on === "laptop" ? Promise.reject(new Error("no route to laptop")) : exec(command, args, options));
+    press(panel, "h");
+    await settle();
+    click(panel.render(cx), "home-laptop:/srv/beacon", cx);
+    await settle();
+    expect([panel.isHome, panel.homeError]).toEqual([true, "The chart could not be read: no route to laptop"]);
+  });
+
+  test("is looked for at the end of its first drawing, without Draw the chart in between", async () => {
+    disk["/code/harbour"] = { isDrawing: true, progress: { step: "build", done: 9, total: 9 } };
+    const panel = await ready();
+    await openCard(panel, "/code/harbour");
+    expect([panel.isDrawing, panel.kind]).toEqual([true, "none"]);
+    disk["/code/harbour"] = { chart: chartOf("Harbour", 0), progress: { step: "done" } };
+    panel.refresh(cx);
+    await untilFound(panel, "/code/harbour");
+    expect(says(panel)).toEqual(["Looking for a chart…"]);
+    await settle();
+    expect(panel.chart.name).toBe("Harbour");
+  });
+
+  test("keeps its reason and Draw the chart while a broken one is read again", async () => {
+    disk["/code/ferry"].chart = disk["/code/ferry"].chart.slice(0, -100);
+    const panel = await ready();
+    await openCard(panel, "/code/ferry");
+    const broken = says(panel);
+    expect(broken).toEqual([expect.stringMatching(/^The chart could not be read/), "No chart of ferry yet", "Draw the chart"]);
+    let isAnswered = false;
+    const { exec } = herdr;
+    herdr.exec = async (command, args, options) => {
+      const answer = await exec(command, args, options);
+      isAnswered = args[1] === FIND_MAP;
+      return answer;
+    };
+    panel.refresh(cx);
+    while (!isAnswered) await Promise.resolve();
+    for (let turn = 0; turn < 3; turn += 1) await Promise.resolve();
+    expect([panel.isReading, says(panel)]).toEqual([true, broken]);
+    await settle();
+    expect([panel.isReading, says(panel)]).toEqual([false, broken]);
+  });
+});
+
 describe("a chart that cannot be read", () => {
   test("is drawn by Draw on home when its file is empty", async () => {
     disk["/code/harbour"] = { chart: "", progress: { step: "done" } };

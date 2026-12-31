@@ -7,7 +7,7 @@ import { cursorAfter, NO_ROW } from "./dropdown.js";
 import { isUnfinished } from "./drawing-model.js";
 import { waitFor } from "./lookout.js";
 import { levelsToCheck, NO_STEPS, stepsOn } from "./steps-model.js";
-import { MOD, baseName, canDrawIn, isOpen, pauseOn, placeInView } from "./shared.js";
+import { MOD, baseName, canDrawIn, isHalfRead, isOpen, pauseOn, placeInView } from "./shared.js";
 
 const WATCHED = /\/((chart|graph|progress)\.json|pid)$/;
 
@@ -123,10 +123,11 @@ export class Charting {
       this.watchCount += 1;
       this.leaveMenus(cx);
     }
-    Object.assign(this, { folder: found.folder, chartOn: place.on, isLeaving: false, error: "" });
+    Object.assign(this, { folder: found.folder, chartOn: place.on, isLeaving: false, error: isHalfRead(this) ? this.error : "" });
     this.loadOwnAsks(cx);
     if (found.isDrawing || found.kind !== "none") this.big = null;
     await this.take(found, place, () => context === this.context, cx);
+    if (context === this.context) this.error = "";
   }
 
   async take(found, place, isInView, cx) {

@@ -8,7 +8,7 @@ import { fromScratchWords } from "./find.js";
 import { againStrip, behindStrip, updateStrip } from "./drawing.js";
 import { undescribedIn } from "./drawing-model.js";
 import { NO_ROW } from "./dropdown.js";
-import { MOD, PINNED, PICKED, FOLDED_SETTING, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, IMPACT_WAY_SETTING, IMPACT_DIRECT_SETTING, ASK_MODEL, canDrawIn, isOpen, location } from "./shared.js";
+import { MOD, PINNED, PICKED, FOLDED_SETTING, DETAILS_WIDTH_SETTING, DETAILS_HEIGHT_SETTING, IMPACT_WAY_SETTING, IMPACT_DIRECT_SETTING, ASK_MODEL, canDrawIn, isHalfRead, isOpen, location } from "./shared.js";
 import { Charting } from "./charting.js";
 import { Asking } from "./asking.js";
 import { Viewport } from "./viewport.js";
@@ -209,7 +209,8 @@ export default class Chartroom extends View {
     this.keepSeen();
     // A chart that is only left in view stays the one of the place it was read for.
     const own = this.isLeaving ? this.leftFrom : this.context;
-    if (own) this.remember(own);
+    if (own && !isHalfRead(this)) this.remember(own);
+    else this.views.delete(own);
     const view = this.views.get(context);
     if (!this.isSameProject(place, view)) this.closeMenus();
     this.context = context;

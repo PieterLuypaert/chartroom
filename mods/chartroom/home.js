@@ -3,7 +3,7 @@ import { FIND_HOME, homeFrom, SAME_ROOT, mapFrom } from "./find.js";
 import { atOf, CHOOSE, homeOf, homeSources, keyOf, leadsTo, movedAt, rowOf, withOpened } from "./home-model.js";
 import { homeRoom, homeScreen } from "./home-view.js";
 import { belongsTo } from "./lookout.js";
-import { PINNED, isOpen, isTab, location, store } from "./shared.js";
+import { PINNED, isHalfRead, isOpen, isTab, location, store } from "./shared.js";
 
 const KEPT = "chartroom.charts";
 const OPENED = "chartroom.opened";
@@ -114,7 +114,7 @@ export class Home {
 
   openProject(one, cx, { isDraw = false } = {}) {
     const isThis = (folder, on) => Boolean(folder) && keyOf({ folder, on }) === keyOf(one);
-    const isLoaded = this.isChecked && !this.error && isThis(this.folder, this.chartOn);
+    const isLoaded = this.isChecked && !this.error && !isHalfRead(this) && isThis(this.folder, this.chartOn);
     // A message, or f in the side panel, opens a project over the chart in view, which is then the one seen last.
     this.keepSeen();
     if (!isThis(this.pinned?.folder, this.pinned?.on)) {
