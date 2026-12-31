@@ -260,4 +260,17 @@ describe("what goes into it", () => {
     expect(wrapped("a".repeat(60), 120, 13)[0]).toEndWith("…");
     expect(wrapped("", 120, 13)).toEqual([]);
   });
+
+  test("wraps a summary in Chinese or Japanese between two letters, never before a mark that closes", () => {
+    for (const [summary, count] of [
+      ["这个应用让餐厅接收网上的订单，并把它们发送到厨房。顾客可以查看菜单、选择餐点、在线付款（或者到店付款），然后看到什么时候可以来取。", 5],
+      ["港の潮の時刻を調べて、「出港」の時間を決めるためのアプリです。船長は港のページで、満潮・干潮をいつでも確認できます。", 5],
+      ["一个使用 React 和 PostgreSQL 的应用，用来管理订单。", 3],
+    ]) {
+      const lines = wrapped(summary, 170, 13);
+      expect(lines.length).toBeGreaterThanOrEqual(count);
+      expect(lines.join("").replaceAll(" ", "")).toBe(summary.replaceAll(" ", ""));
+      for (const line of lines) expect([line, widthOf(line, 13) <= 170, /^[、。，）」・ー]/.test(line), /[（「]$/.test(line)]).toEqual([line, true, false, false]);
+    }
+  });
 });

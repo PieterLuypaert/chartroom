@@ -3,7 +3,7 @@ import { NAME } from "./card-names.js";
 import { DIMMED, groundOf, isMarkedBox, isPill, leadColor, wordsOn } from "./cards.js";
 import { impactFor, litOn } from "./chart.js";
 import { fromElk } from "./layout.js";
-import { shareOf, widthOf } from "./letters.js";
+import { piecesOf, shareOf, widthOf } from "./letters.js";
 import { BUSY_LINES, LINE_WIDTH, LIT_LINE_WIDTH, quietAlpha, ringRadius, rounded } from "./lines.js";
 import { inSlices, sliceClock, straight } from "./slices.js";
 import { iconOf, kindOf, plural, thin } from "./ui-kit.js";
@@ -59,10 +59,10 @@ function cutAt(text, room, size, share) {
 
 export function wrapped(words, room, size) {
   const lines = [];
-  for (const word of clean(words).split(/\s+/).filter(Boolean)) {
-    const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
+  for (const { piece, before } of piecesOf(clean(words))) {
+    const longer = lines.length ? lines.at(-1) + before + piece : piece;
     if (lines.length && widthOf(longer, size) <= room) lines[lines.length - 1] = longer;
-    else lines.push(fitted(word, room, size));
+    else lines.push(fitted(piece, room, size));
   }
   return lines;
 }
