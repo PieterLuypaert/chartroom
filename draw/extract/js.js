@@ -6,7 +6,7 @@ import { jsMounts, routersMade, routesOn, TYPED } from "./js-routers.js";
 import { all, lineFinder, METHODS, urlOf } from "./text.js";
 
 const FETCHED = new RegExp(String.raw`\b(?:fetch|\$fetch|ofetch|useFetch)${TYPED}\(`, "g");
-const ASKED = new RegExp(String.raw`\b(axios|ky|got|api|apiClient|client|http|request|instance|\$api)\.(get|post|put|patch|delete)${TYPED}\(`, "g");
+const ASKED = new RegExp(String.raw`\b(axios|ky|got|api|apiClient|client|http|request|instance|\$api)\s*\.\s*(get|post|put|patch|delete)${TYPED}\(`, "g");
 const METHOD_NAMED = /(?<![\w$.])(['"]?)method\1\s*:\s*(['"`])(\w+)\2/g;
 
 export function extractJs(path, source) {

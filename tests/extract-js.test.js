@@ -78,6 +78,13 @@ describe("requests in JavaScript and TypeScript", () => {
     }
   });
 
+  test("are read with the method on the next line, as Prettier writes them", () => {
+    for (const call of ["axios\n  .get('/api/orders')\n  .then(show)\n  .catch(fail)", "return this.http\n      .get<Order[]>('/api/orders')\n      .pipe(retry(2))", "api // the shop\n  .get('/api/orders')", "axios.\n  get('/api/orders')"]) {
+      expect([call, askedBy(call)]).toEqual([call, ["web.ts > server.ts GET /api/orders"]]);
+    }
+    expect(extract("web.ts", "start();\naxios\n  .post('/api/orders', order);\n").requests).toEqual([{ m: "POST", host: null, path: "/api/orders", line: 2 }]);
+  });
+
   test("count what is joined to a path as a part of it", () => {
     for (const call of ["axios.get('/api/orders/' + id)", "axios.get('/api/orders/' + order.id, { params })", "fetch('/api/orders/' + encodeURIComponent(id))", "axios.get(\"/api/orders/\" + ids[0] + '?full=1')"]) {
       expect([call, askedBy(call)]).toEqual([call, ["web.ts > server.ts GET /api/orders/:id"]]);
