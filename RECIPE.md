@@ -583,7 +583,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   Kotlin, Rust and Dart (a `package:` URI through the package each `pubspec.yaml` names); for C#, names
   in scope: every type by its full name, and each capitalized name a file writes (dotted names whole,
   none on comment lines) looked up under its namespace and those it is inside, its usings, the global
-  usings of its `.csproj` folder (`global using` and `<Using Include>`), then the global namespace,
+  usings of its `.csproj` folder (`global using` and `<Using Include>`), then the global namespace, a name in an attribute first with `Attribute` behind it
+  (`[Audited]`), then as it is,
   leading to the files that define it other than itself (when more projects define it: its own `.csproj`'s, then those of one it has a
   `ProjectReference` to, then the nearest folder's); a using of no project namespace is a package
   by its first two parts, `System` none; for Ruby, `require_relative` from the file's folder and
@@ -591,7 +592,7 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   own none); in a Rails app (a folder with `config/application.rb`) names in scope too: each folder
   under `app/` (and its `concerns/`) and `lib/` is a root, a file defines its path below it camelized
   (`app/services/orders/checkout_service.rb` is `Orders::CheckoutService`), and a name is looked up
-  in each class or module the file opens, innermost first, then at the top, in the file's own app before another one; the names a file only
+  in each class or module the file opens, innermost first, then at the top (`::Order` only there), in the file's own app before another one; the names a file only
   opens again (`module Admin`) count as no use, and each association (`has_many`, `has_one`,
   `belongs_to`, `has_and_belongs_to_many`) names a class too: its `class_name:`, else its symbol
   camelized, made singular first for the plural kinds (`:line_items` is `LineItem`), `polymorphic:`
@@ -624,8 +625,9 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   around it): its `src/`, itself or its `app/`, and `src/lib/` for `$lib`, else to nothing; for Python, a relative import leads to
   exactly the file it names, another to the nearest file of that name (first below a folder around the importing file), a
   bare name only to a file in a folder around it or in a `src` there (not in a package, which is a folder with an `__init__.py` that some
-  file imports as one, or a folder without one that a file other than a test takes a module from by its full name, `app.core.config`,
-  except the top of the repository), and each name after `import` to the module it names,
+  file imports as one, except the top of the repository; in a folder without one that a file other than a test takes a module from by its full
+  name, `app.core.config`, not to a file named after a module of Python itself or after a package, which that file or one without such a file
+  near it imports, `outsideNames`), and each name after `import` to the module it names,
   else to the package; JS/TS is read without its comments
   (`js-comments.js`, which leaves every line its number), save the `import("./types")` of a type in a doc comment, and without
   the words of a template string that is no address (`js-samples.js`; the code in `${…}` stays); its
@@ -652,7 +654,8 @@ Nothing in the details is under 11px. Herdr has no text size setting for mods: i
   a Rails app's (a folder with `config/application.rb`) read from its `config/routes.rb`: verbs and `match ... via:` with
   `to:` or `=>`, `root`, `resources` (`index` to `destroy`, `update` as `PATCH` and `PUT`) and `resource` (no `index`,
   no `:id`) with `only:`, `except:`, `controller:`, `path:` and `param:`, nested under `/orders/:order_id`, with
-  `member` and `collection`, inside `namespace` and `scope` (a path, a `module:`), with options on the lines below too, `module:` on `resources` as on
+  `member` and `collection`, inside `namespace` and `scope` (a path: all names and texts before the options, `scope :api, :v1`; a `module:`), each block
+  with `do … end` or in braces, on one line too, with options, a hash of them or a lambda on the lines below too (`rails-statements.js`), `module:` on `resources` as on
   `scope`, and the routes of a `concern` only where `concerns` names it, as if they were drawn there; each is an endpoint of its controller
   under `app/controllers/` at its action's `def` (the file's first line without one), or of `config/routes.rb` when the
   controller has no file, and `config/routes.rb` links to each controller by its class name; each `mount` (`=> "/path"`,
