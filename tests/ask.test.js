@@ -67,6 +67,17 @@ describe("askPrompt", () => {
     expect(askPrompt(chart, { question: "?", card: "n:api.routes", focus: "api" })).not.toContain("asked inside this part");
   });
 
+  test("tells of a card around a part all that its own level shows, and inside which part it was asked", () => {
+    const about = (focus) => askPrompt(chart, { question: "What breaks if it changes?", card: "n:api", focus }).split("\n");
+    const [atTheTop, besideWebsite] = [about(null), about("site")];
+    expect(atTheTop).toContain("It is used by:");
+    const inside = besideWebsite.filter((line) => line.startsWith("It is asked while looking inside this part: CARD n:site  Website"));
+    expect(inside).toHaveLength(1);
+    expect(besideWebsite.filter((line) => line !== inside[0])).toEqual(atTheTop);
+    expect(atTheTop.join("\n")).not.toContain("while looking inside");
+    expect(askPrompt(chart, { question: "?", card: "n:api", focus: "site", explain: true })).toBe(askPrompt(chart, { question: "?", card: "n:api", focus: null }));
+  });
+
   test("lists a file's endpoints", () => {
     expect(askPrompt(chart, { question: "?", card: "f:api/src/routes/tides.ts", focus: "api.routes" })).toContain("Its endpoints:\n  GET /tides/:port — Tides of a port");
   });
