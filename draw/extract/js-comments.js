@@ -34,6 +34,7 @@ export function endOfHole(text, start, ends = new Map()) {
     else if (char === "}") depth -= 1;
     else if (char === "`") at = endOfTemplate(text, at, ends) - 1;
     else if (char === '"' || char === "'") at = endOfQuoted(text, at) - 1;
+    else if (char === "/") at = endOfRegex(text, at) - 1;
     if (!depth) return at + 1;
   }
   return start;
