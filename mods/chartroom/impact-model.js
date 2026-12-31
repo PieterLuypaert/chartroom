@@ -22,10 +22,17 @@ function* impactSteps(chart, ref, { direction = "usedBy" } = {}, sliceMs) {
     return around.get(part);
   };
   const own = new Set([...sources].flatMap(partsAround));
-  const [walked, assumed] = [new Set(), new Set()];
+  const walked = new Set();
+  // How deep the part is that each file was assumed for. The parts around a file lie in each other, so a deeper one leaves out less.
+  const assumed = new Map();
   const goOn = (ring, at, from, within = null) => {
-    if (!next.has(at) || walked.has(at) || (within && assumed.has(at))) return;
-    (within ? assumed : walked).add(at);
+    if (!next.has(at) || walked.has(at)) return;
+    if (!within) walked.add(at);
+    else {
+      const depth = partsAround(within).length;
+      if (assumed.get(at) >= depth) return;
+      assumed.set(at, depth);
+    }
     ring.push([at, from, within]);
   };
   const goOnFrom = (ring, end) => {

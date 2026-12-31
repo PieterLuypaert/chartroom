@@ -396,6 +396,16 @@ describe("the impact through a connection between two parts", () => {
     expect([...impactOn(back, level, fromFile).cards.keys()].sort()).toEqual(["n:jobs", "n:web"]);
   });
 
+  test("is the same in whichever order a part and a part inside it are connected", () => {
+    const [whole, inside] = [joined("jobs", "api"), joined("jobs", "api.queue")];
+    const reached = (ref, direction, ...more) => steps(impactOf(readChart(JSON.stringify({ schema: "chartroom/chart@1", nodes: parts, files, links: [uses("api/queue.ts", "api/server.ts"), uses("api/orders.ts", "api/queue.ts"), ...more] })), ref, { direction }));
+    for (const more of [[inside], [inside, whole], [whole, inside]]) {
+      expect(reached("n:jobs", "uses", ...more)).toEqual({ "n:api.queue": 1, "f:api/server.ts": 2, ...(more.length > 1 && { "n:api": 1 }) });
+      const back = more.map(({ a, b, ...one }) => ({ ...one, a: b, b: a }));
+      expect(reached("n:jobs", "usedBy", ...back)).toEqual({ "n:api.queue": 1, "f:api/orders.ts": 2, ...(more.length > 1 && { "n:api": 1 }) });
+    }
+  });
+
   test("starts from one file as from its part, as the chart cannot tell which file is connected", () => {
     expect([lit("f:jobs/receipts.ts").cards, lit("f:mail/send.ts").cards, lit("f:api/queue.ts", "uses").cards]).toEqual([{ "n:api": 1, "n:web": 2 }, { "n:jobs": 1, "n:api": 2, "n:web": 3 }, { "n:jobs": 1, "n:mail": 2 }]);
   });
