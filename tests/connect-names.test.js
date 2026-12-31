@@ -114,3 +114,31 @@ test("a Kotlin import of what a file declares for every platform leads to that f
   });
   expect(lines).toEqual([`shared/src/androidMain/kotlin/com/shop/Main.kt > ${platform("androidMain", "Platform.android")}`, `shared/src/commonMain/kotlin/com/shop/Greeting.kt > ${platform("commonMain", "Platform")}`]);
 });
+
+describe("a C# attribute", () => {
+  const csproj = { csprojs: [csprojOf("<Project />", "Shop")] };
+  const usedIn = (code, more = {}) => {
+    const sources = { "Shop/AuditedAttribute.cs": "namespace Shop;\npublic class AuditedAttribute : Attribute { }\n", "Shop/OrdersAttribute.cs": "namespace Shop;\npublic class OrdersAttribute : Attribute { }\n", "Shop/Order.cs": "namespace Shop;\npublic class Order { }\n", ...more, "Shop/Ports.cs": `namespace Shop;\n${code}\n` };
+    const files = Object.entries(sources).map(([path, text]) => ({ path, repo: "", ...extract(path, text) }));
+    return connect(files, resolverFor(files, csproj)).links.filter((link) => link.a === "Shop/Ports.cs").map((link) => `${link.b.slice(5, -3)} ${link.labels.join(", ")}`);
+  };
+
+  test("leads to its class by the short name, wherever it stands and whatever is beside it", () => {
+    for (const code of [
+      "[Audited]\npublic class Ports { }", "[Audited(\"orders, [all]\")]\npublic class Ports { }", "[Serializable, Audited(new[] { 1, 2 })]\npublic class Ports { }", "[Serializable] [Audited] public class Ports { }",
+      "public class Ports {\n  [HttpGet(\"/x\")]\n  [Audited] // every call\n  public int Get() => 1;\n}", "public class Ports { public void Add([Audited] int id, [FromQuery] int page) { } }", "[assembly: Audited]\nclass Ports { }", "class Ports<[Audited] T> { }", "enum Ports { [Audited] Open }",
+    ]) expect([code, usedIn(code)]).toEqual([code, ["AuditedAttribute Audited"]]);
+    expect(usedIn("[AuditedAttribute]\npublic class Ports { }")).toEqual(["AuditedAttribute AuditedAttribute"]);
+    expect(usedIn("[Audited(typeof(Order))]\npublic class Ports { }")).toEqual(["AuditedAttribute Audited", "Order Order"]);
+  });
+
+  test("leads to the class of that very name when none ends in Attribute, and past it when one does", () => {
+    const mark = { "Shop/Audited.cs": "namespace Shop;\npublic class Audited : Attribute { }\n" };
+    expect(usedIn("[Audited]\npublic class Ports { }", mark)).toEqual(["AuditedAttribute Audited"]);
+    expect(usedIn("[Audited]\npublic class Ports { }", { ...mark, "Shop/AuditedAttribute.cs": "" })).toEqual(["Audited Audited"]);
+  });
+
+  test("is not taken from a list, an index or a pattern", () => {
+    for (const code of ["x = [Orders];", "Use([Orders], [Orders]);", "y = all[Orders];", "return [Orders];", "z = new() { [Orders] = 1, [Orders] = 2 };", "w = x switch { [Orders] when y => 1, _ => 2 };"]) expect([code, usedIn(`class Ports { void Run() { ${code} } }`)]).toEqual([code, []]);
+  });
+});

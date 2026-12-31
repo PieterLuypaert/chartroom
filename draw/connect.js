@@ -42,6 +42,9 @@ function routeAnsweredIn(file, { controller, action, ...route }, { app, byPath }
   return { ...route, line, file: answerer.path, from: file.path, className };
 }
 
+// \App\Order in PHP, ::Order in Ruby and [Audited] in C#.
+const labelOf = (name) => name.split("\\").pop().replace(/^::|[[\]]/g, "");
+
 export function connect(files, resolve) {
   const links = new Map();
   const link = (a, b, kind, label) => {
@@ -73,7 +76,7 @@ export function connect(files, resolve) {
       for (const to of found.files) link(file.path, to, "import", names.slice(0, 4).join(", "));
       if (found.pkg) packages.add(found.pkg);
     }
-    for (const name of file.refs ?? []) for (const to of resolve.inScope?.(file, name) ?? []) link(file.path, to, "import", name.split("\\").pop().replace(/^::/, ""));
+    for (const name of file.refs ?? []) for (const to of resolve.inScope?.(file, name) ?? []) link(file.path, to, "import", labelOf(name));
     const hosts = new Set();
     for (const request of file.requests) {
       if (request.host && !/^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/.test(request.host)) hosts.add(request.host);
