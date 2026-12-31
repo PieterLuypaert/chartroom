@@ -3305,8 +3305,8 @@ describe("a chart in view with the terminal on a machine that does not answer", 
       asked.push({ script: args[1], args: args.slice(3), on: options?.on ?? null });
       if (args[1] === FIND_EDITOR && options?.on !== "gone") return { code: 0, stdout: "chartroom:visual\nnvim\nchartroom:editor\nchartroom:end\n", stderr: "" };
       if (args[1] === STOP_DRAW && options?.on !== "gone") {
-        const wasDrawing = disk[args[3]].isDrawing;
-        disk[args[3]].isDrawing = false;
+        const { isDrawing: wasDrawing, progress } = disk[args[3]];
+        Object.assign(disk[args[3]], { isDrawing: false, progress: { ...progress, step: "stopped" } });
         return wasDrawing ? { code: 0, stdout: "", stderr: "" } : { code: 1, stdout: "", stderr: "no drawing runs there\n" };
       }
       return exec(command, args, options);
@@ -3613,6 +3613,11 @@ describe("a chart in view with the terminal on a machine that does not answer", 
 
   describe("and Stop", () => {
     const draws = (folder) => Object.assign((disk[folder] ??= {}), { isDrawing: true, progress: { step: "describe", isUpdate: true, done: 1, total: 9, files: 9, kept: 1, startedAt: before(0) } });
+    const keepSilent = () => {
+      const { exec } = herdr;
+      herdr.exec = (command, args, options) => (options?.on === "gone" ? new Promise(() => {}) : exec(command, args, options));
+    };
+    const saysOfIt = (panel) => words(panel).filter((one) => /last drawing|The drawing/.test(one));
 
     test("ends the drawing on this computer, and the panel no longer says it draws", async () => {
       draws("/code/tide");
@@ -3622,6 +3627,45 @@ describe("a chart in view with the terminal on a machine that does not answer", 
       await settle();
       expect([askedFor(STOP_DRAW), disk["/code/tide"].isDrawing, said]).toEqual([[["/code/tide", null]], false, []]);
       expect([panel.isDrawing, words(panel).includes("Stop"), panel.chart.name]).toEqual([false, false, "Tide tables"]);
+    });
+
+    test("says nothing of an update you stopped while that machine keeps silent", async () => {
+      draws("/code/tide");
+      const panel = await left({ focus: null });
+      keepSilent();
+      await goTo(panel, "s1");
+      await goTo(panel, "s4");
+      expect([panel.isDrawing, panel.place.on, panel.error]).toEqual([true, "gone", ""]);
+      press(panel, "s");
+      await drawn(panel);
+      expect([panel.isDrawing, disk["/code/tide"].progress.step, saysOfIt(panel)]).toEqual([false, "stopped", []]);
+    });
+
+    test("ends a first drawing on this computer, and the panel says it was stopped", async () => {
+      disk["/code/harbour"] = { isDrawing: true, progress: { step: "describe", done: 1, total: 9, files: 9, kept: 1, startedAt: before(0), parts: [{ label: "Harbour", kind: "ui", files: 9, done: 1 }] } };
+      const panel = await ready();
+      await goTo(panel, "s3");
+      await openCard(panel, "/code/harbour");
+      await goTo(panel, "s4");
+      expect([panel.isDrawing, panel.chart, panel.place.on]).toEqual([true, null, "gone"]);
+      press(panel, "s");
+      await drawn(panel);
+      expect([panel.isDrawing, saysOfIt(panel)]).toEqual([false, ["The drawing was stopped"]]);
+    });
+
+    test("ends the drawing on another machine than the terminal's, and the panel says nothing about it", async () => {
+      herdr.spaces().push({ id: "s5", name: "beacon", folder: "/srv/beacon", machine: "laptop", active: false, tabs: [] });
+      disk["/srv/beacon"] = { chart: chartOf("Beacon", 3) };
+      draws("/srv/beacon");
+      const panel = await ready();
+      await openCard(panel, "/code/tide");
+      await goTo(panel, "s5");
+      keepSilent();
+      await goTo(panel, "s4");
+      expect([panel.chart.name, panel.chartOn, panel.isDrawing]).toEqual(["Beacon", "laptop", true]);
+      press(panel, "s");
+      await drawn(panel);
+      expect([askedFor(STOP_DRAW), panel.isDrawing, saysOfIt(panel)]).toEqual([[["/srv/beacon", "laptop"]], false, []]);
     });
 
     test("says so when it cannot reach the machine of the drawing", async () => {

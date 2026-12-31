@@ -318,8 +318,8 @@ export class Charting {
       try {
         const stopped = await exec("sh", ["-c", STOP_DRAW, "stop", folder], { on });
         if (stopped.code !== 0) throw new Error(stopped.stderr.trim() || "it may have ended already");
-        // Its chart is not read again until the terminal is back on that machine.
-        if (this.folder === folder && placeInView(this) !== this.place) this.isDrawing = false;
+        // Of another machine it is not read again until the terminal is back there. One here is followed to its end.
+        if (on && this.folder === folder && placeInView(this) !== this.place) Object.assign(this, { isDrawing: false, progress: { ...this.progress, step: "stopped" } });
       } catch (error) {
         notify({ title: "Chartroom", body: `The drawing in ${folder} did not stop: ${error.message ?? error}`, level: "warning" });
       }
