@@ -3642,6 +3642,29 @@ describe("a chart in view with the terminal on a machine that does not answer", 
     expect(ran.at(-1)[1].props.project).toEqual(TIDE);
   });
 
+  test("is the one f opens on the same level, also when it is of the machine of the project you picked", async () => {
+    disk["/srv/beacon"] = { chart: chartOf("Beacon", 3) };
+    herdr.spaces().push({ id: "s5", name: "beacon", folder: "/srv/beacon", machine: "laptop", active: false, tabs: [] }, { id: "s6", name: "pier", folder: "/srv/pier", machine: "laptop", active: false, tabs: [] });
+    const panel = await ready();
+    await openCard(panel, "/code/tide");
+    await goTo(panel, "s5");
+    panel.showLevel("api", null, cx);
+    await drawn(panel);
+    const { exec } = herdr;
+    let answer = () => Promise.reject(new Error("no route to laptop"));
+    herdr.exec = (command, args, options) => (options?.on === "laptop" ? answer() : exec(command, args, options));
+    for (const silent of [false, true]) {
+      if (silent) answer = () => new Promise(() => {});
+      panel.pin({ folder: "/srv/pier", on: "laptop", label: "pier" }, cx);
+      await drawn(panel);
+      expect([panel.chart.name, panel.place.cwd]).toEqual(["Beacon", "/srv/pier"]);
+      press(panel, "f");
+      expect(ran.at(-1)[1]).toMatchObject({ space: "s5", props: { project: { folder: "/srv/beacon", on: "laptop", label: "Beacon" }, focus: "api", selected: null } });
+      panel.pin(null, cx);
+      await drawn(panel);
+    }
+  });
+
   test("opens its files with o on its own machine, in a tab of its project", async () => {
     const panel = await left();
     const { level } = panel.view(cx);

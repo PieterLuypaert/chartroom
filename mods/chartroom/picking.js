@@ -4,7 +4,7 @@ import { chartedFrom, FIND_CHARTS } from "./find.js";
 import { isIn, keyOf } from "./home-model.js";
 import { tellOpened } from "./home.js";
 import { pickerRows } from "./projects.js";
-import { BLOCK, MOD, PINNED, PICKED, baseName, placeInView, store } from "./shared.js";
+import { BLOCK, MOD, PINNED, PICKED, baseName, store } from "./shared.js";
 
 const MAX_PICKED = 8;
 
@@ -99,7 +99,8 @@ export class Picking {
   }
 
   openFullSize() {
-    const place = placeInView(this);
+    // The chart left in view, also when the place it was left for is on the same machine.
+    const place = this.isLeaving && this.folder ? { cwd: this.folder, on: this.chartOn ?? null, space: null } : this.place;
     if (!place?.cwd) return;
     const active = spaces().find((one) => one.active);
     const own = this.spacesOf(place);
