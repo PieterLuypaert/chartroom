@@ -16,8 +16,8 @@ export function extractPython(_path, source) {
   }
   for (const m of all(/^[ \t]*import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*)/gm, importing)) {
     for (const part of m[1].split(",")) {
-      const [spec, local] = part.trim().split(/\s+as\s+/);
-      if (local) bindings.set(local, { spec, name: "*" });
+      const [spec, local = spec] = part.trim().split(/\s+as\s+/);
+      bindings.set(local, { spec, name: "*" });
       imports.push({ spec, names: [] });
     }
   }
@@ -38,7 +38,7 @@ export function extractPython(_path, source) {
     if (url) requests.push({ m: m[1].toUpperCase(), ...url, line: lineAt(m.index) });
   }
   const prefix = all(/\b(?:APIRouter|Blueprint)\(/g, text).map((m) => prefixIn(text, m.index + m[0].length)).find(Boolean) ?? "";
-  return { imports, bindings, defs: [...new Set(defs)], routes, requests, prefix, routers: new Map(made.map((one) => [one.id, one.prefix])), mounts: mountsIn(text, idAt) };
+  return { imports, bindings, defs: [...new Set(defs)], routes, requests, prefix, routers: new Map(made.map((one) => [one.id, one.prefix])), mounts: mountsIn(text, idAt, bindings) };
 }
 
 const prefixIn = (text, from) => /\b(?:url_)?prefix\s*=\s*['"](\/[^'"]*)['"]/.exec(argumentsAfter(text, from)?.outer ?? "")?.[1] ?? "";
@@ -53,11 +53,19 @@ function routersMade(text) {
   });
 }
 
-function mountsIn(text, idAt) {
-  return all(/\.(include_router|register_blueprint)\(\s*(\w+)(?:\.(\w+))?[\w.]*/g, text).map((m) => {
+// After import routers.orders the name of the module has a dot in it: routers.orders.router.
+function nameIn(parts, bindings) {
+  const length = parts.findLastIndex((_part, at) => at > 0 && bindings.has(parts.slice(0, at).join(".")));
+  const end = length < 0 ? 1 : length;
+  return { name: parts.slice(0, end).join("."), member: parts[end] };
+}
+
+function mountsIn(text, idAt, bindings) {
+  return all(/\.(include_router|register_blueprint)\(\s*(\w+(?:\.\w+)*)/g, text).map((m) => {
     const on = idAt(/(?<![\w.])\w+$/.exec(lineBefore(text, m.index))?.[0], m.index);
-    const own = m[3] ? undefined : idAt(m[2], m.index);
+    const { name, member } = nameIn(m[2].split("."), bindings);
+    const own = member ? undefined : idAt(name, m.index);
     const isInstead = m[1] === "register_blueprint" && isGiven(text, m.index + m[0].length);
-    return { prefix: prefixIn(text, m.index + m[0].length), name: own ?? m[2], ...(m[3] && { member: m[3] }), ...(on && { on }), ...(isInstead && { isInstead }) };
+    return { prefix: prefixIn(text, m.index + m[0].length), name: own ?? name, ...(member && { member }), ...(on && { on }), ...(isInstead && { isInstead }) };
   });
 }

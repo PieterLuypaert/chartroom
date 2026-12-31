@@ -139,6 +139,13 @@ describe("Python's routes", () => {
     expect(linked({ "main.py": "from routers import orders, \\\n    users\napp.include_router(orders.router, prefix='/orders')\napp.include_router(users.router, prefix='/users')\n", "routers/orders.py": ROUTER("orders", "id"), "routers/users.py": ROUTER("users", "id") }).routes).toEqual(["GET /orders/:id", "GET /users/:id"]);
   });
 
+  test("get the path of a router taken from a module after a plain import", () => {
+    const more = { "routers/orders.py": ROUTER("orders", "id"), "orders.py": ROUTER("orders", "id") };
+    const at = (imported, router, path) => linked({ [path]: more[path], "main.py": `import logging, ${imported}\napp = FastAPI()\napp.include_router(${router}, prefix='/orders')\n@app.get('/health')\ndef ok(): ...\n` }).routes.sort();
+    for (const given of [["orders", "orders.router", "orders.py"], ["orders as shop", "shop.router", "orders.py"], ["routers.orders", "routers.orders.router", "routers/orders.py"], ["routers.orders as shop", "shop.router", "routers/orders.py"], ["routers, routers.orders", "routers.orders.router", "routers/orders.py"]]) expect([given, at(...given)]).toEqual([given, ["GET /health", "GET /orders/:id"]]);
+    expect(linked({ "app.py": "import auth\napp = Flask(__name__)\napp.register_blueprint(auth.bp, url_prefix='/auth')\n", "auth.py": "bp = Blueprint('auth', __name__)\n@bp.route('/login')\ndef login(): ...\n" }).routes).toEqual(["GET /auth/login"]);
+  });
+
   test("at the router's own path are read", () => {
     const { routes, http } = linked({ "orders.py": "router = APIRouter(prefix='/orders')\n@router.get('')\ndef all(): ...\n@router.post(\"\", status_code=201)\ndef add(): ...\n", "web.ts": "axios.get('/orders');\naxios.post('/orders');\n" });
     expect(routes).toEqual(["GET /orders", "POST /orders"]);
