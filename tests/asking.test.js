@@ -583,6 +583,7 @@ describe("the cards an answer names", () => {
   const answered = (more) => ({ id: "5", question: "How does it work?", card: null, focus: null, status: "done", answer: "So.", model: null, ...more });
   const says = () => wordsIn(withId(details(), "answer-5")).filter((words) => words.includes("on the chart"));
   const isOffered = () => called(withId(details(), "answer-5"), "on_click").length > 0;
+  const outsideIds = (focus) => levelOf(panel.chart, focus).outside.map((card) => card.id);
 
   test("are not offered when it is about the part you are in, or about parts that are gone", () => {
     for (const [focus, cards] of [["api", ["n:api"]], [null, ["n:before-drawn-again"]]]) {
@@ -598,6 +599,23 @@ describe("the cards an answer names", () => {
     expect([says(), isOffered()]).toEqual([["1 on the chart: click to light them"], true]);
     click(details(), "answer-5", cx);
     expect([says(), [...panel.lighted()]]).toEqual([["Lit on the chart: 1"], ["n:api.routes"]]);
+  });
+
+  test("count only those with a card on the level you are on", () => {
+    const { inside, outside } = levelOf(panel.chart, "api.store");
+    const beside = outside[0].id;
+    expect([...inside, ...outside].map((card) => card.id)).not.toContain("n:api");
+    panel.focus = "api.store";
+    for (const [cards, count] of [[["n:api"], 0], [["n:api", beside], 1]]) {
+      panel.asks = [answered({ focus: "api.store", cards })];
+      expect([says(), isOffered()]).toEqual([count ? ["1 on the chart: click to light them"] : [], count > 0]);
+    }
+    click(details(), "answer-5", cx);
+    expect([says(), [...panel.lighted()]]).toEqual([["Lit on the chart: 1"], [beside]]);
+    panel.focus = "api";
+    expect(outsideIds("api")).not.toContain("n:mail");
+    panel.asks = [answered({ focus: "api", cards: ["n:api.store", "n:mail", "n:jobs"] })];
+    expect(says()).toEqual(["Lit on the chart: 2"]);
   });
 
   test("do not count the one you asked about, which is picked already", async () => {
@@ -617,6 +635,10 @@ describe("the cards an answer names", () => {
     about([API]);
     await pick(API);
     expect([lit(), [...panel.lighted()]]).toEqual([[], []]);
+    panel.focus = "api";
+    explaining("n:api.store", { status: "done", answer: "So.", cards: ["n:api.store", "n:mail"], chart: panel.chart.meta.generatedAt ?? null });
+    await pick("n:api.store");
+    expect(lit()).toEqual([]);
   });
 });
 
